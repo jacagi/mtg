@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https://cards.scryfall.io; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Magic collection</title>
+<meta name="claude:search" content="A browsable Magic: The Gathering card collection. Search the cards, filter by set, color, rarity and finish, sort by value, name, set or date, and switch between a grid of cards and a table. Shows each card's picture, how many copies there are, Scryfall market prices in euros or dollars, and totals by color and by set. Like a collection binder or a deck builder's card pool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#131110);--ink:light-dark(#1f1b18,#efe9e2);--muted:light-dark(#6c625a,#aca196);
+  --panel:light-dark(#f4f1ec,#1e1b19);--line:light-dark(#e3ddd5,#332e2a);
+  --band:light-dark(#3a2719,#23170f);--band-ink:#f8f2ea;--band-muted:#d6c6b3;--bar:#f0dcb4;
+  --accent:light-dark(#0e68ab,#62b1ea);
+  --W:#f2e7c4;--U:#2370b5;--B:#3e3633;--R:#c8442f;--G:#2f7d50;--M:#cfa64b;--C:#a7adb2;--L:#8c6d51}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select,button{font:inherit;color:inherit}
+
+header{background:var(--band);color:var(--band-ink)}
+header .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px 56px;padding-block:32px 36px}
+@media(max-width:860px){header .wrap{grid-template-columns:minmax(0,1fr)}}
+.kicker{margin:0 0 8px;color:var(--band-muted)}
+h1{font:700 clamp(32px,4.6vw,50px)/1.05 Cinzel,Georgia,serif;margin:0}
+.figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px;margin:28px 0 0}
+.figures div{border-top:1px solid rgba(255,255,255,.2);padding-top:10px}
+.figures dt{color:var(--band-muted);font-size:14px}
+.figures dd{margin:2px 0 0;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.figures dd small{display:block;font-size:14px;font-weight:600;color:var(--band-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header h2{font-size:15px;font-weight:600;margin:0 0 10px;color:var(--band-muted)}
+.charts{display:grid;gap:26px;align-content:start}
+#breakdown summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--band-muted);font-weight:600;list-style:none}
+#breakdown summary::-webkit-details-marker{display:none}
+#breakdown summary::after{content:"+";font-size:20px;line-height:1}
+#breakdown[open] summary{margin-bottom:12px}
+#breakdown[open] summary::after{content:"\2212"}
+@media(min-width:861px){#breakdown summary{display:none}}
+.stackbar{display:flex;height:24px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.1)}
+.legend{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+.bars{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.bars li{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:14px}
+.bars .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .track{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}
+.bars .track i{display:block;height:100%;background:var(--bar);border-radius:5px}
+.bars .val{text-align:right;font-variant-numeric:tabular-nums}
+.bars .more-sets{grid-template-columns:1fr;color:var(--band-muted)}
+
+.controls{border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){.controls{position:sticky;top:0;z-index:2}}
+.controls .wrap{display:flex;flex-wrap:wrap;gap:10px;padding-block:12px;align-items:center}
+input[type=search],select{height:44px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 12px;font-size:16px}
+input[type=search]{flex:1 1 220px}
+select{flex:0 1 auto;max-width:230px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap}
+.chip{width:44px;height:44px;border:0;border-radius:50%;background:none;padding:0;display:grid;place-items:center;cursor:pointer}
+.chip span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--c);color:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+.chip.W span,.chip.M span,.chip.C span{color:#2a2420}
+.chip[aria-pressed=true] span{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{height:42px;min-width:44px;padding:0 14px;border:0;background:var(--panel);color:var(--muted);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+
+main{padding-block:20px 48px}
+.count{margin:0 0 16px;color:var(--muted);font-size:15px}
+.count:empty{display:none}
+.empty{color:var(--muted);padding:48px 0;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 16px}
+@media(max-width:480px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}}
+.tile{display:block;color:inherit;text-decoration:none}
+.art{--pad:0px;position:relative;aspect-ratio:488/680;border-radius:4.6%/3.3%;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .15s}
+.foil .art{--pad:3px;background:linear-gradient(135deg,#ff9fc9,#ffe37c,#8ff0c6,#8ec8ff,#d1a6ff)}
+.etched .art{--pad:3px;background:linear-gradient(135deg,#e4e4e4,#8d8d8d,#f4f4f4,#9a9a9a)}
+.art>*{position:absolute;inset:var(--pad);border-radius:4.2%/3%;overflow:hidden}
+.art>img{width:calc(100% - 2*var(--pad));height:calc(100% - 2*var(--pad));opacity:0;transition:opacity .2s}
+.art>img.ok{opacity:1}
+a.tile:hover .art{transform:translateY(-3px)}
+.tile .name{margin-top:9px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .info{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .foot{display:flex;justify-content:space-between;gap:8px;font-size:15px;margin-top:2px}
+.tile .qty{color:var(--muted);font-weight:600}
+
+.frame{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:5px;padding:7px;background:var(--fc);color:#1f1b18;font-size:13px;line-height:1.25}
+.frame.W{--fc:var(--W)}.frame.U{--fc:var(--U)}.frame.B{--fc:var(--B)}.frame.R{--fc:var(--R)}.frame.G{--fc:var(--G)}.frame.M{--fc:var(--M)}.frame.C{--fc:var(--C)}.frame.L{--fc:var(--L)}
+.fname,.ftype{background:rgba(255,255,255,.88);border-radius:4px;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fname{font-weight:700}
+.fart{position:relative;border-radius:3px;background:linear-gradient(165deg,rgba(255,255,255,.35),rgba(0,0,0,.3));display:grid;place-items:center;font:700 22px Cinzel,Georgia,serif;color:rgba(255,255,255,.8)}
+.cost{position:absolute;top:5px;right:5px;display:flex;gap:2px}
+.pip{width:17px;height:17px;border-radius:50%;background:#d3cdc5;display:grid;place-items:center;font:700 13px/1 Inter,sans-serif;font-style:normal;color:#1f1b18;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.flow{color:rgba(255,255,255,.92);padding:0 2px;white-space:nowrap;overflow:hidden}
+.frame.W .flow,.frame.M .flow,.frame.C .flow{color:#2a2420}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td a{color:var(--accent);text-decoration:none;font-weight:600}
+td a:hover{text-decoration:underline}
+td small{display:block;color:var(--muted);font-size:13px}
+.morebtn{display:block;margin:32px auto 0;height:44px;padding:0 22px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+footer{color:var(--muted);font-size:14px;padding-block:22px 40px;border-top:1px solid var(--line)}
+footer p{margin:0 0 4px}
+footer a{color:inherit}
+.unlock{max-width:560px;margin:8px auto 0;padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.unlock h2{margin:0 0 6px;font-size:20px;line-height:1.3}
+.unlock p{margin:0 0 16px;color:var(--muted)}
+.unlock a{color:var(--accent)}
+.unlock label{display:block;margin-bottom:6px;font-weight:600}
+.unlock .row{display:flex;flex-wrap:wrap;gap:10px}
+.unlock input{flex:1 1 240px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px}
+.unlock button{height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
+.unlock button:disabled{opacity:.6;cursor:progress}
+.unlock .err{margin:12px 0 0;color:light-dark(#b3261e,#ff8a80)}
+.unlock .err:empty{display:none}
+.linkbtn{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <p class="kicker">Magic collection</p>
+      <h1 id="headline">Loading the collection…</h1>
+      <dl class="figures" id="figures"></dl>
+    </div>
+    <details id="breakdown" open hidden>
+    <summary>Breakdown by color and set</summary>
+    <div class="charts">
+      <section>
+        <h2>Cards by color</h2>
+        <div class="stackbar" id="colorbar"></div>
+        <ul class="legend" id="legend"></ul>
+      </section>
+      <section>
+        <h2>Value by set</h2>
+        <ol class="bars" id="setbars"></ol>
+      </section>
+    </div>
+    </details>
+  </div>
+</header>
+
+<div class="controls" id="controls" hidden>
+  <div class="wrap">
+    <input type="search" id="q" placeholder="Search name, type or set" aria-label="Search cards" autocomplete="off">
+    <select id="set" aria-label="Set"></select>
+    <div class="chips" id="colors" role="group" aria-label="Color"></div>
+    <select id="rarity" aria-label="Rarity"></select>
+    <select id="finish" aria-label="Finish"></select>
+    <select id="binder" aria-label="Binder" hidden></select>
+    <select id="sort" aria-label="Sort by">
+      <option value="value">Most valuable</option>
+      <option value="price">Highest price</option>
+      <option value="name">Name</option>
+      <option value="set">Set and number</option>
+      <option value="qty">Most copies</option>
+      <option value="recent">Recently changed</option>
+    </select>
+    <div class="seg" role="group" aria-label="Currency">
+      <button type="button" id="cur-EUR" aria-pressed="false">EUR</button><button type="button" id="cur-USD" aria-pressed="false">USD</button>
+    </div>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="view-grid" aria-pressed="false">Cards</button><button type="button" id="view-table" aria-pressed="false">Table</button>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <noscript><p class="empty">This page needs JavaScript.</p></noscript>
+  <form class="unlock" id="unlock" hidden>
+    <h2>Enter the access token</h2>
+    <p>This collection is private. Once a token works, this browser keeps it, so you only enter it once here. <a href="https://github.com/jacagi/mtg#the-access-token">How to get one</a></p>
+    <label for="token">Access token</label>
+    <div class="row">
+      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+      <button type="submit">Show the collection</button>
+    </div>
+    <p class="err" id="unlock-error" role="alert"></p>
+  </form>
+  <p class="count" id="count" aria-live="polite"></p>
+  <div id="results"></div>
+  <button type="button" class="morebtn" id="more" hidden>Show more</button>
+</main>
+
+<footer class="wrap">
+  <p>Card details, images and market prices from <a href="https://scryfall.com">Scryfall</a><span id="pricedate"></span>. Euro prices come from Cardmarket, dollar prices from TCGplayer.</p>
+  <p>Magic: The Gathering is a trademark of Wizards of the Coast. This page is unofficial fan content.</p>
+  <p id="signed-in" hidden>This browser keeps your access token. <button type="button" class="linkbtn" id="forget">Forget it</button></p>
+</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+const PAGE = 120;
+const COLORS = {W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', M: 'Multicolor', C: 'Colorless', L: 'Land'};
+const RARITIES = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'];
+const FINISH = {nonfoil: 'Non-foil', foil: 'Foil', etched: 'Etched'};
+const store = {
+  get: k => { try { return localStorage.getItem('mtg-collection.' + k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem('mtg-collection.' + k, v); } catch (e) { /* not available */ } },
+  remove: k => { try { localStorage.removeItem('mtg-collection.' + k); } catch (e) { /* not available */ } },
+};
+const num = new Intl.NumberFormat();
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+const newTab = window.top === window;  // inside an artifact viewer, plain links are what work
+const linkTo = (a, url) => { a.href = url; if (newTab) { a.target = '_blank'; a.rel = 'noopener'; } };
+const day = s => s ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+
+// Shows the collection: the object collection.js holds.
+const show = D => {
+  if (!D.items || !D.items.length) {
+    $('headline').textContent = 'No cards yet';
+    return;
+  }
+  $('controls').hidden = $('breakdown').hidden = false;
+  const cards = new Map(D.cards.map(c => [c.id, c]));
+  for (const c of D.cards) {
+    c.cat = !c.colors ? '' : c.colors.length > 1 ? 'M' : c.colors.length ? c.colors[0] : /Land/.test(c.type_line || '') ? 'L' : 'C';
+    c.text = [c.name, c.printed_name, c.type_line, c.set_name, c.set].join(' ').toLowerCase();
+  }
+  const state = {
+    q: '', set: '', rarity: '', finish: '', binder: '', colors: new Set(), shown: PAGE,
+    sort: store.get('sort') || 'value',
+    view: store.get('view') || 'grid',
+    currency: store.get('currency') || D.currency || 'USD',
+  };
+  const formats = {};
+  const money = (v, whole) => {
+    if (v == null) return '—';
+    const key = state.currency + (whole ? '0' : '');
+    formats[key] = formats[key] || new Intl.NumberFormat(undefined, {style: 'currency', currency: state.currency, maximumFractionDigits: whole ? 0 : 2});
+    return formats[key].format(v);
+  };
+  const unitPrice = (card, finish) => {
+    const v = (card.prices || {})[state.currency.toLowerCase() + (finish === 'nonfoil' ? '' : '_' + finish)];
+    return v == null ? null : v;
+  };
+  const matchesCard = (c, terms) => {
+    if (state.set && c.set !== state.set) return false;
+    if (state.rarity && c.rarity !== state.rarity) return false;
+    if (state.colors.size) {
+      if (!c.colors) return false;
+      let hit = false;
+      for (const x of state.colors) {
+        if (x === 'M' ? c.colors.length > 1 : 'CL'.includes(x) ? c.cat === x : c.colors.includes(x)) hit = true;
+      }
+      if (!hit) return false;
+    }
+    return terms.every(t => c.text.includes(t));
+  };
+  // One entry per card and finish, adding up its copies; filtered unless all is true.
+  const collect = all => {
+    const terms = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const groups = new Map();
+    for (const it of D.items) {
+      const card = cards.get(it.card);
+      if (!card) continue;
+      if (!all && ((state.binder && it.binder !== state.binder) || (state.finish && it.finish !== state.finish) || !matchesCard(card, terms))) continue;
+      const key = it.card + '|' + it.finish;
+      let g = groups.get(key);
+      if (!g) {
+        g = {card, finish: it.finish, qty: 0, langs: new Set(), modified: ''};
+        groups.set(key, g);
+      }
+      g.qty += it.qty;
+      if (it.lang) g.langs.add(it.lang);
+      if ((it.modified || '') > g.modified) g.modified = it.modified;
+    }
+    const list = [...groups.values()];
+    for (const g of list) {
+      g.price = unitPrice(g.card, g.finish);
+      g.total = g.price == null ? null : g.price * g.qty;
+    }
+    return list;
+  };
+  const byName = (a, b) => a.card.name.localeCompare(b.card.name) || a.finish.localeCompare(b.finish);
+  const natural = new Intl.Collator(undefined, {numeric: true});
+  const SORTS = {
+    value: (a, b) => (b.total ?? -1) - (a.total ?? -1) || byName(a, b),
+    price: (a, b) => (b.price ?? -1) - (a.price ?? -1) || byName(a, b),
+    name: byName,
+    set: (a, b) => (a.card.set_name || '').localeCompare(b.card.set_name || '') || natural.compare(a.card.collector_number || '', b.card.collector_number || '') || byName(a, b),
+    qty: (a, b) => b.qty - a.qty || byName(a, b),
+    recent: (a, b) => (b.modified || '').localeCompare(a.modified || '') || byName(a, b),
+  };
+
+  const figure = (label, value, note) => {
+    const d = el('div');
+    const dd = el('dd', '', value);
+    if (note) dd.append(el('small', '', note));
+    d.append(el('dt', '', label), dd);
+    return d;
+  };
+  const renderOverview = () => {
+    const all = collect(true);
+    let copies = 0, value = 0, foils = 0, top = null;
+    const unique = new Set(), sets = new Map(), byColor = {};
+    for (const g of all) {
+      copies += g.qty;
+      value += g.total || 0;
+      unique.add(g.card.oracle_id || g.card.name);
+      if (g.finish !== 'nonfoil') foils += g.qty;
+      if (g.card.cat) byColor[g.card.cat] = (byColor[g.card.cat] || 0) + g.qty;
+      const s = sets.get(g.card.set) || {name: g.card.set_name || (g.card.set || '?').toUpperCase(), value: 0};
+      s.value += g.total || 0;
+      sets.set(g.card.set, s);
+      if (g.price != null && (!top || g.price > top.price)) top = g;
+    }
+    $('headline').textContent = `${num.format(copies)} cards, worth about ${money(value, true)}`;
+    $('figures').replaceChildren(
+      figure('Unique cards', num.format(unique.size)),
+      figure('Sets', num.format(sets.size)),
+      figure('Foil copies', num.format(foils)),
+      ...(top ? [figure('Most valuable', money(top.price), top.card.name + (top.finish !== 'nonfoil' ? ' (' + FINISH[top.finish].toLowerCase() + ')' : ''))] : []),
+    );
+    const colored = Object.keys(COLORS).filter(k => byColor[k]);
+    const counted = colored.reduce((n, k) => n + byColor[k], 0) || 1;
+    $('colorbar').replaceChildren(...colored.map(k => {
+      const s = el('span');
+      s.style.cssText = `width:${100 * byColor[k] / counted}%;background:var(--${k})`;
+      s.title = `${COLORS[k]}: ${num.format(byColor[k])}`;
+      return s;
+    }));
+    $('legend').replaceChildren(...colored.map(k => {
+      const li = el('li');
+      const dot = el('span', 'dot');
+      dot.style.background = `var(--${k})`;
+      li.append(dot, `${COLORS[k]} ${num.format(byColor[k])}`);
+      return li;
+    }));
+    const ranked = [...sets.values()].sort((a, b) => b.value - a.value);
+    const most = ranked[0] ? ranked[0].value || 1 : 1;
+    const rows = ranked.slice(0, 8).map(s => {
+      const li = el('li');
+      const track = el('span', 'track');
+      const bar = el('i');
+      bar.style.width = `${100 * s.value / most}%`;
+      track.append(bar);
+      li.append(el('span', 'nm', s.name), track, el('span', 'val', money(s.value, true)));
+      li.querySelector('.nm').title = s.name;
+      return li;
+    });
+    if (ranked.length > 8) rows.push(el('li', 'more-sets', `and ${ranked.length - 8} more sets`));
+    $('setbars').replaceChildren(...rows);
+  };
+
+  const cost = text => {
+    const box = el('span', 'cost');
+    for (const m of (text || '').split(' // ')[0].matchAll(/\{([^}]+)\}/g)) {
+      const colors = m[1].split('/').filter(x => 'WUBRG'.includes(x));
+      const pip = el('i', 'pip', colors.length ? '' : m[1]);
+      if (colors.length) pip.style.background = colors.length > 1 ? `linear-gradient(135deg,var(--${colors[0]}) 50%,var(--${colors[1]}) 50%)` : `var(--${colors[0]})`;
+      box.append(pip);
+    }
+    return box;
+  };
+  // A drawn card, shown until the card's picture loads, and instead of it where pictures can't load.
+  const frame = c => {
+    const f = el('div', 'frame ' + (c.cat || 'C'));
+    const art = el('div', 'fart', (c.set || '').toUpperCase());
+    art.append(cost(c.mana_cost));
+    f.append(
+      el('div', 'fname', c.name.split(' // ')[0]),
+      art,
+      el('div', 'ftype', (c.type_line || 'Card').split(' // ')[0]),
+      el('div', 'flow', [cap(c.rarity), c.collector_number].filter(Boolean).join(' · ')),
+    );
+    return f;
+  };
+  const describe = g => [
+    (g.card.set || '').toUpperCase() + ' ' + (g.card.collector_number || ''),
+    g.finish !== 'nonfoil' ? FINISH[g.finish] : '',
+    ...[...g.langs].filter(l => l !== 'en').map(l => l.toUpperCase()),
+  ].filter(Boolean).join(' · ');
+  const tile = g => {
+    const c = g.card;
+    const t = el(c.scryfall_uri ? 'a' : 'div', 'tile ' + g.finish);
+    if (c.scryfall_uri) linkTo(t, c.scryfall_uri);
+    const art = el('div', 'art');
+    art.append(frame(c));
+    if (c.image) {
+      const img = el('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.width = 488;
+      img.height = 680;
+      img.onload = () => img.classList.add('ok');
+      img.onerror = () => img.remove();
+      img.src = c.image;
+      art.append(img);
+    }
+    const name = el('div', 'name', c.name);
+    name.title = c.printed_name ? `${c.name} (${c.printed_name})` : c.name;
+    const foot = el('div', 'foot');
+    foot.append(el('b', '', money(g.price)), el('span', 'qty', g.qty > 1 ? '×' + g.qty : ''));
+    t.append(art, name, el('div', 'info', describe(g)), foot);
+    return t;
+  };
+  const grid = list => {
+    const box = el('div', 'grid');
+    box.id = 'list';
+    box.append(...list.map(tile));
+    return box;
+  };
+  const table = list => {
+    const wrap = el('div', 'scroll');
+    const t = el('table', 'stack');
+    t.id = 'list';
+    const head = el('tr');
+    for (const [label, cls] of [['Qty', 'n'], ['Card'], ['Set'], ['Finish'], ['Rarity'], ['Price', 'n'], ['Total', 'n']]) head.append(el('th', cls || '', label));
+    const thead = el('thead');
+    thead.append(head);
+    const body = el('tbody');
+    for (const g of list) {
+      const tr = el('tr');
+      const name = el('td');
+      const link = el(g.card.scryfall_uri ? 'a' : 'span', '', g.card.name);
+      if (g.card.scryfall_uri) linkTo(link, g.card.scryfall_uri);
+      name.append(link, el('small', '', g.card.type_line || ''));
+      tr.append(
+        el('td', 'n', num.format(g.qty)),
+        name,
+        el('td', '', `${g.card.set_name || (g.card.set || '').toUpperCase()} · ${g.card.collector_number || ''}`),
+        el('td', '', [FINISH[g.finish], ...[...g.langs].filter(l => l !== 'en').map(l => l.toUpperCase())].join(' · ')),
+        el('td', '', cap(g.card.rarity)),
+        el('td', 'n', money(g.price)),
+        el('td', 'n', money(g.total)),
+      );
+      body.append(tr);
+    }
+    t.append(thead, body);
+    wrap.append(t);
+    return wrap;
+  };
+
+  const render = () => {
+    const list = collect(false).sort(SORTS[state.sort] || SORTS.value);
+    const filtered = state.q || state.set || state.rarity || state.finish || state.binder || state.colors.size;
+    const copies = list.reduce((n, g) => n + g.qty, 0);
+    const value = list.reduce((n, g) => n + (g.total || 0), 0);
+    $('count').textContent = filtered && list.length ? `${num.format(copies)} ${copies === 1 ? 'card matches' : 'cards match'}, worth ${money(value)}` : '';
+    const shown = list.slice(0, state.shown);
+    $('results').replaceChildren(list.length ? (state.view === 'table' ? table(shown) : grid(shown)) : el('p', 'empty', 'No cards match these filters.'));
+    const left = list.length - shown.length;
+    $('more').hidden = left <= 0;
+    $('more').textContent = `Show ${num.format(Math.min(left, PAGE))} more (${num.format(left)} left)`;
+  };
+  const update = () => { state.shown = PAGE; render(); };
+  const pressed = () => {
+    for (const c of ['EUR', 'USD']) $('cur-' + c).setAttribute('aria-pressed', state.currency === c);
+    for (const v of ['grid', 'table']) $('view-' + v).setAttribute('aria-pressed', state.view === v);
+  };
+  const fill = (id, pairs, all) => $(id).replaceChildren(new Option(all, ''), ...pairs.map(([v, t]) => new Option(t, v)));
+
+  const setNames = new Map(D.cards.filter(c => c.set).map(c => [c.set, c.set_name || c.set.toUpperCase()]));
+  fill('set', [...setNames].sort((a, b) => a[1].localeCompare(b[1])), 'All sets');
+  const rarities = new Set(D.cards.map(c => c.rarity).filter(Boolean));
+  fill('rarity', [...RARITIES.filter(r => rarities.has(r)), ...[...rarities].filter(r => !RARITIES.includes(r))].map(r => [r, cap(r)]), 'All rarities');
+  const finishes = new Set(D.items.map(i => i.finish));
+  fill('finish', Object.keys(FINISH).filter(f => finishes.has(f)).map(f => [f, FINISH[f]]), 'All finishes');
+  const binders = [...new Set(D.items.map(i => i.binder).filter(Boolean))].sort();
+  if (binders.length > 1) {
+    fill('binder', binders.map(b => [b, b]), 'All binders');
+    $('binder').hidden = false;
+  }
+  for (const [k, label] of Object.entries(COLORS)) {
+    const b = el('button', 'chip ' + k);
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', 'false');
+    const face = el('span', '', k);
+    face.style.setProperty('--c', `var(--${k})`);
+    b.append(face);
+    b.addEventListener('click', () => {
+      if (state.colors.has(k)) state.colors.delete(k); else state.colors.add(k);
+      b.setAttribute('aria-pressed', state.colors.has(k));
+      update();
+    });
+    $('colors').append(b);
+  }
+  let typing;
+  $('q').addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => { state.q = $('q').value; update(); }, 150);
+  });
+  for (const id of ['set', 'rarity', 'finish', 'binder', 'sort']) {
+    $(id).addEventListener('change', () => {
+      state[id] = $(id).value;
+      if (id === 'sort') store.set('sort', state.sort);
+      update();
+    });
+  }
+  $('sort').value = SORTS[state.sort] ? state.sort : 'value';
+  state.sort = $('sort').value;
+  for (const c of ['EUR', 'USD']) {
+    $('cur-' + c).addEventListener('click', () => {
+      state.currency = c;
+      store.set('currency', c);
+      pressed();
+      renderOverview();
+      render();
+    });
+  }
+  for (const v of ['grid', 'table']) {
+    $('view-' + v).addEventListener('click', () => {
+      state.view = v;
+      store.set('view', v);
+      pressed();
+      render();
+    });
+  }
+  $('more').addEventListener('click', () => { state.shown += PAGE; render(); });
+  addEventListener('claude:export', e => e.detail.setRows('#list', collect(true).sort(SORTS.name).map(g => ({
+    Card: g.card.name,
+    Set: g.card.set_name || g.card.set || '',
+    Number: g.card.collector_number || '',
+    Finish: FINISH[g.finish],
+    Language: [...g.langs].join(', '),
+    Copies: String(g.qty),
+    Price: money(g.price),
+    Scryfall: g.card.scryfall_uri || '',
+  }))));
+  const narrow = matchMedia('(max-width: 860px)');
+  $('breakdown').open = !narrow.matches;
+  narrow.addEventListener('change', e => { if (!e.matches) $('breakdown').open = true; });
+  if (D.pricesFetched) $('pricedate').textContent = `, prices as of ${day(D.pricesFetched)}`;
+  pressed();
+  renderOverview();
+  render();
+};
+
+// The collection is in the private repository jacagi/mtg-data. The page reads it through
+// GitHub's API with a read-only access token: once a token works, this browser keeps it,
+// and sends it only to GitHub. On localhost, for previews, the page reads collection.js
+// beside it instead.
+const SOURCE = 'https://api.github.com/repos/jacagi/mtg-data/contents/docs/collection.js?ref=master';
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const failure = (status, message) => Object.assign(new Error(message), {status});
+const fetchCollection = async token => {
+  let res;
+  try {
+    res = await (LOCAL ? fetch('collection.js') : fetch(SOURCE, {headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/vnd.github.raw+json',
+    }}));
+  } catch (e) {
+    throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
+  }
+  if (LOCAL && !res.ok) throw failure(-1, 'For a preview, put a copy of collection.js from mtg-data beside this page.');
+  if (res.status === 401) throw failure(401, "GitHub didn't accept this token. Check that all of it was pasted, or make a new one.");
+  if (res.status === 403 || res.status === 404) throw failure(res.status, "This token can't read the collection. It needs access to mtg-data, with Contents set to read-only.");
+  if (!res.ok) throw failure(res.status, `GitHub answered with an error (${res.status}). Try again in a minute.`);
+  const text = await res.text();
+  try {
+    // collection.js sets window.COLLECTION to an object written as JSON.
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  } catch (e) {
+    throw failure(-1, "The collection file couldn't be read.");
+  }
+};
+const lock = message => {
+  $('headline').textContent = 'A private collection';
+  $('unlock').hidden = false;
+  $('unlock-error').textContent = message || '';
+};
+$('unlock').addEventListener('submit', async e => {
+  e.preventDefault();
+  const token = $('token').value.trim();
+  if (!token) return;
+  const button = $('unlock').querySelector('button');
+  button.disabled = true;
+  $('unlock-error').textContent = '';
+  try {
+    const D = await fetchCollection(token);
+    store.set('token', token);
+    $('token').value = '';
+    $('unlock').hidden = true;
+    $('signed-in').hidden = false;
+    show(D);
+  } catch (err) {
+    $('unlock-error').textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('forget').addEventListener('click', () => {
+  store.remove('token');
+  location.reload();
+});
+const saved = store.get('token');
+if (LOCAL || saved) {
+  fetchCollection(saved).then(D => {
+    if (saved && !LOCAL) $('signed-in').hidden = false;
+    show(D);
+  }, err => {
+    // A token GitHub turns down is forgotten; after any other failure it is kept for the next try.
+    if ([401, 403, 404].includes(err.status)) store.remove('token');
+    lock(err.message);
+  });
+} else {
+  lock();
+}
+}
+</script>
+</body>
+</html>

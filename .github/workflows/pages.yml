@@ -1,0 +1,46 @@
+# Publishes the page with GitHub Pages whenever master changes. Only index.html is
+# published: the page fetches the collection itself, in the browser, from the private
+# repository jacagi/mtg-data, with the access token the visitor enters.
+name: Publish the page
+
+on:
+  push:
+    branches: [master]
+  # Lets it be run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer one waits for the running one to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the page
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Put the site together
+        run: |
+          mkdir _site
+          cp index.html _site/
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,35 @@
+# mtg
+
+The page that shows the owner's Magic: The Gathering collection, online at
+https://jacagi.github.io/mtg/. This repository is public: never commit anything private
+to it, the collection or a token included. Whatever is committed here stays public:
+GitHub keeps the commits of every pull request, so erasing an early copy of the
+collection took deleting this repository and creating it again.
+
+The collection is in the private repository `jacagi/mtg-data`, whose CLAUDE.md
+describes each update. The page fetches `docs/collection.js` from that repository's
+`master` through GitHub's API, in the browser, with a read-only access token the owner
+enters once per browser. It keeps the token in localStorage (`mtg-collection.token`)
+and sends it only to api.github.com; the Content-Security-Policy in its `<head>` allows
+no other connections. On localhost it reads `collection.js` beside it instead, for
+previews (`.gitignore` keeps that copy out of git).
+
+The workflow in `.github/workflows/pages.yml` publishes `index.html`, alone, with GitHub
+Pages after each push to `master`.
+
+## Do the work yourself
+
+The owner wants every step done for them: never ask them to run a command, move a file
+or merge.
+
+- Before merging a change to `index.html`, look at it in a browser: put a copy of
+  `docs/collection.js` from `jacagi/mtg-data` beside it, serve this folder
+  (`python3 -m http.server`) and open http://localhost:8000/. Watch the console for
+  Content Security Policy errors: a new host for pictures, fonts or data must be added
+  to the policy.
+- Commit, push your branch, open a pull request to `master` and merge it yourself with a
+  rebase merge. The owner asked for this, so don't ask first.
+- Merging starts the workflow. Check that the run succeeds
+  (`gh api "repos/jacagi/mtg/actions/runs?per_page=1"`) and that
+  https://jacagi.github.io/mtg/ serves the new page. Without the owner's token it shows
+  only the token form; check the collection itself in the preview.
