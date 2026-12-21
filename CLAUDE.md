@@ -14,6 +14,11 @@ and sends it only to api.github.com; the Content-Security-Policy in its `<head>`
 no other connections. On localhost it reads `collection.js` beside it instead, for
 previews (`.gitignore` keeps that copy out of git).
 
+A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
+that mtg-data's build keeps from Scryfall, and the copies in the collection. Mana symbol
+pictures come from svgs.scryfall.io. The panel adds a step to the browser's history, so
+the back button, or a phone's back gesture, closes it.
+
 The workflow in `.github/workflows/pages.yml` publishes `index.html`, alone, with GitHub
 Pages after each push to `master`.
 
