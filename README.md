@@ -16,6 +16,7 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | File | What it is |
 | --- | --- |
 | `index.html` | The page. |
+| `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 
 ## The access token

@@ -1,6 +1,6 @@
-# Publishes the page with GitHub Pages whenever master changes. Only index.html is
-# published: the page fetches the collection itself, in the browser, from the private
-# repository jacagi/mtg-data, with the access token the visitor enters.
+# Publishes the page with GitHub Pages whenever master changes. Only index.html and its
+# icons are published: the page fetches the collection itself, in the browser, from the
+# private repository jacagi/mtg-data, with the access token the visitor enters.
 name: Publish the page
 
 on:
@@ -34,7 +34,7 @@ jobs:
       - name: Put the site together
         run: |
           mkdir _site
-          cp index.html _site/
+          cp -r index.html icons _site/
       - name: Set up Pages
         uses: actions/configure-pages@v5
       - name: Upload the site
