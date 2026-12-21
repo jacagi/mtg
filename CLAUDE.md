@@ -19,8 +19,10 @@ that mtg-data's build keeps from Scryfall, and the copies in the collection. Man
 pictures come from svgs.scryfall.io. The panel adds a step to the browser's history, so
 the back button, or a phone's back gesture, closes it.
 
-The workflow in `.github/workflows/pages.yml` publishes `index.html`, alone, with GitHub
-Pages after each push to `master`.
+The workflow in `.github/workflows/pages.yml` publishes `index.html` and `icons/`, and
+nothing else, with GitHub Pages after each push to `master`. `icons/favicon.svg` is the
+icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
+don't use SVG icons: redraw them if it changes.
 
 ## Do the work yourself
 
