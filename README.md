@@ -2,9 +2,10 @@
 
 My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
-Search the cards, filter them by set, color, rarity and finish, sort them by value, name,
-set or date, and see them as cards or as a table. Tap a card to read what it does and to
-see your copies of it, with their prices. Card details, images and market prices come
+Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
+name, set or date, and see them as cards or as a table. Tap a card to read what it does,
+to see your copies of it, with their prices, and the decks it is in. The Decks tab shows
+each deck's cards by type, with the ones not in the collection marked. Card details, images and market prices come
 from [Scryfall](https://scryfall.com): euros from Cardmarket, dollars from TCGplayer.
 
 The collection itself is private. It is built from my Moxfield and ManaBox exports in
