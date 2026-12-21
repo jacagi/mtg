@@ -19,6 +19,14 @@ that mtg-data's build keeps from Scryfall, and the copies in the collection. Man
 pictures come from svgs.scryfall.io. The panel adds a step to the browser's history, so
 the back button, or a phone's back gesture, closes it.
 
+The page has two parts, each with its own address: the collection (no `#`) and the
+decks, `#decks` for the list and `#decks/<id>` for one deck, where `<id>` is the deck's
+`id` in collection.js. Going from one to another adds a step to the history
+(`pushState`), and `popstate` draws the part the address names, so the back button
+works there too. The decks come from `decks` and `deckCards` in collection.js; a deck
+counts a card as in the collection if the collection has it in any printing or language
+(the same `oracle_id`), and a card can be in several decks.
+
 The workflow in `.github/workflows/pages.yml` publishes `index.html` and `icons/`, and
 nothing else, with GitHub Pages after each push to `master`. `icons/favicon.svg` is the
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
