@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https://cards.scryfall.io; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https://cards.scryfall.io https://svgs.scryfall.io; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Magic collection</title>
-<meta name="claude:search" content="A browsable Magic: The Gathering card collection. Search the cards, filter by set, color, rarity and finish, sort by value, name, set or date, and switch between a grid of cards and a table. Shows each card's picture, how many copies there are, Scryfall market prices in euros or dollars, and totals by color and by set. Like a collection binder or a deck builder's card pool.">
+<meta name="claude:search" content="A browsable Magic: The Gathering card collection. Search the cards, filter by set, color, rarity and finish, sort by value, name, set or date, and switch between a grid of cards and a table. Shows each card's picture, how many copies there are, its rules text when opened, Scryfall market prices in euros or dollars, and totals by color and by set. Like a collection binder or a deck builder's card pool.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700&display=swap">
@@ -121,6 +121,47 @@ footer a{color:inherit}
 .unlock .err{margin:12px 0 0;color:light-dark(#b3261e,#ff8a80)}
 .unlock .err:empty{display:none}
 .linkbtn{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+
+/* The card panel: a card's picture, what it does, and the copies in the collection. */
+html{scrollbar-gutter:stable}
+html:has(#card[open]){overflow:hidden}
+#card{padding:0;border:1px solid var(--line);border-radius:14px;width:min(900px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);background:var(--bg);color:var(--ink);box-shadow:0 18px 60px rgba(0,0,0,.45);overflow:hidden}
+#card[open]{display:flex;flex-direction:column}
+#card::backdrop{background:rgba(12,9,7,.62)}
+#card .sheet{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;padding:28px}
+#card .close{position:absolute;top:10px;right:10px;z-index:1;width:44px;height:44px;border:0;border-radius:50%;background:var(--panel);color:var(--ink);font-size:24px;line-height:1;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#card .pic{align-self:start;display:grid;gap:12px;justify-items:center}
+#card .art{width:100%;max-width:400px}
+#card .flip{height:44px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-weight:600;cursor:pointer}
+#card .about{padding-top:6px}
+#card .fhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}
+#card .about>.fhead{padding-right:44px}
+#card h2{margin:0;font:700 25px/1.2 Cinzel,Georgia,serif}
+#card h3{margin:0;font-size:18px;line-height:1.3}
+#card .aka{margin:2px 0 0;color:var(--muted);font-style:italic}
+#card .face{margin-top:12px}
+#card .face+.face{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+#card .type{margin:4px 0 0;font-weight:600}
+#card .rules{margin-top:10px}
+#card .rules p{margin:0 0 8px}
+#card .rules i{color:var(--muted)}
+#card .stats{display:inline-block;margin:2px 0 0;padding:2px 12px;border:1px solid var(--line);border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums}
+#card .sym{display:inline-block;width:1.05em;height:1.05em;margin:0 1px;vertical-align:-.15em}
+#card .mana{white-space:nowrap}
+#card .mana .sym{width:22px;height:22px;vertical-align:-4px}
+#card .section{margin:24px 0 8px;font-size:15px;font-weight:600;color:var(--muted)}
+#card .copies{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#card .copies li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+#card .copies b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#card .facts{margin:8px 0 0;color:var(--muted);font-size:14px}
+#card .face+.facts{margin-top:18px}
+#card .out{display:inline-block;margin-top:14px;color:var(--accent);font-weight:600}
+@media(max-width:640px){
+  #card{width:100%;max-height:100%;height:100%;border:0;border-radius:0}
+  #card .sheet{grid-template-columns:minmax(0,1fr);gap:16px;padding:64px 16px 32px}
+  #card .art{max-width:min(330px,76vw)}
+  #card .about>.fhead{padding-right:0}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
 </style>
@@ -198,6 +239,11 @@ footer a{color:inherit}
   <p>Magic: The Gathering is a trademark of Wizards of the Coast. This page is unofficial fan content.</p>
   <p id="signed-in" hidden>This browser keeps your access token. <button type="button" class="linkbtn" id="forget">Forget it</button></p>
 </footer>
+
+<dialog id="card" aria-labelledby="card-name">
+  <button type="button" class="close" id="card-close" aria-label="Close">×</button>
+  <div class="sheet" id="card-sheet"></div>
+</dialog>
 
 <script>
 {
@@ -389,10 +435,195 @@ const show = D => {
     g.finish !== 'nonfoil' ? FINISH[g.finish] : '',
     ...[...g.langs].filter(l => l !== 'en').map(l => l.toUpperCase()),
   ].filter(Boolean).join(' · ');
+
+  // The card panel, which opens on a card: its picture, what it does, and the copies of it in
+  // the collection. Rules text and stats are in English; symbol pictures come from Scryfall.
+  const SYMBOL_FILES = {'½': 'HALF', '∞': 'INFINITY'};
+  const symbol = s => {
+    const code = s.slice(1, -1);
+    const img = el('img', 'sym');
+    img.alt = s;
+    img.onerror = () => img.replaceWith(s);
+    img.src = `https://svgs.scryfall.io/card-symbols/${SYMBOL_FILES[code] || code.replace(/\//g, '')}.svg`;
+    return img;
+  };
+  // Card text, with its {symbols} as pictures and its reminder text, in parentheses, in italics.
+  const rich = (text, into) => {
+    text.split(/(\([^()]*\))/).forEach((chunk, n) => {
+      const box = n % 2 ? el('i') : into;
+      chunk.split(/(\{[^{}]+\})/).forEach((bit, i) => { if (bit) box.append(i % 2 ? symbol(bit) : bit); });
+      if (box !== into) into.append(box);
+    });
+    return into;
+  };
+  const LANG_TAGS = {zhs: 'zh-Hans', zht: 'zh-Hant'};
+  const langNames = Intl.DisplayNames ? new Intl.DisplayNames(['en'], {type: 'language'}) : null;
+  const language = code => {
+    if (code === 'ph') return 'Phyrexian';
+    try { return langNames.of(LANG_TAGS[code] || code); } catch (e) { return (code || '').toUpperCase(); }
+  };
+  const condition = s => cap((s || '').replace(/_/g, ' '));
+  const stats = f => f.power != null || f.toughness != null ? `${f.power ?? '?'}/${f.toughness ?? '?'}`
+    : f.loyalty ? `Loyalty ${f.loyalty}` : f.defense ? `Defense ${f.defense}` : '';
+  // A card's type line, rules text and stats; and its name and cost, for a card in several parts.
+  const part = (f, named) => {
+    const box = el('section', 'face');
+    if (named) {
+      const head = el('div', 'fhead');
+      head.append(el('h3', '', f.name || ''));
+      if (f.mana_cost) head.append(rich(f.mana_cost, el('span', 'mana')));
+      box.append(head);
+    }
+    if (f.type_line) box.append(el('p', 'type', f.type_line));
+    if (f.oracle_text) {
+      const rules = el('div', 'rules');
+      for (const line of f.oracle_text.split('\n')) rules.append(rich(line, el('p')));
+      box.append(rules);
+    }
+    if (stats(f)) box.append(el('p', 'stats', stats(f)));
+    return box;
+  };
+  // The large picture, and for a double-faced card a button that shows its other face.
+  const picture = (c, finish) => {
+    const pic = el('div', 'pic ' + finish);
+    const art = el('div', 'art');
+    art.append(frame(c));
+    pic.append(art);
+    const faces = (c.faces || []).map(f => f.image).filter(Boolean);
+    const sides = faces.length > 1 ? faces : [c.image].filter(Boolean);
+    if (!sides.length) return pic;
+    let side = 0;
+    const img = el('img');
+    img.alt = '';
+    img.width = 672;
+    img.height = 936;
+    img.decoding = 'async';
+    img.onload = () => img.classList.add('ok');
+    img.onerror = () => { if (img.src !== sides[side]) img.src = sides[side]; else img.remove(); };
+    const turn = () => { img.classList.remove('ok'); img.src = sides[side].replace('/normal/', '/large/'); };
+    turn();
+    art.append(img);
+    if (sides.length > 1) {
+      const flip = el('button', 'flip', 'Turn over');
+      flip.type = 'button';
+      flip.setAttribute('aria-pressed', 'false');
+      flip.addEventListener('click', () => {
+        side = 1 - side;
+        flip.setAttribute('aria-pressed', String(side === 1));
+        turn();
+      });
+      pic.append(flip);
+    }
+    return pic;
+  };
+  // The copies of a card, added up by finish, language, condition and binder; and when they last changed.
+  const copiesOf = c => {
+    const rows = new Map();
+    let changed = '';
+    for (const it of D.items) {
+      if (it.card !== c.id) continue;
+      const key = [it.finish, it.lang, it.condition, it.binder, it.tags, it.proxy].join('|');
+      if (!rows.has(key)) rows.set(key, {...it, qty: 0});
+      rows.get(key).qty += it.qty;
+      if ((it.modified || '') > changed) changed = it.modified;
+    }
+    const order = Object.keys(FINISH);
+    const list = [...rows.values()].sort((a, b) => order.indexOf(a.finish) - order.indexOf(b.finish)
+      || (a.lang || '').localeCompare(b.lang || '') || (a.condition || '').localeCompare(b.condition || ''));
+    return {list, changed};
+  };
+  const dialog = $('card');
+  let pushed = false;  // whether the open panel added a step to the browser's history
+  const openCard = g => {
+    const c = g.card;
+    const mine = copiesOf(c);
+    const about = el('div', 'about');
+    const head = el('div', 'fhead');
+    const title = el('h2', '', c.name);
+    title.id = 'card-name';
+    head.append(title);
+    const parts = c.faces && c.faces.length > 1 ? c.faces : [c];
+    if (parts.length === 1 && c.mana_cost) head.append(rich(c.mana_cost, el('span', 'mana')));
+    about.append(head);
+    if (c.printed_name) {
+      const aka = el('p', 'aka', c.printed_name);
+      const local = mine.list.find(r => r.lang && r.lang !== 'en');
+      if (local) aka.lang = LANG_TAGS[local.lang] || local.lang;
+      about.append(aka);
+    }
+    for (const f of parts) about.append(part(f, parts.length > 1));
+    const set = c.set_name ? `${c.set_name} (${(c.set || '').toUpperCase()})` : (c.set || '').toUpperCase();
+    const where = [set, c.collector_number && '#' + c.collector_number, cap(c.rarity),
+      c.released_at && 'released ' + day(c.released_at)].filter(Boolean).join(' · ');
+    if (where) about.append(el('p', 'facts', where));
+    const prices = Object.keys(FINISH).map(f => [f, unitPrice(c, f)]).filter(([, v]) => v != null);
+    if (prices.length) about.append(el('p', 'facts', 'Market price: ' + prices.map(([f, v]) => `${FINISH[f].toLowerCase()} ${money(v)}`).join(' · ')));
+    if (mine.list.length) {
+      about.append(el('h3', 'section', 'In your collection'));
+      const list = el('ul', 'copies');
+      let count = 0, worth = 0, unpriced = false;
+      for (const r of mine.list) {
+        const each = unitPrice(c, r.finish);
+        count += r.qty;
+        if (each == null) unpriced = true; else worth += each * r.qty;
+        const what = [`${num.format(r.qty)} × ${FINISH[r.finish] || cap(r.finish)}`, language(r.lang),
+          condition(r.condition), r.binder, r.tags, r.proxy ? 'proxy' : ''].filter(Boolean).join(', ');
+        const li = el('li');
+        li.append(el('span', '', what), el('b', '', each == null ? '—' : money(each) + (r.qty > 1 ? ' each' : '')));
+        list.append(li);
+      }
+      about.append(list);
+      if (count > 1 && worth) about.append(el('p', 'facts', `${num.format(count)} copies, worth ${money(worth)}${unpriced ? ' without the unpriced ones' : ''}`));
+      if (mine.changed) about.append(el('p', 'facts', 'Last changed ' + day(mine.changed)));
+    }
+    if (c.scryfall_uri) {
+      const out = el('a', 'out', 'See it on Scryfall ↗');
+      linkTo(out, c.scryfall_uri);
+      about.append(out);
+    }
+    $('card-sheet').replaceChildren(picture(c, g.finish), about);
+    $('card-sheet').scrollTop = 0;
+    if (!dialog.open) {
+      dialog.showModal();
+      history.pushState({card: 1}, '');  // so that the back button closes the panel
+      pushed = true;
+    }
+  };
+  dialog.addEventListener('close', () => {
+    if (pushed) {
+      pushed = false;
+      history.back();
+    }
+  });
+  addEventListener('popstate', () => {
+    if (dialog.open) {
+      pushed = false;
+      dialog.close();
+    }
+  });
+  $('card-close').addEventListener('click', () => dialog.close());
+  let pressedOn = null;  // a click on the backdrop closes the panel; a drag out of it doesn't
+  dialog.addEventListener('pointerdown', e => { pressedOn = e.target; });
+  dialog.addEventListener('click', e => { if (e.target === dialog && pressedOn === dialog) dialog.close(); });
+  // A card opens the panel; with a modifier key, or in a new tab, its Scryfall page.
+  const opens = (a, g) => {
+    if (!a.getAttribute('href')) a.href = '#';
+    a.setAttribute('aria-haspopup', 'dialog');
+    a.addEventListener('click', e => {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+        if (a.getAttribute('href') === '#') e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      openCard(g);
+    });
+  };
+
   const tile = g => {
     const c = g.card;
-    const t = el(c.scryfall_uri ? 'a' : 'div', 'tile ' + g.finish);
+    const t = el('a', 'tile ' + g.finish);
     if (c.scryfall_uri) linkTo(t, c.scryfall_uri);
+    opens(t, g);
     const art = el('div', 'art');
     art.append(frame(c));
     if (c.image) {
@@ -432,8 +663,9 @@ const show = D => {
     for (const g of list) {
       const tr = el('tr');
       const name = el('td');
-      const link = el(g.card.scryfall_uri ? 'a' : 'span', '', g.card.name);
+      const link = el('a', '', g.card.name);
       if (g.card.scryfall_uri) linkTo(link, g.card.scryfall_uri);
+      opens(link, g);
       name.append(link, el('small', '', g.card.type_line || ''));
       tr.append(
         el('td', 'n', num.format(g.qty)),

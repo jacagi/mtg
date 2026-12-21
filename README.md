@@ -3,8 +3,9 @@
 My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
 Search the cards, filter them by set, color, rarity and finish, sort them by value, name,
-set or date, and see them as cards or as a table. Card details, images and market prices
-come from [Scryfall](https://scryfall.com): euros from Cardmarket, dollars from TCGplayer.
+set or date, and see them as cards or as a table. Tap a card to read what it does and to
+see your copies of it, with their prices. Card details, images and market prices come
+from [Scryfall](https://scryfall.com): euros from Cardmarket, dollars from TCGplayer.
 
 The collection itself is private. It is built from my Moxfield and ManaBox exports in
 the private repository `jacagi/mtg-data`, and the page fetches it from there through
