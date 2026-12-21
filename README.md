@@ -19,6 +19,11 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | `index.html` | The page. |
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
+| `tools/check-page.js` | Checks the page in a browser before a change is merged. It isn't published. |
+| `CLAUDE.md` | How Claude works on the page. |
+
+The documentation for the whole project, with what was decided and why and the ideas
+not built yet, is in `jacagi/mtg-data`: its README.md, HISTORY.md and IDEAS.md.
 
 ## The access token
 
