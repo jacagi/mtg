@@ -12,13 +12,15 @@ documentation: how everything works, what the owner decided and why, and the ide
 built yet. Read them before you start.
 
 The page fetches `docs/collection.js` from that repository's `master` through GitHub's
-API, in the browser, with a read-only access token the owner enters once per browser. It
-keeps the token in localStorage (`mtg-collection.token`) and sends it only to
-api.github.com; the Content-Security-Policy in its `<head>` allows no other connections.
-localStorage also keeps the visitor's choice of sort, view and currency
-(`mtg-collection.sort`, `.view` and `.currency`). On localhost the page reads
-`collection.js` beside it instead, for previews (`.gitignore` keeps that copy out of
-git).
+API, in the browser, with an access token the owner enters once per browser. The token is
+for that repository only, with Contents set to "Read and write" so that the deck editor
+can save, or to "Read-only" in a browser that only looks. The page keeps it in
+localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
+Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
+where the deck editor looks cards up, and nowhere else. localStorage also keeps the
+visitor's choice of sort, view and currency (`mtg-collection.sort`, `.view` and
+`.currency`). On localhost the page reads `collection.js` beside it instead, for previews
+(`.gitignore` keeps that copy out of git), and can't save decks.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
 that mtg-data's build keeps from Scryfall, and the copies in the collection. Mana symbol
@@ -33,6 +35,32 @@ works there too. The decks come from `decks` and `deckCards` in collection.js; a
 counts a card as in the collection if the collection has it in any printing or language
 (the same `oracle_id`), and a card can be in several decks.
 
+## The deck editor
+
+`#decks/new` makes a deck, and `#decks/<id>/edit` changes or deletes one (`renderEditor`
+in `index.html`). The collection's figures and filters are hidden there.
+
+- **Cards.** The search box suggests the collection's cards by name, type, color, rarity
+  or set, then Scryfall's by name (`/cards/autocomplete`). A pasted list is read as
+  mtg-data's build reads it: `readList` repeats `mtgdata/decks.py` in JavaScript, and
+  `fromScryfall` repeats `trim_card`, so change both sides together.
+- **Drafts.** Until a deck is saved, its changes are in localStorage:
+  `mtg-collection.draft.new`, or `.draft.<file>` for a deck that exists.
+- **Saving.** The page writes the list to `data/decks/<name>.txt` on mtg-data's `master`
+  with GitHub's contents API (`github`, `change` and `write`), under an "About" block with
+  the deck's name. A deck keeps its file when it is renamed. GitHub wants the `sha` of the
+  file being replaced, which collection.js gives for each deck, and refuses the save when
+  the file has another by now. The page then looks at the file. If it changed or was
+  deleted somewhere else, it asks what to do; if it didn't, the branch only moved during
+  the save, and the page tries again. When the token can't write, it asks for a new one
+  (`WRITE_TOKEN` is the link that fills in GitHub's form; README.md has the same link).
+- **Waiting.** A save starts the workflow `.github/workflows/build.yml` in mtg-data, which
+  builds the collection again in some 15 seconds. `mtg-collection.saving` lists the decks
+  this browser waits for, for up to 30 minutes. The page fetches collection.js every few
+  seconds until it has them, then loads again to show the deck, or offers to, if the
+  visitor has gone to another part of the page. `mtg-collection.saved` carries the
+  message over that. A deck can't be edited again while its last save is being built.
+
 The workflow in `.github/workflows/pages.yml` publishes `index.html` and `icons/`, and
 nothing else, with GitHub Pages after each push to `master`. `icons/favicon.svg` is the
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
@@ -44,19 +72,23 @@ The owner wants every step done for them: never ask them to run a command, move 
 or merge.
 
 - Before merging a change to `index.html`, check it in a browser with
-  `node tools/check-page.js <path to mtg-data>/docs/collection.js`. It needs Playwright
-  with Chromium, as Claude Code's cloud sessions have. It opens the page as if it were
-  online, stands in for GitHub's API, and goes through the token form, the collection, a
-  card's panel, the decks and one deck, on a computer screen and on a phone screen. It
-  fails on script errors, Content Security Policy reports (a new host for pictures, fonts
-  or data must be added to the policy), missing files and pages wider than the screen.
-  Look at the screenshots it keeps, then check what your change does.
+  `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as
+  Claude Code's cloud sessions have, and Python. It opens the page as if it were online,
+  stands in for GitHub's and Scryfall's APIs, and goes through the token form, the
+  collection, a card's panel, the decks and one deck, on a computer screen and on a phone
+  screen. It also makes, saves, changes and deletes a deck, in a temporary copy of
+  mtg-data that it builds after each save, as the workflow there does. It fails on script
+  errors, Content Security Policy reports (a new host for pictures, fonts or data must be
+  added to the policy), missing files and pages wider than the screen. Look at the
+  screenshots it keeps, then check what your change does.
+- It can't show that GitHub takes a save: only the owner's token can, on the page itself.
+  After changing how the page saves, ask the owner to save a deck and tell you what the
+  page says.
 - Its screenshots show the collection, so it keeps them outside this repository. Never
   commit them or a copy of the collection.
-- To test decks when the owner has none, or with other cards, use a copy of mtg-data
-  outside both repositories: add deck lists to its `data/decks/`, run
-  `python3 -m mtgdata build` there, and give the check that copy's
-  `docs/collection.js`.
+- To test with other decks, use a copy of mtg-data outside both repositories: add deck
+  lists to its `data/decks/`, run `python3 -m mtgdata build` there, and give the check
+  that copy.
 - To look at the page by hand, put a copy of `docs/collection.js` beside `index.html`,
   serve this folder (`python3 -m http.server`) and open http://localhost:8000/.
 - Commit, push your branch, open a pull request to `master` and merge it yourself with a
