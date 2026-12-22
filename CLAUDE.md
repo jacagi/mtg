@@ -19,7 +19,8 @@ localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
 where the deck editor looks cards up, and nowhere else. localStorage also keeps the
 visitor's choice of sort, view, currency and app to export for (`mtg-collection.sort`,
-`.view`, `.currency` and `.export`). On localhost the page reads `collection.js` beside it
+`.view`, `.currency` and `.export`), and whether a deck's statistics are open (`.stats`). On
+localhost the page reads `collection.js` beside it
 instead, for previews (`.gitignore` keeps that copy out of git), and can't save decks.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
@@ -94,6 +95,25 @@ is legal, or why not.
   format bans is what Scryfall said when mtg-data was last built with `--refresh`, or, for a
   card just looked up in the editor, what it says now.
 
+## A deck's statistics
+
+The owner asked for them on December 22, 2026. The README.md of jacagi/mtg-data says what they
+show and how they count ("A deck's statistics").
+
+- **The numbers** come from `manaOf`, for a deck and for the editor. It gives the bars of the
+  curve and the colors, each with the cards that count in it and a line that says so (`says`).
+- **What a card makes** (`makes`) is Scryfall's `produced_mana`, which mtg-data's build keeps
+  for this. A land that looks for another one also makes what the deck's lands that it can find
+  do, read from its text. A new wording goes there, and into the made-up cards and decks of
+  `tools/check-page.js` (`MANA_CARDS`, `MANA_DECKS`).
+- **The charts** (`manaCharts`) are buttons on a deck: `picked` is the pressed one, and only its
+  cards show below. In the editor they are only to look at. `manaBox` puts them in the box that
+  folds, on a deck and above the cards in the editor. From 1000px, the editor has them in its
+  side column instead.
+- The bars are `--accent` for the costs and `--edge` for the lands, which color-blind readers
+  can tell apart. The mana symbols name the colors, so the bars don't take Magic's. The number
+  beside a bar is what its length shows, a share. The counts come after it where there is room.
+
 ## The deck editor
 
 `#decks/new` makes a deck, and `#decks/<id>/edit` changes or deletes one (`renderEditor`
@@ -150,10 +170,10 @@ or merge.
   each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
   copy of mtg-data that it builds after each save, as the workflow there does. And it checks
   the formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
-  rule). The six runs go at once, so it takes some 30 seconds. It fails on script
-  errors, Content Security Policy reports (a new host for pictures, fonts or data must be
-  added to the policy), missing files and pages wider than the screen. Look at the
-  screenshots it keeps, then check what your change does.
+  rule), and the statistics on others (`MANA_DECKS`). The eight runs go at once, so it takes
+  some 35 seconds. It fails on script errors, Content Security Policy reports (a new host for
+  pictures, fonts or data must be added to the policy), missing files and pages wider than the
+  screen. Look at the screenshots it keeps, then check what your change does.
 - It can't show that GitHub takes a save: only the owner's token can, on the page itself.
   After changing how the page saves, ask the owner to save a deck and tell you what the
   page says.

@@ -162,6 +162,9 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 /* What the cards below are, and how they are shown */
 main{padding-block:0 56px;min-height:55vh}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-block:14px 16px}
+#bar{scroll-margin-top:56px}
+[data-mode=deck] .bar{flex-wrap:nowrap}  /* the switch of views stays put, however long the line */
+[data-mode=deck] .bar .count{flex:1 1 0}
 .bar .count{flex:1 1 auto;margin:0;color:var(--muted);font-size:15px}
 .bar .linkbtn{color:var(--ink);font-weight:600}
 .bar .count .mark{margin-right:6px}
@@ -371,6 +374,53 @@ main{padding-block:0 56px;min-height:55vh}
 .breaks a:hover{text-decoration-color:currentColor}
 @media(max-width:560px){.breaks{padding:14px 16px}.breaks ul{padding:0}}
 
+/* A deck's mana: its curve, and the colors its cards need beside those its lands make */
+.stats{margin-top:20px;border-radius:14px;background:var(--panel)}
+.stats summary{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;align-content:center;gap:0 8px;min-height:46px;padding:9px 20px;border-radius:14px;list-style:none;cursor:pointer}
+.stats summary::-webkit-details-marker{display:none}
+.stats summary .i{width:16px;height:16px;transition:transform .15s}
+.stats[open] summary .i{transform:rotate(90deg)}
+.stats h2{margin:0;font-size:16px;line-height:1.5}
+.stats summary .about-it{grid-column:2;font-size:14px}
+@media(min-width:760px){.stats summary{grid-template-columns:16px auto minmax(0,1fr)}.stats summary .about-it{grid-column:3;margin-left:4px}}
+.charted{display:grid;gap:24px;font-size:14px}
+.stats .charted{padding:6px 20px 18px}
+@media(min-width:760px){.stats .charted{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}}
+@media(min-width:1000px){.stats .charted{grid-template-columns:380px minmax(0,1fr);gap:60px}}
+.charted h3{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin:0;color:var(--muted);font-size:inherit;font-weight:600;line-height:20px}
+.charted h3 span{font-weight:400}
+.stats h3 span{display:none}
+.charted ul{margin:0;padding:0;list-style:none}
+.charted button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.charted button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.charted button[aria-pressed=true]{background:var(--raised);box-shadow:inset 0 0 0 2px var(--accent)}
+.curve{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+.curve li>*{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:100%;height:112px;padding:0;border-radius:6px;line-height:20px}
+.curve b{font-weight:600}
+.curve i{width:min(24px,66%);height:calc(var(--n)*64px);border-radius:4px 4px 0 0;background:var(--accent)}
+.curve li>* span:last-child{width:100%;border-top:1px solid var(--edge);color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.hue{display:grid;grid-template-columns:20px minmax(0,1fr) 68px 50px;gap:0 10px;align-items:center;width:calc(100% + 16px);min-height:32px;margin-inline:-8px;padding:0 8px;border-radius:6px;text-align:left}
+.hue .sym{width:20px;height:20px}
+.hue h3{grid-column:1/3;white-space:nowrap}
+.hue.keys{min-height:20px;margin-bottom:4px}
+@media(pointer:coarse){.stats .hue:not(.keys){min-height:40px}}
+.key{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--muted);font-size:13px;line-height:20px;white-space:nowrap}
+.key i{width:10px;height:10px;border-radius:3px}
+.amount{display:flex;justify-content:flex-end;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.amount b{font-weight:600}
+.amount span{display:none;color:var(--muted)}
+@media(min-width:1000px){  /* room for the counts too */
+  .stats .hue{grid-template-columns:20px minmax(0,1fr) 136px 106px;gap:0 12px}
+  .stats .key{justify-content:flex-start}
+  .stats .amount{justify-content:flex-start}
+  .stats .amount b{min-width:36px;text-align:right}
+  .stats .amount span{display:block}
+}
+.pair{display:grid;gap:2px}
+.pair i{height:7px;border-radius:0 4px 4px 0}
+.of-costs{background:var(--accent)}
+.of-lands{background:var(--edge)}
+
 /* The deck editor */
 .editor{display:grid;grid-template-columns:minmax(0,1fr);gap:0 44px;align-items:start}
 .editor .phead{padding-bottom:4px}
@@ -448,7 +498,7 @@ main{padding-block:0 56px;min-height:55vh}
 .why ul{display:grid;gap:4px;margin:4px 0 0;padding:0 0 4px;color:var(--ink);list-style:none}
 .why li span{color:var(--muted)}
 @media(max-width:999px){.why summary{min-height:32px}}
-.esum .kinds{display:none}
+.esum .kinds,.esum .charted{display:none}
 .estatus{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel)}
 .estatus:empty{display:none}
 .estatus.bad{box-shadow:inset 0 0 0 1px var(--bad)}
@@ -459,16 +509,20 @@ main{padding-block:0 56px;min-height:55vh}
 @media(min-width:1000px){
   .editor{grid-template-columns:minmax(0,1fr) 312px}
   .editor .phead,.editor>.hint{grid-column:1/-1}
-  .aside{bottom:auto;top:76px;max-height:calc(100vh - 96px);overflow:auto;margin:24px 0 0;padding:20px;border:0;border-radius:16px;background:var(--panel)}
-  .esum{display:block;margin-bottom:18px}
+  .aside{bottom:auto;top:76px;max-height:max(300px,calc(100vh - 230px));overflow:auto;margin:24px 0 0;padding:20px 20px 0;border:0;border-radius:16px;background:var(--panel)}
+  .aside .foot{position:sticky;bottom:0;margin-inline:-20px;padding:14px 20px 20px;background:var(--panel)}
+  .esum:not(:empty)+.foot{border-top:1px solid var(--line)}
+  .esum{display:block;margin-bottom:14px}
   .esum>b,.esum>span{display:block}
   .esum>b{font-size:22px;line-height:1.3}
   .esum>span{margin-top:3px}
   .esum .why{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .esum .kinds{display:grid;gap:5px;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line);list-style:none}
+  .esum .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 24px;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line);list-style:none}
   .esum .kinds li{display:flex;justify-content:space-between}
+  .esum .charted{display:grid;gap:16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .echarts{display:none}
   .estatus{background:var(--raised)}
-  .aside .acts .btn{flex:1 1 auto}
+  .aside .acts .btn{flex:1 1 auto;padding-inline:12px}
 }
 
 /* Importing a list */
@@ -641,6 +695,7 @@ footer a{color:inherit}
   </form>
   <div class="saving" id="saving" role="status" hidden></div>
   <section class="breaks" id="breaks" hidden></section>
+  <section id="stats" aria-label="Statistics" hidden></section>
   <div class="bar" id="bar" hidden>
     <p class="count" id="count" aria-live="polite"></p>
     <button type="button" class="linkbtn" id="clear" hidden>Clear filters</button>
@@ -1402,7 +1457,8 @@ const show = D => {
     const type = (c.type_line || '').split(' // ')[0].toLowerCase().split(' ');
     return words.every(w => type.includes(w));
   };
-  const rulesText = c => [c.oracle_text, ...(c.faces || []).map(f => f.oracle_text)].filter(Boolean).join('\n').replace(/ ?\([^)]*\)/g, '');
+  const wholeText = c => [c.oracle_text, ...(c.faces || []).map(f => f.oracle_text)].filter(Boolean).join('\n');
+  const rulesText = c => wholeText(c).replace(/ ?\([^)]*\)/g, '');
   const canLead = c => /can be your commander/.test(rulesText(c)) || isA(c, 'legendary') && (isA(c, 'creature') || isA(c, 'vehicle')
     || isA(c, 'spacecraft') && !!c.power || /isn't on the battlefield, it's an? .*creature/.test(rulesText(c)));
   // Whether two cards can lead a deck together: by the same kind of partner, or as one that may
@@ -1497,6 +1553,112 @@ const show = D => {
   // The cards that break a rule, each once, with its copies if they are what is wrong.
   const culprits = f => [...f.cards.reduce((m, e) => m.set(keyOf(e.card), [...(m.get(keyOf(e.card)) || []), e]), new Map()).values()]
     .map(list => ({entry: list[0], name: list[0].card.name, times: f.copies ? ` ×${num.format(totalOf(list))}` : ''})).sort((a, b) => a.name.localeCompare(b.name));
+  // The mana that a card makes. A land that looks for another one, such as Evolving Wilds, also makes
+  // what the deck's lands that it can find do.
+  const makes = (c, lands) => {
+    const made = new Set(c.produced_mana || []), text = isA(c, 'land') ? wholeText(c) : '';
+    if (/choose a basic land type|basic land type of your choice/.test(text)) for (const x of 'WUBRG') made.add(x);
+    for (const [, sought] of text.matchAll(/(?:search your|each player searches their) library for (.+?)(?:, (?:put|reveal)|\.|$)/gim)) {
+      const what = sought.replace(/.*basic land type/, 'Plains, Island, Swamp, Mountain or Forest');
+      for (const {card} of lands) {
+        const [, types = ''] = card.type_line.split(' // ')[0].split('— ');
+        if ((/\bland\b/.test(what) || types && types.split(' ').some(t => what.includes(t))) && (isA(card, 'basic') || !/\bbasic\b/.test(what))) (card.produced_mana || []).forEach(x => made.add(x));
+      }
+    }
+    return made;
+  };
+  // A deck's mana: the curve of what its cards cost, and by color, the symbols in the costs and the lands
+  // that make it. A symbol that either of two colors pays counts for both, and so does a land that makes
+  // either. Each part has the cards that count in it, and a line that says so.
+  const manaOf = entries => {
+    const played = entries.filter(e => e.board === 'commander' || e.board === 'main'), cards = played.filter(e => e.card.type_line);
+    const lands = cards.filter(e => isA(e.card, 'land')), spells = cards.filter(e => !isA(e.card, 'land')), size = totalOf(spells);
+    if (!size) return null;
+    const cost = new Map(spells.map(e => [e, (e.card.mana_cost || '').match(/\{[^}]*[WUBRGC][^}]*\}/g) || []]));
+    const made = new Map(cards.map(e => [e, makes(e.card, lands)])), own = identity({cards: entries});
+    const count = (list, x = '') => list.reduce((n, e) => n + e.qty * cost.get(e).filter(s => s.includes(x)).length, 0);
+    const symbols = count(spells), landCount = totalOf(lands);
+    const of = (n, all, one) => !n ? `no ${one}` : n < all ? `${num.format(n)} of the ${counted(all, one)}` : n > 1 ? `all ${counted(n, one)}` : `the only ${one}`;
+    return {
+      symbols, lands: landCount, others: totalOf(spells.filter(e => made.get(e).size)),
+      average: spells.reduce((n, e) => n + e.qty * (e.card.cmc || 0), 0) / size,
+      uncounted: totalOf(played.filter(e => !e.card.type_line && !e.looking)),
+      curve: Array.from({length: 8}, (_, value) => {
+        const list = spells.filter(e => Math.min(7, Math.floor(e.card.cmc || 0)) === value), qty = totalOf(list), creatures = totalOf(list.filter(e => isA(e.card, 'creature')));
+        return {key: 'v' + value, cards: list, qty, label: value > 6 ? '7+' : String(value),
+          says: `${counted(qty, qty && creatures === qty ? 'creature' : 'card')} with mana value ${value}${value > 6 ? ' or more' : ''}`
+            + `${creatures && creatures < qty ? `, ${num.format(creatures)} of them ${creatures > 1 ? 'creatures' : 'a creature'}` : ''}.`};
+      }),
+      colors: [...'WUBRGC'].map(x => {
+        const [need, land, other] = [spells.filter(e => count([e], x)), ...[lands, spells].map(list => list.filter(e => made.get(e).has(x)))];
+        const more = other.length && counted(totalOf(other), 'other card');
+        return {key: x, cards: [...need, ...land, ...other], symbols: count(spells, x), lands: totalOf(land),
+          says: `${COLORS[x]}: ${of(count(spells, x), symbols, 'mana symbol')} in the costs. ${cap(of(totalOf(land), landCount, 'land'))}${more && land.length ? ` and ${more}` : ''} can make it`
+            + `${more && !land.length ? `, but ${more} can` : ''}.`};
+      }).filter(c => c.symbols || c.key !== 'C' && own.includes(c.key) && c.lands),
+    };
+  };
+  const averageOf = m => `Average mana value ${m.average.toLocaleString(undefined, {maximumFractionDigits: 2})}`;
+  // The curve and the colors as charts. With `choose`, each bar and each color that has cards is a
+  // button, which gives it its key.
+  const manaCharts = (m, choose) => {
+    const box = el('div', 'charted'), curve = el('section'), colors = el('section'), bars = el('ul', 'curve'), rows = el('ul');
+    const item = (part, cls, ...shown) => {
+      const li = el('li'), it = choose && part.cards.length ? button(cls) : el('div', cls);
+      for (const x of shown) x.setAttribute('aria-hidden', 'true');
+      it.append(el('span', 'sr', part.says), ...shown);
+      it.title = part.says;
+      if (choose && part.cards.length) {
+        it.dataset.pick = part.key;
+        it.addEventListener('click', () => choose(part.key));
+      }
+      li.append(it);
+      return li;
+    };
+    const share = (n, all) => all ? n / all : 0, most = Math.max(...m.curve.map(p => p.qty));
+    bars.append(...m.curve.map(p => {
+      const bar = el('i');
+      bar.style.setProperty('--n', p.qty / most);
+      return item(p, '', el('b', '', p.qty ? num.format(p.qty) : ''), bar, el('span', '', p.label));
+    }));
+    const title = el('h3', '', 'Mana curve');
+    title.append(el('span', '', averageOf(m)));  // where no line above the charts says it
+    curve.append(title, bars);
+    const percent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 0});
+    rows.append(...m.colors.map(c => {
+      const pair = el('span', 'pair');
+      const amounts = [['of-costs', c.symbols, m.symbols, 'symbol'], ['of-lands', c.lands, m.lands, 'land']].map(([cls, n, all, one]) => {
+        const bar = el('i', cls), amount = el('span', 'amount');
+        bar.style.width = `${100 * share(n, all)}%`;
+        pair.append(bar);
+        amount.append(el('b', '', percent.format(share(n, all))), el('span', '', counted(n, one)));
+        return amount;
+      });
+      return item(c, 'hue', symbol(`{${c.key}}`), pair, ...amounts);
+    }));
+    const head = el('div', 'hue keys');
+    head.append(el('h3', '', 'Mana by color'));
+    for (const [cls, text] of m.colors.length ? [['of-costs', 'In costs'], ['of-lands', 'Lands']] : []) {
+      const key = el('span', 'key');
+      key.append(el('i', cls), text);
+      head.append(key);
+    }
+    colors.append(head, m.colors.length ? rows : el('p', 'hint', 'No card here costs colored mana.'));
+    box.append(curve, colors);
+    return box;
+  };
+  // The charts in a box that folds, under a line with the main figures. It starts folded where the room is
+  // short, and then stays as the visitor leaves it.
+  let unfolded = store.get('stats');
+  const manaBox = (m, choose) => {
+    const box = el('details', 'stats'), head = el('summary');
+    head.append(icon('right'), el('h2', '', 'Statistics'), facts(el('span', 'about-it'), averageOf(m),
+      counted(m.lands, 'land'), m.others && `${counted(m.others, 'other card')} ${m.others > 1 ? 'make' : 'makes'} mana`, m.uncounted && `${counted(m.uncounted, 'card')} not counted`));
+    head.addEventListener('click', () => store.set('stats', unfolded = box.open ? 'folded' : 'open'));  // as it will be
+    box.open = unfolded ? unfolded === 'open' : matchMedia('(min-width: 900px)').matches;
+    box.append(head, manaCharts(m, choose));
+    return box;
+  };
   // The picture on a deck: its commander's art, or else its most valuable card's.
   const coverOf = d => {
     const lead = d.cards.find(e => e.board === 'commander' && e.card.image);
@@ -1634,6 +1796,7 @@ const show = D => {
     $('breaks').replaceChildren(title, list);
     $('breaks').hidden = false;
   };
+  let picked = null;  // the bar or color of a deck's charts whose cards alone are shown: {deck, key}
   const renderDeck = id => {
     const d = deckById.get(id);
     $('bar').hidden = $('band').hidden = !d;
@@ -1665,31 +1828,52 @@ const show = D => {
     for (const board of new Set(d.cards.map(e => e.board))) {
       if (!PLAYED.includes(board)) add(BOARDS[board] || cap(board), d.cards.filter(e => e.board === board));
     }
-    const need = needsOf(d.cards), groupOf = new Map();
-    const groups = sections.map(([name, entries]) => [name, entries.map(e => {
-      groupOf.set(e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty));
-      return groupOf.get(e);
-    }).sort(byName)]);
-    const all = groups.flatMap(([, list]) => list), box = el('div', state.view === 'table' ? 'lines' : 'stacks');
-    for (const [name, list] of groups) {
-      const sec = el('section', 'dsec'), h = el('h2', '', name);
-      h.append(el('span', 'n', num.format(list.reduce((n, g) => n + g.qty, 0))));
-      sec.append(h, state.view === 'table' ? lines(list, all) : stack(list, all));
-      box.append(sec);
+    const need = needsOf(d.cards), groupOf = new Map(d.cards.map(e => [e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty)]));
+    const groupsOf = entries => entries.map(e => groupOf.get(e)).sort(byName);
+    const mana = manaOf(d.cards);
+    const drawCards = () => {
+      const only = picked && mana && [...mana.curve, ...mana.colors].find(p => p.key === picked.key && p.cards.length);
+      const parts = sections.map(([name, entries]) => [name, groupsOf(only ? entries.filter(e => only.cards.includes(e)) : entries)]).filter(([, list]) => list.length);
+      const all = parts.flatMap(([, list]) => list), box = el('div', state.view === 'table' ? 'lines' : 'stacks');
+      for (const [name, list] of parts) {
+        const sec = el('section', 'dsec'), h = el('h2', '', name);
+        h.append(el('span', 'n', num.format(totalOf(list))));
+        sec.append(h, state.view === 'table' ? lines(list, all) : stack(list, all));
+        box.append(sec);
+      }
+      $('results').replaceChildren(box);
+      for (const b of $('stats').querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', String(!!only && only.key === b.dataset.pick));
+      if (only) {
+        const every = button('linkbtn', 'Show every card');
+        every.addEventListener('click', () => choose(only.key));
+        $('count').replaceChildren(only.says, ' ', every);
+      } else if (all.some(g => g.lack)) {
+        const buy = button('linkbtn', 'List what is missing');
+        buy.setAttribute('aria-haspopup', 'dialog');
+        buy.addEventListener('click', () => openExport(d, true));
+        $('count').replaceChildren(markOf(''), 'Not in your collection, in any printing. ', buy);
+      } else $('count').textContent = 'Your collection has every card.';
+    };
+    // A bar or a color of the charts shows only its cards; again, every card.
+    const choose = key => {
+      const again = picked && picked.key === key;
+      picked = again ? null : {deck: id, key};
+      drawCards();
+      if (again) $('stats').querySelector(`[data-pick=${key}]`).focus({preventScroll: true}); else showCards($('bar'));
+    };
+    if (picked && picked.deck !== id) picked = null;
+    $('stats').hidden = !mana;
+    $('stats').replaceChildren(...(mana ? [manaBox(mana, choose)] : []));
+    drawCards();
+    if (rules && rules.faults.length) {
+      const all = sections.flatMap(([, entries]) => groupsOf(entries));
+      showBreaks(rules, e => {
+        const a = el('a', '', e.card.name);
+        opens(a, groupOf.get(e), all);
+        peeks(a, e.card, e.finish);
+        return a;
+      });
     }
-    $('results').replaceChildren(box);
-    if (rules && rules.faults.length) showBreaks(rules, e => {
-      const a = el('a', '', e.card.name);
-      opens(a, groupOf.get(e), all);
-      peeks(a, e.card, e.finish);
-      return a;
-    });
-    if (all.some(g => g.lack)) {
-      const buy = button('linkbtn', 'List what is missing');
-      buy.setAttribute('aria-haspopup', 'dialog');
-      buy.addEventListener('click', () => openExport(d, true));
-      $('count').replaceChildren(markOf(''), 'Not in your collection, in any printing. ', buy);
-    } else $('count').textContent = 'Your collection has every card.';
   };
 
   // The deck editor, at #decks/new and #decks/<id>/edit. It saves a deck as a list in the
@@ -1990,7 +2174,7 @@ const show = D => {
       image: (s.image_uris || front.image_uris || {}).normal || '',
       scryfall_uri: (s.scryfall_uri || '').split('?')[0],
       prices: Object.fromEntries(['usd', 'usd_foil', 'usd_etched', 'eur', 'eur_foil'].map(k => [k, s.prices && s.prices[k] ? +s.prices[k] : null])),
-      ...some(s, TEXT),
+      ...some(s, ['produced_mana', ...TEXT]),
     };
     if (faces.length) c.faces = faces.map(f => ({...some(f, ['name', 'mana_cost', 'type_line', ...TEXT]), ...(f.image_uris ? {image: f.image_uris.normal} : {})}));
     c.cat = catOf(c);
@@ -2492,8 +2676,8 @@ const show = D => {
     const HINT = 'Your cards come up by name, type, color or set, such as red instant. Scryfall finds any other card by its name.';
     const hint = el('p', 'hint', HINT);
     addField.append(addLabel, addRow, hint);
-    const boards = el('div');
-    pickBox.append(addField, boards);
+    const boards = el('div'), charts = el('div', 'echarts');
+    pickBox.append(addField, charts, boards);
 
     let options = [], active = -1, asked = 0, typing = null, controller = null;
     const typed = () => {
@@ -2763,7 +2947,10 @@ const show = D => {
     const drawSum = () => {
       const picking = ed.mode === 'pick', rows = picking ? ed.rows : rowsOf(readList(standard(ed.text).text).cards);
       ruled = checkDeck(ed.format, rows);
-      if (!rows.length) return sum.replaceChildren();
+      if (!rows.length) {
+        charts.replaceChildren();
+        return sum.replaceChildren();
+      }
       const needs = [...needsOf(rows)], size = needs.reduce((n, [, qty]) => n + qty, 0);
       const missing = needs.reduce((n, [k, qty]) => n + Math.max(0, qty - (owned.get(k) || 0)), 0);
       const kinds = el('ul', 'kinds');
@@ -2772,6 +2959,8 @@ const show = D => {
         li.append(el('span', '', title), el('b', '', num.format(n)));
         if (n) kinds.append(li);
       }
+      const mana = picking && manaOf(rows);
+      charts.replaceChildren(...(mana ? [manaBox(mana)] : []));
       const r = ruled || {faults: []}, rules = [];
       if (r.leaderless) rules.push(el('span', '', 'No commander yet'));
       if (r.unknown && !rows.some(x => x.looking)) rules.push(el('span', '', `${num.format(r.unknown)} not checked`));
@@ -2782,7 +2971,7 @@ const show = D => {
       sum.replaceChildren(el('b', r.over ? 'none' : '', r.short || r.over ? `${num.format(r.size)} of ${num.format(r.goal)} cards` : counted(size, 'card')),
         ...sizes(rows).filter(([board]) => ['sideboard', 'maybeboard'].includes(board)).map(([board, n]) => el('span', '', `${num.format(n)} in the ${board}`)),
         ...(size ? [el('span', missing ? 'none' : '', missing ? `${num.format(missing)} not in your collection` : 'All in your collection')] : []),
-        ...rules, ...(kinds.firstChild ? [kinds] : []));
+        ...rules, ...(kinds.firstChild ? [kinds] : []), ...(mana ? [manaCharts(mana)] : []));
     };
 
     // Looks up on Scryfall the cards of a pasted list that the page doesn't know.
@@ -2871,9 +3060,10 @@ const show = D => {
     const status = el('div', 'estatus');
     status.setAttribute('role', 'status');
     const save = btn('Save deck', 'primary'), cancel = btn(dirty ? 'Discard changes' : 'Cancel');
-    const side = el('div', 'aside'), buttons = el('div', 'acts');
+    const side = el('div', 'aside'), foot = el('div', 'foot'), buttons = el('div', 'acts');
     buttons.append(save, cancel);
-    side.append(sum, status, buttons);
+    foot.append(status, buttons);
+    side.append(sum, foot);
     const tell = (bad, ...parts) => {
       status.className = 'estatus' + (bad ? ' bad' : '');
       status.dataset.brief = '';
@@ -3076,9 +3266,9 @@ const show = D => {
     update();
   };
   // After a click on the overview, the cards come into view if they are out of it, as on a phone.
-  const showCards = () => {
+  const showCards = (to = $('controls')) => {
     if ($('bar').getBoundingClientRect().top < innerHeight * .7) return;
-    $('controls').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+    to.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   };
   // Where the page is: the collection (no address), the decks (#decks), a deck (#decks/<id>), the
   // editor (#decks/new, #decks/<id>/edit), or importing a list (#decks/new/import). Going from one
@@ -3099,7 +3289,7 @@ const show = D => {
     $('band').hidden = $('bar').hidden = mode !== 'collection' && mode !== 'deck';
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
-    $('breaks').hidden = true;  // until a deck shows it
+    $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
     for (const [id, on] of [['tab-collection', mode === 'collection'], ['tab-decks', mode !== 'collection']]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
@@ -3107,6 +3297,7 @@ const show = D => {
     document.title = (mode === 'edit' ? (deck ? `Edit ${deck.name} · ` : 'New deck · ') : mode === 'import' ? 'Import a list · '
       : deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
     hidePeek();
+    if (mode !== 'deck') picked = null;
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
