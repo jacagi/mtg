@@ -18,14 +18,15 @@ can save, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
 where the deck editor looks cards up, and nowhere else. localStorage also keeps the
-visitor's choice of sort, view and currency (`mtg-collection.sort`, `.view` and
-`.currency`). On localhost the page reads `collection.js` beside it instead, for previews
-(`.gitignore` keeps that copy out of git), and can't save decks.
+visitor's choice of sort, view, currency and app to export for (`mtg-collection.sort`,
+`.view`, `.currency` and `.export`). On localhost the page reads `collection.js` beside it
+instead, for previews (`.gitignore` keeps that copy out of git), and can't save decks.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
-that mtg-data's build keeps from Scryfall, and the copies in the collection. Mana symbol
-pictures come from svgs.scryfall.io. The panel adds a step to the browser's history, so
-the back button, or a phone's back gesture, closes it.
+that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
+the arrow keys and a swipe go through the cards that were listed (`openCard(g, list)`).
+Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a step to the
+browser's history, so the back button, or a phone's back gesture, closes it.
 
 The page has two parts, each with its own address: the collection (no `#`) and the
 decks, `#decks` for the list and `#decks/<id>` for one deck, where `<id>` is the deck's
@@ -34,6 +35,28 @@ decks, `#decks` for the list and `#decks/<id>` for one deck, where `<id>` is the
 works there too. The decks come from `decks` and `deckCards` in collection.js; a deck
 counts a card as in the collection if the collection has it in any printing or language
 (the same `oracle_id`), and a card can be in several decks.
+
+## The design
+
+The owner asked for the design to be polished on December 22, 2026. It kept the brown and
+gold of the icon, and Cinzel for titles over Inter for everything else.
+
+- **Colors** are the variables at the top of the styles, each with its light and dark value
+  (`light-dark()`). Use those, not new ones. `--accent` marks links, the focus and what is
+  chosen, and `--gold` does on the brown band. Red (`--bad`, `--red`) only means missing, an
+  error or deleting.
+- **The brown band** at the top holds the collection's figures, or a deck's name over its
+  commander's art. Magic's colors have steps of their own there (`.band` sets them again):
+  they were checked for color-blind readers against the band's brown, so check them again if
+  you change one. Black is too dark for the band, so it has a ring. The two charts are also
+  filters: each color and each set is a button.
+- **Sizes**: controls are 40px high, and 44px on touch screens (`--ctl`). Most layouts change
+  at 560px (phones), 760px (the lists), 900px (the filters fold away below it) and 1000px
+  (the editor's side column). Nothing may be wider than the screen, down to 320px.
+- **Pictures**: `sized` asks Scryfall for the size a place needs. Until a picture loads, or
+  if it doesn't, a drawn card in its colors shows its name (`art`).
+- **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
+  allows no `data:` pictures.
 
 ## The deck editor
 
@@ -44,6 +67,17 @@ in `index.html`). The collection's figures and filters are hidden there.
   or set, then Scryfall's by name (`/cards/autocomplete`). A pasted list is read as
   mtg-data's build reads it: `readList` repeats `mtgdata/decks.py` in JavaScript, and
   `fromScryfall` repeats `trim_card`, so change both sides together.
+- **Importing.** `#decks/new/import` takes a pasted list or a file (`renderImport`); a file
+  dropped, or a list pasted, on the Decks tab goes the same way (`bring`). `standard` turns
+  what other apps write into the format above *before* the editor reads it: tables (CSV,
+  tabs), MTGO's `.dek` and Cockatrice's `.cod`, `SB:` lines, the set before the name, a
+  sideboard after an empty line, and so on. So a new format goes there, and the two readers
+  stay the same. It returns `notes` on what it did and which lines it left out, which the
+  editor shows. A list never takes the place of an unsaved deck without asking.
+- **Exporting.** `EXPORTS` has an entry for each app, with what its lists look like. A
+  printing is written only when the deck's list names it or the collection has that very
+  one, so that other apps choose freely otherwise. What each app reads was taken from its
+  help pages, not tried in the apps (HISTORY.md in mtg-data has the sources).
 - **Drafts.** Until a deck is saved, its changes are in localStorage:
   `mtg-collection.draft.new`, or `.draft.<file>` for a deck that exists.
 - **Saving.** The page writes the list to `data/decks/<name>.txt` on mtg-data's `master`
@@ -75,9 +109,11 @@ or merge.
   `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as
   Claude Code's cloud sessions have, and Python. It opens the page as if it were online,
   stands in for GitHub's and Scryfall's APIs, and goes through the token form, the
-  collection, a card's panel, the decks and one deck, on a computer screen and on a phone
-  screen. It also makes, saves, changes and deletes a deck, in a temporary copy of
-  mtg-data that it builds after each save, as the workflow there does. It fails on script
+  collection, a card's panel, the filters, the decks and one deck, on a computer screen and
+  on a phone screen. It also imports lists as other apps write them (`FOREIGN`: add one for
+  each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
+  copy of mtg-data that it builds after each save, as the workflow there does. The four runs
+  go at once, so it takes some 30 seconds. It fails on script
   errors, Content Security Policy reports (a new host for pictures, fonts or data must be
   added to the policy), missing files and pages wider than the screen. Look at the
   screenshots it keeps, then check what your change does.

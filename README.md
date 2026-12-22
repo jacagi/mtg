@@ -3,14 +3,23 @@
 My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
 Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
-name, set or date, and see them as cards or as a table. Tap a card to read what it does,
-to see your copies of it, with their prices, and the decks it is in. Card details, images
-and market prices come from [Scryfall](https://scryfall.com): euros from Cardmarket,
-dollars from TCGplayer.
+name, set or date, and see them as cards or as a list. The figures at the top filter them
+too: tap a color or a set there. Tap a card to read what it does, to see your copies of it,
+with their prices, and the decks it is in; the arrows, or a swipe, go on to the next card.
+Card details, images and market prices come from [Scryfall](https://scryfall.com): euros
+from Cardmarket, dollars from TCGplayer.
 
 The Decks tab shows each deck's cards by type, with the ones not in the collection marked.
-It also makes, changes and deletes decks. Pick cards by name, your own first and then any
-that Scryfall has, or paste a list from Moxfield, Archidekt, MTG Arena or MTGO.
+It also makes, changes and deletes decks:
+
+- **New deck** makes one by picking cards by name, your own first and then any that
+  Scryfall has.
+- **Import a list** reads one from another app: Moxfield, ManaBox, Archidekt, MTG Arena,
+  Magic Online, Deckstats, Cockatrice or a spreadsheet. Paste the list, choose its file, or
+  drop the file on the decks. You see the cards before you save the deck.
+- **Export**, on a deck, writes its list as the app you choose reads it, to copy, download
+  or share. "List what is missing" does the same with only the cards you lack, such as for
+  a Cardmarket wants list.
 
 The collection itself is private. It is built from my Moxfield and ManaBox exports in
 the private repository `jacagi/mtg-data`. The page fetches it from there, and saves decks
