@@ -7,8 +7,8 @@
 // (or of a docs/collection.js alone). On a computer screen and on a phone screen, it enters
 // a token in the form, waits for the collection, opens a card's panel, filters the cards, goes
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
-// checks what the page says of decks that keep or break their format's rules, all of made-up
-// cards, and how the editor marks them.
+// checks what the page says of decks that keep or break their format's rules, and how the editor
+// marks them, and a deck's statistics, there and in the editor: all of made-up cards.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -75,6 +75,7 @@ const GOLEM = {
   mana_cost: '{3}', cmc: 3, type_line: 'Artifact Creature — Golem', colors: [], color_identity: [], image: '',
   scryfall_uri: 'https://scryfall.com/card/tst/1/testing-golem', oracle_text: 'Vigilance', power: '3', toughness: '3',
   prices: { usd: null, usd_foil: null, usd_etched: null, eur: null, eur_foil: null }, legalities: { commander: 'banned', modern: 'legal' },
+  produced_mana: ['C', 'G'],
 };
 
 // Made-up cards for the rules of the formats: name, type line, colors, what it says, and more.
@@ -158,23 +159,73 @@ const RULE_DECKS = [
   ['a Vintage deck', 'Vintage', { main: '1 Check Relic, 59 Check Forest' }, 'Legal in Vintage'],
   ['a Vintage deck with a restricted card', 'Vintage', { main: '2 Check Relic, 58 Check Forest' }, 'Not legal in Vintage', 'More than one copy: Check Relic ×2'],
 ];
-// They make a collection of their own, as mtg-data's build writes one.
-const rulesCollection = () => {
+// Made-up cards for a deck's statistics: name, type line, cost, mana value, the mana it makes, and what it says.
+const seek = what => `{T}, Sacrifice this land: Search your library for ${what}, put it onto the battlefield tapped, then shuffle.`;
+const MANA_CARDS = [
+  ['Check Chief', 'Legendary Creature — Cat', '{1}{W}{B}{G}', 4],
+  ['Check Elf', 'Creature — Elf Druid', '{G}', 1, 'G'],
+  ['Check Cat', 'Creature — Cat', '{1}{G/W}{G/W}', 3],
+  ['Check Rite', 'Instant', '{B/P}', 1],
+  ['Check March', 'Sorcery', '{2/W}{2/W}', 4],
+  ['Check Half // Check Other Half', 'Instant // Instant', '{W} // {2}{B}', 4],
+  ['Check Rock', 'Artifact', '{2}', 2, 'C'],
+  ['Check Titan', 'Creature — Eldrazi', '{7}{C}{C}', 9],
+  ['Check Walker', 'Artifact Creature — Construct', '{X}{X}', 0],
+  ['Check Shock', 'Instant', '{R}', 1],
+  ['Check Nobody', '', '', undefined], // a card that Scryfall doesn't know
+  ['Check Plains', 'Basic Land — Plains', '', 0, 'W'],
+  ['Check Swamp', 'Basic Land — Swamp', '', 0, 'B'],
+  ['Check Grove', 'Land — Forest Plains', '', 0, 'GW'],
+  ['Check Gate', 'Land — Gate', '', 0, 'UG'],
+  ['Check Wilds', 'Land', '', 0, '', seek('a basic land card')], // Plains, Swamp
+  ['Check Foothills', 'Land', '', 0, '', seek('a Mountain or Forest card')], // Grove
+  ['Check Landscape', 'Land', '', 0, 'C', `{T}: Add {C}.\n${seek('a basic Plains, Island, or Forest card')}`], // Plains
+  ['Check Barrens', 'Land', '', 0, 'C', '{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)'],
+  ['Check Field', 'Land', '', 0, 'C', '{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles.'],
+  ['Check Quarter', 'Land', '', 0, 'C', '{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.'], // finds nothing for the deck
+  ['Check End', 'Land', '', 0, 'C', `{T}: Add {C}.\n${seek('a Gate card')}`], // Gate
+  ['Check Horizon', 'Land', '', 0, '', seek('a land card with a basic land type')], // Plains, Swamp, Grove
+  ['Check Passage', 'Land', '', 0, '', 'As this land enters, choose a basic land type.'], // any color
+  ['Check Maze', 'Land', '', 0, '', '{T}: Untap target attacking creature.'],
+];
+// Decks of them: what they show, their cards, and what the statistics should say: the main figures, how
+// many cards there are of each mana value, and each color.
+const MANA_DECKS = [
+  ['a deck of three colors', { commander: '1 Check Chief', main: '3 Check Elf, 3 Check Cat, 4 Check Rite, 1 Check March, 1 Check Half // Check Other Half, 2 Check Rock, 1 Check Titan, 1 Check Walker, 5 Check Plains, 3 Check Swamp, 2 Check Grove, '
+    + ['Gate', 'Wilds', 'Foothills', 'Landscape', 'Barrens', 'Field', 'Quarter', 'End', 'Horizon', 'Passage', 'Maze'].map(n => `1 Check ${n}`).join(', '), sideboard: '4 Check Shock' },
+  'Average mana value 2.41 · 21 lands · 5 other cards make mana', [1, 7, 2, 3, 3, 0, 0, 1], [
+    'White: 10 of the 22 mana symbols in the costs. 14 of the 21 lands can make it.', 'Black: 6 of the 22 mana symbols in the costs. 8 of the 21 lands can make it.',
+    'Green: 10 of the 22 mana symbols in the costs. 7 of the 21 lands and 3 other cards can make it.', 'Colorless: 2 of the 22 mana symbols in the costs. 5 of the 21 lands and 2 other cards can make it.']],
+  ['a deck of one color', { main: '4 Check Elf, 20 Check Grove, 4 Check Maze' }, 'Average mana value 1 · 24 lands · 4 other cards make mana', [0, 4, 0, 0, 0, 0, 0, 0],
+    ['Green: all 4 mana symbols in the costs. 20 of the 24 lands and 4 other cards can make it.']],
+  ['a deck without lands', { commander: '1 Check Elf' }, 'Average mana value 1 · 0 lands · 1 other card makes mana', [0, 1, 0, 0, 0, 0, 0, 0],
+    ['Green: the only mana symbol in the costs. No land can make it, but 1 other card can.']],
+  ['a deck without colors', { main: '4 Check Rock, 1 Check Walker, 1 Check Nobody, 1 Check Maze' }, 'Average mana value 1.6 · 1 land · 4 other cards make mana · 1 card not counted', [1, 0, 4, 0, 0, 0, 0, 0], []],
+  ['a deck of lands', { main: '4 Check Plains' }],
+];
+// These make a collection, and the rules' cards and decks another, as mtg-data's build writes them.
+const manaCollection = () => collectionOf(MANA_CARDS.map(([name, type_line, mana_cost, cmc, makes, oracle_text]) => {
+  const colors = [...'WUBRG'].filter(c => mana_cost.includes(c));
+  return { name, type_line, mana_cost, cmc, colors, color_identity: colors, ...(makes ? { produced_mana: [...makes] } : {}), ...(oracle_text ? { oracle_text } : {}) };
+}), MANA_DECKS.map(([name, boards]) => [name, '', boards]), 'mana');
+const rulesCollection = () => collectionOf(RULE_CARDS.map(([name, type_line, colors, oracle_text, more]) => ({
+  name, type_line, mana_cost: [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, colors: [...colors], color_identity: [...colors], ...(oracle_text ? { oracle_text } : {}), ...more,
+})), RULE_DECKS, 'rules');
+const collectionOf = (made, decks, prefix) => {
   const id = i => `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`;
   const all = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
-  const cards = RULE_CARDS.map(([name, type_line, colors, text, more], i) => ({
-    id: id(i), oracle_id: id(i), name, lang: 'en', set: 'tst', set_name: 'Check Set', collector_number: String(i + 1), rarity: 'common', released_at: '2026-01-01',
-    mana_cost: [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, type_line, colors: [...colors], color_identity: [...colors], image: '',
+  const cards = made.map((c, i) => ({
+    id: id(i), oracle_id: id(i), lang: 'en', set: 'tst', set_name: 'Check Set', collector_number: String(i + 1), rarity: 'common', released_at: '2026-01-01', image: '',
     scryfall_uri: `https://scryfall.com/card/tst/${i + 1}`, prices: { eur: 0.1, usd: 0.1 }, legalities: Object.fromEntries(all.map(f => [f, 'legal'])),
-    ...(name.includes(' // ') ? { faces: name.split(' // ').map((n, j) => ({ name: n, type_line: type_line.split(' // ')[j] })) } : text ? { oracle_text: text } : {}), ...more,
+    ...(c.name.includes(' // ') ? { faces: c.name.split(' // ').map((n, j) => ({ name: n, type_line: c.type_line.split(' // ')[j] })) } : {}), ...c,
   }));
   const idOf = new Map(cards.map(c => [c.name, c.id]));
   return {
     currency: 'EUR', pricesFetched: '2026-01-02', cards, items: cards.map(c => ({ card: c.id, qty: 1, finish: 'nonfoil', lang: 'en', condition: 'near_mint', modified: '' })),
-    decks: RULE_DECKS.map(([name, format], i) => ({ id: `rules-${i}`, name, file: `Rules ${i}.txt`, sha: String(i), ...(format ? { format } : {}) })),
-    deckCards: RULE_DECKS.flatMap(([, , boards], i) => Object.entries(boards).flatMap(([board, list]) => list.split(', ').map(line => {
+    decks: decks.map(([name, format], i) => ({ id: `${prefix}-${i}`, name, file: `${prefix} ${i}.txt`, sha: String(i), ...(format ? { format } : {}) })),
+    deckCards: decks.flatMap(([, , boards], i) => Object.entries(boards).flatMap(([board, list]) => list.split(', ').map(line => {
       const [, qty, name] = /^(\d+) (.+)$/.exec(line);
-      return { deck: `rules-${i}`, board, card: idOf.get(name), qty: +qty };
+      return { deck: `${prefix}-${i}`, board, card: idOf.get(name), qty: +qty };
     }))),
   };
 };
@@ -245,6 +296,12 @@ decks = [parse_deck(text, '.txt')[0] for text in json.loads(sys.argv[1])]
 print(json.dumps([{'name': d.name, 'format': d.format, 'cards': sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
                                                                       for c in d.cards)} for d in decks]))`;
     return JSON.parse((await python(['-c', reader, JSON.stringify(lists)], { cwd: this.dir })).stdout);
+  }
+
+  // A card from Scryfall as mtg-data's build keeps it.
+  async trim(card) {
+    const keep = "import json, sys; from mtgdata.scryfall import trim_card; print(json.dumps(trim_card(json.loads(sys.argv[1]), '')))";
+    return JSON.parse((await python(['-c', keep, JSON.stringify(card)], { cwd: this.dir })).stdout);
   }
 
   // The formats whose banned lists mtg-data's build keeps.
@@ -328,7 +385,7 @@ function scryfall(route, data) {
 // deck to deleting it; or the rules, on made-up decks. They have a browser window and data of
 // their own each, so they run at once.
 async function run(browser, label, options, part) {
-  const data = new Data(label, part === 'rules' && rulesCollection());
+  const data = new Data(label, part && PARTS[part].made && PARTS[part].made());
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
   // The page as GitHub Pages serves it: only the files the workflow publishes.
@@ -388,7 +445,7 @@ async function run(browser, label, options, part) {
   check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
   if (loaded && part) {
     await page.click('#tab-decks');
-    await (part === 'rules' ? checkRules : editDecks)(page, label, data, { shot, wide, hash });
+    await PARTS[part].check(page, label, data, { shot, wide, hash });
     return finish();
   }
   check(`${label}: the collection fits the screen`, !(await wide()));
@@ -644,6 +701,9 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await page.locator('#ed-options .opt', { hasText: GOLEM.name }).click();
   await listed(GOLEM.name);
   check(`${label}: a card that isn't in the collection says so`, /Not in your collection/.test(await row(GOLEM.name).innerText().catch(() => '')));
+  const [drafted, trimmed] = [await page.evaluate(name => JSON.parse(localStorage.getItem('mtg-collection.draft.new')).rows.map(r => r.card).find(c => c.name === name), GOLEM.name), await data.trim(asScryfall(GOLEM))];
+  const unlike = Object.keys({ ...trimmed, ...drafted }).filter(k => !['lang', 'fetched', 'cat'].includes(k) && JSON.stringify(drafted[k]) !== JSON.stringify(trimmed[k]));
+  check(`${label}: the page keeps a card from Scryfall as mtg-data's build does`, !!drafted.produced_mana && !unlike.length, { unlike, drafted, trimmed });
   check(`${label}: the search keeps the focus, for the next card`, await page.evaluate(() => (document.activeElement || {}).id === 'ed-q'));
   await page.locator('.addrow select').selectOption('sideboard');
   for (const c of [second, twoFaced].filter(Boolean)) {
@@ -891,11 +951,101 @@ async function checkRules(page, label, data, { shot, wide, hash }) {
   check(`${label}: the editor fits the screen`, !(await wide()) && (await hash()) === `#decks/rules-${broken}/edit`);
 }
 
+// A deck's statistics: the numbers, the cards behind them, and how they follow the editor.
+async function checkMana(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).innerText().catch(() => '');
+  const phone = label.startsWith('phone');
+  const go = to => page.evaluate(async to => {
+    location.hash = to;
+    await new Promise(done => addEventListener('hashchange', done, { once: true }));
+  }, to);
+  // What the charts in a part of the page say. A line above them has the main figures; the bars' lengths are shares.
+  const said = where => page.evaluate(where => {
+    const box = document.querySelector(where), of = (selector, get) => [...box.querySelectorAll(selector)].map(get), wide = x => x.getBoundingClientRect().width;
+    return box && {
+      about: of('summary .about-it', x => x.textContent.trim()).join(), curve: of('.curve li', li => +li.querySelector('b').textContent), colors: of('.charted ul:not(.curve) .sr', x => x.textContent),
+      shares: of('.charted ul:not(.curve) li', li => [...li.querySelectorAll('.amount b')].map(b => b.textContent.replace(/\D/g, '')).join('/')),
+      bars: of('.charted ul:not(.curve) .pair', p => [...p.children].map(i => Math.round(100 * wide(i) / wide(p))).join('/')),
+      tall: of('.curve i', i => i.getBoundingClientRect().height),
+    };
+  }, where);
+
+  await until(() => !!document.querySelector('#results a.deck'));
+  await go('#decks/mana-0');
+  const open = () => page.isVisible('#stats .curve');
+  check(`${label}: a deck's statistics show, folded under their main figures on a phone`, (await open()) !== phone && /Average mana value 2.41/.test(await text('#stats summary')), await text('#stats'));
+  await page.click('#stats summary');
+  await page.reload();
+  await until(() => !!document.querySelector('#stats summary'));
+  check(`${label}: they stay as they were left`, (await open()) === phone);
+  if (!phone) await page.click('#stats summary');
+  for (const [i, [name, , about = '', curve = [], colors = []]] of MANA_DECKS.entries()) {
+    if (i) await go(`#decks/mana-${i}`);
+    const says = await said('#stats'), most = Math.max(...curve);
+    const ok = about ? says.about === about && JSON.stringify([says.curve, says.colors]) === JSON.stringify([curve, colors]) && JSON.stringify(says.shares) === JSON.stringify(says.bars)
+      && says.tall.every((h, n) => Math.abs(h / Math.max(...says.tall) - curve[n] / most) < .02) : !(await page.isVisible('#stats'));
+    check(`${label}: statistics: ${name}`, ok && (!about || colors.length > 0 || /No card here costs colored mana/.test(await text('#stats'))), { says, meant: { about, curve, colors } });
+  }
+  await go('#decks/mana-0');
+  check(`${label}: the bars of the colors are their shares`, JSON.stringify((await said('#stats')).shares) === '["45/67","27/38","45/33","9/24"]', await said('#stats'));
+  check(`${label}: the statistics fit the screen`, !(await wide()));
+  await shot('19-statistics');
+
+  // A bar or a color shows only its cards, as pictures and as a list; pressed again, every card.
+  const names = () => page.locator('#results .dsec li a').evaluateAll(all => all.map(a => (a.getAttribute('aria-label') || a.textContent)
+    .replace(/^\d+ |, (missing|you have .*)$/g, '').replace('Check ', '')).sort().join(', '));
+  const every = await names(), pressed = () => page.locator('#stats [aria-pressed=true]').evaluateAll(all => all.map(b => b.dataset.pick).join());
+  await page.click('[data-pick=v1]');
+  check(`${label}: a bar of the curve shows only its cards, and says so`, (await names()) === 'Elf, Rite' && (await pressed()) === 'v1'
+    && (await text('#count')) === '7 cards with mana value 1, 3 of them creatures. Show every card', { names: await names(), count: await text('#count') });
+  check(`${label}: and they come into view`, await until(() => document.getElementById('bar').getBoundingClientRect().bottom < innerHeight));
+  await page.click('#view-table');
+  check(`${label}: as a list too`, (await names()) === 'Elf, Rite' && (await pressed()) === 'v1', await names());
+  await page.click('[data-pick=B]');
+  check(`${label}: a color shows the cards that need it, and those that make it`, (await names()) === 'Barrens, Chief, Field, Half // Check Other Half, Horizon, Passage, Rite, Swamp, Wilds'
+    && (await pressed()) === 'B' && (await text('#count')).startsWith('Black: 6 of the 22 mana symbols'), { names: await names(), count: await text('#count') });
+  await page.click('#view-grid');
+  await page.getByRole('button', { name: 'Show every card' }).click();
+  check(`${label}: Show every card does, and leaves the focus on the chart`, (await names()) === every && !(await pressed()) && await page.evaluate(() => document.activeElement.dataset.pick === 'B'));
+  await page.click('[data-pick=v3]');
+  check(`${label}: a bar of creatures alone says so`, (await names()) === 'Cat' && (await text('#count')).startsWith('3 creatures with mana value 3.'), await text('#count'));
+  await page.click('[data-pick=v3]');
+  check(`${label}: a bar pressed again shows every card`, (await names()) === every && !(await pressed()));
+  await page.click('[data-pick=v3]');
+  await go('#decks/mana-1');
+  await go('#decks/mana-0');
+  check(`${label}: another deck starts with every card`, (await names()) === every && !(await pressed()));
+
+  // The editor's charts, beside the cards or in a box above them, follow each change.
+  await page.getByRole('link', { name: 'Edit deck' }).click();
+  await until(() => !!document.querySelector('#results .erow'));
+  const [here, there] = phone ? ['.echarts', '.aside'] : ['.aside', '.echarts'];
+  const first = await said(here);
+  check(`${label}: the editor shows the statistics too`, await page.isVisible(`${here} .curve`) && !(await page.isVisible(`${there} .curve`)) && !(await page.locator('#results [data-pick]').count())
+    && JSON.stringify([first.curve, first.colors]) === JSON.stringify(MANA_DECKS[0].slice(3)) && /Average mana value 2.41/.test(await text(here)), first);
+  await page.locator('#results .erow').filter({ has: page.getByText('Check Elf', { exact: true }) }).locator('[data-act=more]').click();
+  const then = await said(here);
+  check(`${label}: and they follow a change`, then.curve[1] === 8 && then.colors[2].startsWith('Green: 11 of the 23') && /Average mana value 2.33/.test(await text(here)), then);
+  check(`${label}: Save stays in sight`, await page.evaluate(() => document.querySelector('.aside .btn.primary').getBoundingClientRect().bottom <= innerHeight));
+  check(`${label}: the editor with them fits the screen`, !(await wide()) && (await hash()) === '#decks/mana-0/edit');
+  await shot('20-statistics-editor');
+  await page.getByRole('button', { name: 'As a list' }).click();
+  check(`${label}: the deck as a list goes without them`, !(await page.locator('#results .curve').count()));
+}
+
+// The parts of the check that run on their own, and the made-up collection they open.
+const PARTS = {
+  rules: { check: checkRules, made: rulesCollection },
+  mana: { check: checkMana, made: manaCollection },
+  editor: { check: editDecks },
+};
+
 (async () => {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    await Promise.all(screens.flatMap(([label, options]) => [run(browser, label, options), run(browser, `${label} rules`, options, 'rules'),
+    await Promise.all(screens.flatMap(([label, options]) => [run(browser, label, options), run(browser, `${label} rules`, options, 'rules'), run(browser, `${label} statistics`, options, 'mana'),
       ...(REPO ? [run(browser, `${label} editor`, options, 'editor')] : [])]));
   } finally {
     await browser.close();
