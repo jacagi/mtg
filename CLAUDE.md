@@ -141,6 +141,21 @@ show and how they count ("A deck's statistics").
 - The bars are `--accent` for the costs and `--edge` for the lands, which color-blind readers
   can tell apart. The mana symbols name the colors, so the bars don't take Magic's. The number
   beside a bar is what its length shows, a share. The counts come after it where there is room.
+- **The usual lands** (`LANDS`, `usualLands`, `landHint`) are what the middle half of a format's
+  decks have, from the first quartile to the third, for the whole format and by average mana
+  value. So "most" is true of each row. It is a hint, so a deck outside the range gets no
+  warning. To bring the numbers up to date:
+  - Commander's are the "middle half" in the table of
+    [Playgroup.gg](https://playgroup.gg/commander/how-many-lands), as it was on December 22,
+    2026. It counts the lands and the average as the page does.
+  - The others were counted in the [table of tournament
+    decks](https://www.kaggle.com/datasets/frankkarsten/mtg-lands) behind
+    [Frank Karsten's article](https://www.tcgplayer.com/content/article/How-Many-Lands-Do-You-Need-in-Your-Deck-An-Updated-Analysis/cd1c1a24-d439-4a8e-b369-b936edb0b38a/),
+    from July 2020 to July 2022: 60,583 decks of 60 cards. Those with a spell that has a land on
+    its back were left out, because they have fewer other lands. Rows are joined where one or
+    two kinds of decks would decide a range alone, such as in Modern above 2.5. Legacy and
+    Vintage have a single row, because the average says little about their lands.
+  - His formula was tried and dropped: it is far off for some decks, such as red ones in Modern.
 
 ## The deck editor
 
@@ -191,21 +206,21 @@ The owner wants every step done for them: never ask them to run a command, move 
 or merge.
 
 - Before merging a change to `index.html`, check it in a browser with
-  `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as Claude
-  Code's cloud sessions have, and Python. It opens the page as if it were online, stands in
-  for GitHub's and Scryfall's APIs, and goes through the token form, the collection, a
-  card's panel, the filters, the decks and one deck, on a computer screen and on a phone
-  screen. It also imports lists as other apps write them (`FOREIGN`: add one for each new
-  format), and makes, saves, exports, changes and deletes a deck, in a temporary copy of
-  mtg-data that it builds after each save, as the workflow there does. It checks the
+  `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as
+  Claude Code's cloud sessions have, and Python. It opens the page as if it were online,
+  stands in for GitHub's and Scryfall's APIs, and goes through the token form, the
+  collection, a card's panel, the filters, the decks and one deck, on a computer screen and
+  on a phone screen. It also imports lists as other apps write them (`FOREIGN`: add one for
+  each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
+  copy of mtg-data that it builds after each save, as the workflow there does. It checks the
   formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
-  rule), and the statistics on others (`MANA_DECKS`). And it updates a made-up collection
-  with new exports, and asks for new prices (`checkUpdate`). The ten runs go at once, so it
-  takes some 35 seconds. While you work on one part, name it after the folder for the
-  screenshots, such as `update`, and run them all before merging. It fails on script errors,
-  Content Security Policy reports (a new host for pictures, fonts or data must be added to
-  the policy), missing files and pages wider than the screen. Look at the screenshots it
-  keeps, then check what your change does.
+  rule), and the statistics on others (`MANA_DECKS`, `LAND_DECKS`). And it updates a made-up
+  collection with new exports, and asks for new prices (`checkUpdate`). The ten runs go at
+  once, so it takes some 35 seconds. While you work on one part, name it after the folder
+  for the screenshots, such as `update`, and run them all before merging. It fails on script
+  errors, Content Security Policy reports (a new host for pictures, fonts or data must be
+  added to the policy), missing files and pages wider than the screen. Look at the
+  screenshots it keeps, then check what your change does.
 - It can't show that GitHub takes a save: only the owner's token can, on the page itself.
   After changing how the page saves, ask the owner to save a deck, or to update the prices,
   and tell you what the page says.

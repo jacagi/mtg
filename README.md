@@ -25,9 +25,10 @@ It also makes, changes and deletes decks:
   Pauper, or Casual, which has no rules. The page checks it against its format's rules: the
   number of cards, repeated and banned ones and, in Commander, the commander and its
   colors. It says why a deck isn't legal, and the editor marks each card that breaks a rule.
-- **Statistics**, on a deck, are its mana curve, its average mana value, and how much its
-  cards need each color beside how many of its lands make it. Tap a bar or a color to see its
-  cards. The editor shows them too, while you pick cards.
+- **Statistics**, on a deck, are its mana curve, its average mana value, how many lands it has
+  beside how many such decks usually have, and how much its cards need each color beside how
+  many of its lands make it. Tap a bar or a color to see its cards. The editor shows them too,
+  while you pick cards.
 - **Export**, on a deck, writes its list as the app you choose reads it, to copy, download
   or share. "List what is missing" does the same with only the cards you lack, such as for
   a Cardmarket wants list.

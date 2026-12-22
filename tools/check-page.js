@@ -197,21 +197,40 @@ const MANA_CARDS = [
 const MANA_DECKS = [
   ['a deck of three colors', { commander: '1 Check Chief', main: '3 Check Elf, 3 Check Cat, 4 Check Rite, 1 Check March, 1 Check Half // Check Other Half, 2 Check Rock, 1 Check Titan, 1 Check Walker, 5 Check Plains, 3 Check Swamp, 2 Check Grove, '
     + ['Gate', 'Wilds', 'Foothills', 'Landscape', 'Barrens', 'Field', 'Quarter', 'End', 'Horizon', 'Passage', 'Maze'].map(n => `1 Check ${n}`).join(', '), sideboard: '4 Check Shock' },
-  'Average mana value 2.41 · 21 lands · 5 other cards make mana', [1, 7, 2, 3, 3, 0, 0, 1], [
+  'Average mana value 2.41 · 21 lands (usually 34 to 37) · 5 other cards make mana', [1, 7, 2, 3, 3, 0, 0, 1], [
     'White: 10 of the 22 mana symbols in the costs. 14 of the 21 lands can make it.', 'Black: 6 of the 22 mana symbols in the costs. 8 of the 21 lands can make it.',
     'Green: 10 of the 22 mana symbols in the costs. 7 of the 21 lands and 3 other cards can make it.', 'Colorless: 2 of the 22 mana symbols in the costs. 5 of the 21 lands and 2 other cards can make it.']],
-  ['a deck of one color', { main: '4 Check Elf, 20 Check Grove, 4 Check Maze' }, 'Average mana value 1 · 24 lands · 4 other cards make mana', [0, 4, 0, 0, 0, 0, 0, 0],
+  ['a deck of one color', { main: '4 Check Elf, 20 Check Grove, 4 Check Maze' }, 'Average mana value 1 · 24 lands (usually 24 to 27) · 4 other cards make mana', [0, 4, 0, 0, 0, 0, 0, 0],
     ['Green: all 4 mana symbols in the costs. 20 of the 24 lands and 4 other cards can make it.']],
-  ['a deck without lands', { commander: '1 Check Elf' }, 'Average mana value 1 · 0 lands · 1 other card makes mana', [0, 1, 0, 0, 0, 0, 0, 0],
+  ['a deck without lands', { commander: '1 Check Elf' }, 'Average mana value 1 · 0 lands (usually 34 to 37) · 1 other card makes mana', [0, 1, 0, 0, 0, 0, 0, 0],
     ['Green: the only mana symbol in the costs. No land can make it, but 1 other card can.']],
-  ['a deck without colors', { main: '4 Check Rock, 1 Check Walker, 1 Check Nobody, 1 Check Maze' }, 'Average mana value 1.6 · 1 land · 4 other cards make mana · 1 card not counted', [1, 0, 4, 0, 0, 0, 0, 0], []],
+  ['a deck without colors', { main: '4 Check Rock, 1 Check Walker, 1 Check Nobody, 1 Check Maze' }, 'Average mana value 1.6 · 1 land (usually 24 to 27) · 4 other cards make mana · 1 card not counted', [1, 0, 4, 0, 0, 0, 0, 0], []],
   ['a deck of lands', { main: '4 Check Plains' }],
+];
+// And more of them, for the hint of how many lands such decks usually have: the format, the cards, the hint,
+// and the decks that it goes by, with how many lands those have.
+const LAND_DECKS = [
+  ['a cheap Commander deck', 'Commander', { commander: '1 Check Chief', main: '30 Check Rock' }, '30 to 36', 'Commander decks with a similar average mana value have 30 to 36 lands'],
+  ['a usual Commander deck', 'Commander', { commander: '1 Check Chief', main: '30 Check Cat' }, '34 to 37', 'Commander decks with a similar average mana value have 34 to 37 lands'],
+  ['a dear Commander deck', 'Commander', { commander: '1 Check Chief', main: '30 Check March' }, '35 to 38', 'Commander decks with a similar average mana value have 35 to 38 lands'],
+  ['a deck with an average that ends a row', 'Standard', { main: '10 Check Rock, 10 Check Cat' }, '23 to 24', 'Standard tournament decks with a similar average mana value have 23 to 24 lands'],
+  ['a deck with an average just above it', 'Standard', { main: '10 Check Rock, 11 Check Cat' }, '24 to 25', 'Standard tournament decks with a similar average mana value have 24 to 25 lands'],
+  ['a dear Standard deck', 'Standard', { main: '20 Check March' }, '26 to 28', 'Standard tournament decks with a similar average mana value have 26 to 28 lands'],
+  ['a deck with few cards to go by', 'Standard', { main: '19 Check March, 9 Check Plains' }, '24 to 27', 'Standard tournament decks have 24 to 27 lands'],
+  ['a Pioneer deck', 'Pioneer', { main: '20 Check Cat' }, '21 to 24', 'Pioneer tournament decks with a similar average mana value have 21 to 24 lands'],
+  ['a Modern deck', 'Modern', { main: '20 Check Rock' }, '19 to 22', 'Modern tournament decks with a similar average mana value have 19 to 22 lands'],
+  ['a Legacy deck', 'Legacy', { main: '20 Check Cat' }, '18 to 21', 'Legacy tournament decks have 18 to 21 lands'],
+  ['a Vintage deck', 'Vintage', { main: '20 Check Cat' }, '15 to 19', 'Vintage tournament decks have 15 to 19 lands'],
+  ['a Pauper deck', 'Pauper', { main: '20 Check Cat' }, '19 to 22', 'Pauper tournament decks with a similar average mana value have 19 to 22 lands'],
+  ['a casual deck of 80 cards', 'Casual', { main: '45 Check Cat, 35 Check Plains' }, '32 to 33', 'Standard tournament decks with a similar average mana value have 24 to 25 lands in 60 cards'],
+  ['a casual deck with a commander', 'Casual', { commander: '1 Check Chief', main: '99 Check Cat' }, '34 to 37', 'Commander decks with a similar average mana value have 34 to 37 lands'],
+  ['a deck in a format that the page does not know', 'Brawl', { commander: '1 Check Chief', main: '59 Check Cat' }],
 ];
 // These make a collection, and the rules' cards and decks another, as mtg-data's build writes them.
 const manaCollection = () => collectionOf(MANA_CARDS.map(([name, type_line, mana_cost, cmc, makes, oracle_text]) => {
   const colors = [...'WUBRG'].filter(c => mana_cost.includes(c));
   return { name, type_line, mana_cost, cmc, colors, color_identity: colors, ...(makes ? { produced_mana: [...makes] } : {}), ...(oracle_text ? { oracle_text } : {}) };
-}), MANA_DECKS.map(([name, boards]) => [name, '', boards]), 'mana');
+}), [...MANA_DECKS.map(([name, boards]) => [name, '', boards]), ...LAND_DECKS], 'mana');
 const rulesCollection = () => collectionOf(RULE_CARDS.map(([name, type_line, colors, oracle_text, more]) => ({
   name, type_line, mana_cost: [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, colors: [...colors], color_identity: [...colors], ...(oracle_text ? { oracle_text } : {}), ...more,
 })), RULE_DECKS, 'rules');
@@ -1114,6 +1133,12 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
       && says.tall.every((h, n) => Math.abs(h / Math.max(...says.tall) - curve[n] / most) < .02) : !(await page.isVisible('#stats'));
     check(`${label}: statistics: ${name}`, ok && (!about || colors.length > 0 || /No card here costs colored mana/.test(await text('#stats'))), { says, meant: { about, curve, colors } });
   }
+  for (const [i, [name, , , range, decks = '']] of LAND_DECKS.entries()) {
+    await go(`#decks/mana-${MANA_DECKS.length + i}`);
+    const { about } = await said('#stats'), hint = page.locator('#stats .usual'), edh = decks.startsWith('Commander'), url = `https://${edh ? 'playgroup.gg/' : 'www.tcgplayer.com/content/article/How-Many-Lands-'}`;
+    check(`${label}: usual lands: ${name}`, !decks ? / lands? ·| lands?$/.test(about) && !(await hint.count()) : new RegExp(` lands? \\(usually ${range}\\)`).test(about)
+      && (await hint.textContent()) === `Most ${decks}. Source: ${edh ? 'Playgroup.gg, 2026' : 'Frank Karsten, 2022'}` && (await hint.locator('a[target=_blank][rel=noopener]').getAttribute('href')).startsWith(url), { about, hint: await hint.allTextContents() });
+  }
   await go('#decks/mana-0');
   check(`${label}: the bars of the colors are their shares`, JSON.stringify((await said('#stats')).shares) === '["45/67","27/38","45/33","9/24"]', await said('#stats'));
   check(`${label}: the statistics fit the screen`, !(await wide()));
@@ -1154,6 +1179,11 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
   await page.locator('#results .erow').filter({ has: page.getByText('Check Elf', { exact: true }) }).locator('[data-act=more]').click();
   const then = await said(here);
   check(`${label}: and they follow a change`, then.curve[1] === 8 && then.colors[2].startsWith('Green: 11 of the 23') && /Average mana value 2.33/.test(await text(here)), then);
+  const usual = () => phone ? text(`${here} summary`) : text(`${here} .usual`);
+  check(`${label}: the editor says how many lands are usual`, phone ? /21 lands \(usually 34 to 37\)/.test(await usual()) : (await usual()) === 'Usually 34 to 37 lands (Playgroup.gg)', await usual());
+  await page.selectOption('#ed-format', 'standard');
+  check(`${label}: and that follows the format`, phone ? /21 lands \(usually 24 to 27\)/.test(await usual()) : (await usual()) === 'Usually 24 to 27 lands (Frank Karsten)', await usual());
+  await page.selectOption('#ed-format', 'commander');
   check(`${label}: Save stays in sight`, await page.evaluate(() => document.querySelector('.aside .btn.primary').getBoundingClientRect().bottom <= innerHeight));
   check(`${label}: the editor with them fits the screen`, !(await wide()) && (await hash()) === '#decks/mana-0/edit');
   await shot('20-statistics-editor');
