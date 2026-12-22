@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://cards.scryfall.io https://svgs.scryfall.io; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://cards.scryfall.io https://svgs.scryfall.io; connect-src 'self' https://api.github.com https://api.scryfall.com; base-uri 'none'; form-action 'none'">
 <title>Magic collection</title>
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="claude:search" content="A browsable Magic: The Gathering card collection and its decks. Search the cards, filter by set, color, rarity, finish and deck, sort by value, name, set or date, and switch between a grid of cards and a table. Shows each card's picture, how many copies there are, its rules text and the decks it is in when opened, Scryfall market prices in euros or dollars, and totals by color and by set. Each deck lists its cards by type, with the ones not in the collection marked. Like a collection binder or a deck builder's card pool.">
+<meta name="claude:search" content="A browsable Magic: The Gathering card collection and its decks. Search the cards, filter by set, color, rarity, finish and deck, sort by value, name, set or date, and switch between a grid of cards and a table. Shows each card's picture, how many copies there are, its rules text and the decks it is in when opened, Scryfall market prices in euros or dollars, and totals by color and by set. Each deck lists its cards by type, with the ones not in the collection marked. A deck editor makes and changes decks, finding cards in the collection and on Scryfall, or from a pasted list. Like a collection binder with a deck builder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700&display=swap">
@@ -17,7 +17,7 @@
   --bg:light-dark(#ffffff,#131110);--ink:light-dark(#1f1b18,#efe9e2);--muted:light-dark(#6c625a,#aca196);
   --panel:light-dark(#f4f1ec,#1e1b19);--line:light-dark(#e3ddd5,#332e2a);
   --band:light-dark(#3a2719,#23170f);--band-ink:#f8f2ea;--band-muted:#d6c6b3;--bar:#f0dcb4;
-  --accent:light-dark(#0e68ab,#62b1ea);
+  --accent:light-dark(#0e68ab,#62b1ea);--bad:light-dark(#b3261e,#ff8a80);
   --W:#f2e7c4;--U:#2370b5;--B:#3e3633;--R:#c8442f;--G:#2f7d50;--M:#cfa64b;--C:#a7adb2;--L:#8c6d51}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -164,6 +164,85 @@ a.tile:hover .badge{transform:translateY(-3px)}
 .tile.missing .art{opacity:.5;filter:grayscale(.85)}
 td.short{color:light-dark(#b3261e,#ff8a80);font-weight:700}
 
+/* The deck editor, and the notice shown while a saved deck is being built. */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-weight:600;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.decktools{display:flex;justify-content:flex-end;margin:0 0 16px}
+.dnav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.saving{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.saving.busy::before{content:"";flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+.saving .body{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.deck.going{opacity:.45}
+@keyframes spin{to{transform:rotate(360deg)}}
+.saving a,.estatus a{color:var(--accent)}
+body[data-mode=edit] header>div.wrap,.controls[data-mode=edit]{display:none}
+body[data-mode=edit] .tabs{margin-top:0}
+.editor{max-width:860px}
+.field{margin-top:18px}
+.field label{display:block;margin-bottom:6px;font-weight:600}
+.editor input[type=text],.editor input[type=password],.editor textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 12px;font-size:16px}
+.editor input[type=text],.editor input[type=password]{height:44px}
+.editor textarea{display:block;min-height:300px;padding:10px 12px;line-height:1.45;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px}
+.emode{margin-top:20px}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:end}
+.addrow select{max-width:none}
+@media(max-width:560px){.addrow{grid-template-columns:minmax(0,1fr)}}
+.combo{position:relative}
+.options{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:3;margin:0;padding:4px;list-style:none;max-height:min(380px,50vh);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22)}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:7px 12px;border-radius:6px;cursor:pointer}
+.opt[aria-selected=true]{background:var(--panel);box-shadow:inset 3px 0 0 var(--accent)}
+.opt .on{font-weight:600}
+.opt .mana,.what .mana{white-space:nowrap;font-size:15px}
+.about-it{grid-column:1/-1;color:var(--muted);font-size:13px}
+.fact{display:inline-block}
+.about-it .none{color:var(--bad)}
+.hint{margin:6px 0 0;color:var(--muted);font-size:14px}
+.esum{margin:20px 0 0;color:var(--muted)}
+.eboard{margin-top:20px}
+.eboard h3{display:flex;align-items:baseline;gap:10px;margin:0 0 6px;font-size:17px}
+.eboard h3 .n{color:var(--muted);font-size:14px;font-weight:600}
+.eboard ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.erow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.stepper button{width:40px;height:40px;border:0;background:var(--panel);font-size:20px;line-height:1;cursor:pointer}
+.stepper button:disabled{opacity:.35;cursor:default}
+.stepper .q{min-width:2.6em;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.what .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;line-height:1.35}
+.what b{font-weight:600}
+.what .linkbtn{text-align:left;text-decoration:none;font-weight:600}
+.what .linkbtn:hover{text-decoration:underline}
+.erow select{height:40px;max-width:160px}
+.erow .drop{width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+.erow .drop:hover{background:var(--panel);color:var(--ink)}
+/* On a phone, a card is one line: its list of parts, with Remove, opens from a button. */
+.part{display:contents}
+@media(max-width:560px){
+  .erow{grid-template-columns:auto minmax(0,1fr) 44px;gap:6px 10px}
+  .erow .drop{display:none}
+  .stepper button{height:44px}
+  .stepper .q{min-width:2em}
+  .part{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:8px;color:var(--muted)}
+  .part::before{content:"\22EF";font-size:26px;line-height:1}
+  .part:focus-within{outline:3px solid var(--accent);outline-offset:-3px}
+  .erow .part select{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0}
+}
+.ebar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:28px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.estatus{flex:1 1 100%;padding:12px 16px;border-radius:10px;background:var(--panel)}
+.estatus:empty{display:none}
+.estatus.bad{box-shadow:inset 0 0 0 1px var(--bad)}
+.estatus p{margin:0 0 8px}
+.estatus p:last-child{margin:0}
+.estatus .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.estatus input{flex:1 1 220px}
+.estatus .err{color:var(--bad)}
+.estatus .err:empty{display:none}
+.empty .btn{margin-top:16px}
+.empty p{margin:0}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
 /* The card panel: a card's picture, what it does, and the copies in the collection. */
 html{scrollbar-gutter:stable}
 html:has(#card[open]){overflow:hidden}
@@ -205,7 +284,7 @@ html:has(#card[open]){overflow:hidden}
   #card .art{max-width:min(330px,76vw)}
   #card .about>.fhead{padding-right:0}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.saving.busy::before{animation-duration:3s}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -277,6 +356,7 @@ html:has(#card[open]){overflow:hidden}
     </div>
     <p class="err" id="unlock-error" role="alert"></p>
   </form>
+  <div class="saving" id="saving" role="status" hidden></div>
   <p class="count" id="count" aria-live="polite"></p>
   <div id="results"></div>
   <button type="button" class="morebtn" id="more" hidden>Show more</button>
@@ -325,8 +405,9 @@ const show = D => {
   }
   $('controls').hidden = $('breakdown').hidden = $('tabs').hidden = false;
   const cards = new Map(D.cards.map(c => [c.id, c]));
+  const catOf = c => !c.colors ? '' : c.colors.length > 1 ? 'M' : c.colors.length ? c.colors[0] : /Land/.test(c.type_line || '') ? 'L' : 'C';
   for (const c of D.cards) {
-    c.cat = !c.colors ? '' : c.colors.length > 1 ? 'M' : c.colors.length ? c.colors[0] : /Land/.test(c.type_line || '') ? 'L' : 'C';
+    c.cat = catOf(c);
     c.text = [c.name, c.printed_name, c.type_line, c.set_name, c.set].join(' ').toLowerCase();
   }
   // The decks: lists of cards, which needn't all be in the collection. A card can be in several
@@ -337,13 +418,13 @@ const show = D => {
     const c = cards.get(it.card);
     if (c) owned.set(keyOf(c), (owned.get(keyOf(c)) || 0) + it.qty);
   }
-  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, cards: []}));
+  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, file: d.file || '', sha: d.sha || '', cards: []}));
   const deckById = new Map(decks.map(d => [d.id, d]));
   const decksOf = new Map();  // card key -> the decks it is in: [{deck, boards: Map(board -> copies)}]
   for (const e of D.deckCards || []) {
     const d = deckById.get(e.deck), c = cards.get(e.card);
     if (!d || !c) continue;
-    d.cards.push({card: c, board: e.board, qty: e.qty, finish: e.finish || 'nonfoil'});
+    d.cards.push({card: c, board: e.board, qty: e.qty, finish: e.finish || 'nonfoil', printing: !!e.printing});
     const uses = decksOf.get(keyOf(c)) || [];
     decksOf.set(keyOf(c), uses);
     let use = uses.find(u => u.deck === d);
@@ -859,7 +940,7 @@ const show = D => {
   };
   const deckBox = d => {
     const s = deckStats(d);
-    const a = el('a', 'deck');
+    const a = el('a', waiting().some(p => p.file === d.file && p.op === 'delete') ? 'deck going' : 'deck');
     navTo(a, 'decks/' + d.id);
     const ci = identity(d);
     const cover = el('div', 'cover');
@@ -884,13 +965,20 @@ const show = D => {
     return a;
   };
   const renderDecks = () => {
+    const make = el('a', 'btn primary', store.get(draftKey(null)) ? 'Go on with the new deck' : 'New deck');
+    navTo(make, 'decks/new');
     if (!decks.length) {
-      $('results').replaceChildren(el('p', 'empty', 'No decks yet. Each deck list in the decks folder of mtg-data shows up here.'));
+      const empty = el('div', 'empty');
+      if (!waiting().some(p => p.op === 'save')) empty.append(el('p', '', 'No decks yet.'));
+      empty.append(make);
+      $('results').replaceChildren(empty);
       return;
     }
+    const tools = el('div', 'decktools');
+    tools.append(make);
     const box = el('div', 'decks');
     box.append(...decks.map(deckBox));
-    $('results').replaceChildren(box);
+    $('results').replaceChildren(tools, box);
   };
   // A deck's card, as a tile or a row: the deck's copies of it, how many copies of the card
   // in any printing the deck needs, and how many the collection has.
@@ -902,9 +990,16 @@ const show = D => {
   const renderDeck = id => {
     const d = deckById.get(id);
     const page = el('div', 'deckpage');
+    const top = el('div', 'dnav');
     const back = el('a', 'back', '← All decks');
     navTo(back, 'decks');
-    page.append(back);
+    top.append(back);
+    if (d && d.file) {
+      const edit = el('a', 'btn', store.get(draftKey(d)) ? 'Go on editing' : 'Edit deck');
+      navTo(edit, `decks/${d.id}/edit`);
+      top.append(edit);
+    }
+    page.append(top);
     if (!d) {
       page.append(el('p', 'empty', 'There is no deck here. It may have been renamed.'));
       $('results').replaceChildren(page);
@@ -912,10 +1007,10 @@ const show = D => {
     }
     const s = deckStats(d);
     const head = el('div', 'dhead');
-    const top = el('div', 'dtop');
-    top.append(el('h2', '', d.name), colorsOf(identity(d)));
+    const title = el('div', 'dtop');
+    title.append(el('h2', '', d.name), colorsOf(identity(d)));
     const lacking = s.missing ? `${num.format(s.missing)} not in your collection` + (s.missingValue ? ` (about ${money(s.missingValue)})` : '') : 'all in your collection';
-    head.append(top, el('p', 'dfacts', `${num.format(s.size)} ${s.size === 1 ? 'card' : 'cards'} · ${lacking} · worth ${money(s.value)}`));
+    head.append(title, el('p', 'dfacts', `${num.format(s.size)} ${s.size === 1 ? 'card' : 'cards'} · ${lacking} · worth ${money(s.value)}`));
     page.append(head);
     const sections = [];
     const add = (title, entries) => { if (entries.length) sections.push([title, entries]); };
@@ -940,6 +1035,923 @@ const show = D => {
     $('results').replaceChildren(page);
   };
 
+  // The deck editor, at #decks/new and #decks/<id>/edit. It saves a deck as a list in the
+  // data/decks folder of mtg-data, through GitHub's API with this browser's token, and a
+  // workflow there builds the collection again with it: the page shows the deck once that is
+  // done, usually within a minute. Until a deck is saved, this browser keeps the changes as a
+  // draft, so leaving the editor or closing the page loses nothing.
+  const ORDER = ['commander', 'companion', 'main', 'sideboard', 'maybeboard', 'tokens'];
+  const HEADING = {commander: 'Commander', companion: 'Companion', main: 'Deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
+  const ADD_TO = {main: 'Add to the main deck', commander: 'Add as commander', sideboard: 'Add to the sideboard',
+    maybeboard: 'Add to the maybeboard', companion: 'Add as companion', tokens: 'Add to the tokens'};
+  const DECKS_API = 'https://api.github.com/repos/jacagi/mtg-data/contents/data/decks/';
+  const SCRYFALL = 'https://api.scryfall.com';
+  // A token that can save decks: GitHub's form for a new token, filled in but for the repository.
+  const WRITE_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=Magic+collection+decks'
+    + '&description=Reads+the+Magic+collection+and+saves+decks+in+mtg-data&target_name=jacagi&expires_in=none&contents=write';
+  const draftKey = d => 'draft.' + (d ? d.file : 'new');
+  const readStored = key => { try { return JSON.parse(store.get(key)); } catch (e) { return null; } };
+  const btn = (text, cls) => {
+    const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    return b;
+  };
+  const row = (...parts) => {
+    const r = el('div', 'row');
+    r.append(...parts);
+    return r;
+  };
+
+  // Deck lists read as mtg-data's build reads them (mtgdata/decks.py): its headings, in letters only,
+  // and its card lines, such as "4 Lightning Bolt (M10) 146 *F*".
+  const HEADINGS = new Map(Object.entries({commander: 'commander', commanders: 'commander', companion: 'companion',
+    companions: 'companion', deck: 'main', main: 'main', maindeck: 'main', mainboard: 'main', sideboard: 'sideboard',
+    side: 'sideboard', maybeboard: 'maybeboard', maybe: 'maybeboard', considering: 'maybeboard', tokens: 'tokens', token: 'tokens'}));
+  const CARD_LINE = /^(\d+)\s*[xX]?\s+(\S.*)$/;
+  const MARKER = /\s\*([A-Za-z]+)\*(?=\s|$)/g, CATEGORY = /\s\[([^\]]*)\]/g;
+  const letters = s => s.toLowerCase().replace(/[^a-z]/g, '');
+  const headingOf = line => letters(line.replace(/^[/#]+/, '').trim().replace(/\(\d+\)$/, '').replace(/:+$/, '').trim());
+  const readLine = (text, board) => {
+    const numbered = CARD_LINE.exec(text);
+    const qty = numbered ? +numbered[1] : 1;
+    let rest = ' ' + (numbered ? numbered[2] : text).trim(), finish = 'nonfoil';
+    for (const [, mark] of rest.matchAll(MARKER)) {
+      const m = mark.toUpperCase();
+      if (m === 'F') finish = 'foil'; else if (m === 'E') finish = 'etched'; else if (m === 'CMDR') board = 'commander';
+    }
+    for (const [, category] of rest.matchAll(CATEGORY)) board = HEADINGS.get(letters(category.split('{')[0])) || board;
+    rest = rest.replace(MARKER, '').replace(CATEGORY, '').replace(/\s\^[^^]*\^/g, '').replace(/\s#\S+/g, '').split(/\s+/).filter(Boolean).join(' ');
+    if (!rest || qty < 1) return null;
+    const p = /^(.+?)\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?$/.exec(rest);
+    return {qty, name: p ? p[1] : rest, set: p ? p[2].toLowerCase() : '', number: p && p[3] || '', finish, board};
+  };
+  // The cards of a list, and the name its Arena "About" block gives the deck.
+  const readList = text => {
+    const lines = text.split(/\r?\n/).map(s => s.trim());
+    const numbered = lines.some(l => CARD_LINE.test(l));
+    let board = 'main', about = false, name = '';
+    const found = [];
+    for (const line of lines) {
+      if (!line) {
+        about = false;
+        continue;
+      }
+      if (!CARD_LINE.test(line)) {
+        const key = headingOf(line);
+        if (key === 'about') {
+          about = true;
+          continue;
+        }
+        if (about && !HEADINGS.has(key)) {
+          const named = /^name\s*:?\s+(\S.*)$/i.exec(line);
+          if (named) name = named[1].trim();
+          continue;
+        }
+        if (HEADINGS.has(key) || /^(\/\/|#)/.test(line) || numbered) {
+          about = false;
+          board = HEADINGS.get(key) || 'main';
+          continue;
+        }
+      }
+      about = false;
+      const card = readLine(line, board);
+      if (card) found.push(card);
+    }
+    return {name, cards: found};
+  };
+  // A list without its "About" blocks: the editor writes its own, with the name in the editor.
+  const withoutAbout = text => {
+    let about = false;
+    return text.split(/\r?\n/).filter(raw => {
+      const line = raw.trim();
+      if (!line || CARD_LINE.test(line)) {
+        about = false;
+        return true;
+      }
+      const key = headingOf(line);
+      if (key === 'about') return !(about = true);
+      if (about && !HEADINGS.has(key)) return false;
+      about = false;
+      return true;
+    }).join('\n');
+  };
+  // The list the editor writes: its cards by part, sorted by name, under the headings MTG Arena uses.
+  const lineOf = r => `${r.qty} ${r.card.name}` + (r.set ? ` (${r.set.toUpperCase()})` + (r.number ? ' ' + r.number : '') : '')
+    + (r.finish === 'foil' ? ' *F*' : r.finish === 'etched' ? ' *E*' : '');
+  const listText = rows => ORDER.map(board => rows.filter(r => r.board === board)
+    .sort((a, b) => a.card.name.localeCompare(b.card.name)).map(lineOf))
+    .map((lines, i) => lines.length ? [HEADING[ORDER[i]], ...lines, ''].join('\n') : '').filter(Boolean).join('\n');
+
+  // The cards the page knows, to suggest and to look lists up in: the collection's first.
+  const fold = s => s.toLowerCase().replace(/æ/g, 'ae').replace(/œ/g, 'oe').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+  const plain = s => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  let known = null;
+  const knownCards = () => {
+    if (known) return known;
+    known = {pool: new Map(), byName: new Map(), byPrint: new Map(), byKey: new Map()};
+    const mine = [...new Set(D.items.map(i => i.card))].map(id => cards.get(id)).filter(Boolean);
+    for (const c of [...mine, ...D.cards]) {
+      if (c.id.startsWith('?')) continue;  // a card Scryfall didn't know
+      for (const n of [c.name, ...c.name.split(' // '), c.printed_name || '']) {
+        if (n && !known.byName.has(fold(n))) known.byName.set(fold(n), c);
+      }
+      const print = c.set + '|' + (c.collector_number || '').toLowerCase();
+      if (!known.byPrint.has(print)) known.byPrint.set(print, c);
+      const key = keyOf(c);
+      if (!known.byKey.has(key)) {
+        known.byKey.set(key, c);
+        known.pool.set(key, {card: c, have: owned.get(key) || 0, text: plain(c.name),
+          about: ' ' + plain([c.type_line, ...(c.colors || []).map(x => COLORS[x]), COLORS[c.cat]].join(' '))});
+      }
+      const p = known.pool.get(key);
+      p.text += ' ' + plain(c.printed_name || '');
+      p.about += ' ' + plain([c.rarity, c.set_name].join(' '));
+    }
+    return known;
+  };
+  // The cards that every word typed fits, in the name, or as the start of a word of the type, colors,
+  // rarity or set: the collection's before those only in decks, and names before the rest.
+  const search = text => {
+    const start = plain(text).trim(), words = start.split(/\s+/).filter(Boolean);
+    const rank = p => !words.every(w => p.text.includes(w) || p.about.includes(' ' + w)) ? -1
+      : (p.have ? 0 : 3) + (p.text.startsWith(start) ? 0 : words.every(w => p.text.includes(w)) ? 1 : 2);
+    return [...knownCards().pool.values()].map(p => [rank(p), p]).filter(([r]) => r >= 0)
+      .sort((a, b) => a[0] - b[0] || a[1].card.name.localeCompare(b[1].card.name)).slice(0, 40).map(([, p]) => p);
+  };
+  // What a line about a card says: its type, and how many copies the collection has of those it takes.
+  const kindOf = c => (c.type_line || '').split(' // ')[0].split(' — ')[0];
+  const haveText = (have, want) => have ? `You have ${num.format(have)}${have < want ? ' of ' + num.format(want) : ''}` : 'Not in your collection';
+  // Facts with dots between them. A line breaks after a dot, not within a fact.
+  const facts = (to, ...list) => {
+    list.filter(Boolean).forEach((fact, i, all) => {
+      const s = el('span', 'fact');
+      s.append(fact, i < all.length - 1 ? ' ·' : '');
+      to.append(s, ' ');
+    });
+    return to;
+  };
+  // A card from Scryfall's API, kept as mtg-data's build keeps cards (trim_card in mtgdata/scryfall.py).
+  const TEXT = ['oracle_text', 'power', 'toughness', 'loyalty', 'defense'];
+  const some = (o, keys) => Object.fromEntries(keys.filter(k => o[k]).map(k => [k, o[k]]));
+  const fromScryfall = s => {
+    const faces = s.card_faces || [], front = faces[0] || {};
+    const c = {
+      id: s.id, oracle_id: s.oracle_id || front.oracle_id || '', name: s.name, set: s.set, set_name: s.set_name,
+      collector_number: s.collector_number, rarity: s.rarity, released_at: s.released_at,
+      mana_cost: s.mana_cost ?? faces.map(f => f.mana_cost).filter(Boolean).join(' // '),
+      type_line: s.type_line || faces.map(f => f.type_line).filter(Boolean).join(' // '),
+      colors: s.colors || [...'WUBRG'].filter(x => faces.some(f => (f.colors || []).includes(x))),
+      color_identity: s.color_identity || [],
+      image: (s.image_uris || front.image_uris || {}).normal || '',
+      scryfall_uri: (s.scryfall_uri || '').split('?')[0],
+      prices: Object.fromEntries(['usd', 'usd_foil', 'usd_etched', 'eur', 'eur_foil'].map(k => [k, s.prices && s.prices[k] ? +s.prices[k] : null])),
+      ...some(s, TEXT),
+    };
+    if (faces.length) c.faces = faces.map(f => ({...some(f, ['name', 'mana_cost', 'type_line', ...TEXT]), ...(f.image_uris ? {image: f.image_uris.normal} : {})}));
+    c.cat = catOf(c);
+    return knownCards().byKey.get(c.oracle_id) || c;  // the collection's printing, if it has the card
+  };
+  const scryfall = async (path, body) => {
+    const res = await fetch(SCRYFALL + path, body ? {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/json'},
+      body: JSON.stringify(body)} : {headers: {Accept: 'application/json'}});
+    if (!res.ok) throw failure(res.status, '');
+    return res.json();
+  };
+
+  // Writing to mtg-data through GitHub's API: a deck's file, with its content as base64 of UTF-8.
+  const base64 = text => {
+    const bytes = new TextEncoder().encode(text);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const github = async (method, file, body) => {
+    let res;
+    try {
+      res = await fetch(DECKS_API + encodeURIComponent(file) + (method === 'GET' ? '?ref=master' : ''), {
+        method, cache: 'no-store',
+        headers: {Authorization: 'Bearer ' + store.get('token'), Accept: 'application/vnd.github+json', ...(body ? {'Content-Type': 'application/json'} : {})},
+        body: body ? JSON.stringify({...body, branch: 'master'}) : undefined,
+      });
+    } catch (e) {
+      throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
+    }
+    const reply = await res.json().catch(() => ({}));
+    if (!res.ok) throw failure(res.status, reply.message || '');
+    return reply;
+  };
+  // The ID a deck's file has now, or '' if there is no such file.
+  const shaNow = async file => {
+    try {
+      return (await github('GET', file)).sha;
+    } catch (err) {
+      if (err.status === 404) return '';
+      throw err;
+    }
+  };
+  // Saves or deletes a deck's file, if it still has the ID given ('' for a new file). GitHub turns
+  // that down (409) when the file has another ID, but also when the branch moves meanwhile, as when
+  // the workflow pushes a build. In that case the file is as it was, and the change is sent again.
+  const change = async (method, file, sha, body) => {
+    for (let n = 1; ; n++) {
+      try {
+        return await github(method, file, sha ? {...body, sha} : body);
+      } catch (err) {
+        if (err.status !== 409 || n > 3 || (await shaNow(file)) !== sha) throw err;
+        await new Promise(done => setTimeout(done, n * 1000));
+      }
+    }
+  };
+  // A file name for a new deck: its name, less what Windows, macOS or git can't have in one.
+  const fileBase = name => {
+    const base = [...name.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').replace(/^[.\s]+/, '').replace(/\s+/g, ' ')].slice(0, 60).join('').trim() || 'Deck';
+    return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base + ' deck' : base;
+  };
+
+  // Saved decks this browser waits to see, until the collection is built again with them.
+  const banner = $('saving');
+  const waiting = () => (readStored('saving') || []).filter(p => Date.now() - p.at < 30 * 60e3);
+  const remember = list => list.length ? store.set('saving', JSON.stringify(list)) : store.remove('saving');
+  const isIn = (p, data) => p.op === 'delete' ? !(data.decks || []).some(x => x.file === p.file)
+    : (data.decks || []).some(x => x.file === p.file && x.sha === p.sha);
+  const reloadTo = to => {
+    history.replaceState(null, '', to ? '#' + to : location.pathname + location.search);
+    location.reload();
+  };
+  const tellBanner = (kind, ...parts) => {
+    const text = parts.map(p => p.textContent).join(' ');
+    if (banner.dataset.kind === kind && banner.dataset.text === text && !banner.hidden) return;
+    banner.dataset.kind = kind;
+    banner.dataset.text = text;
+    banner.className = 'saving' + (kind === 'busy' ? ' busy' : '');
+    const body = el('div', 'body');
+    body.append(...parts);
+    banner.replaceChildren(body);
+    banner.hidden = !parts.length;
+  };
+  let ready = null;  // a deck now built, which this page doesn't show yet: {to, from}
+  const built = (list, data) => {
+    const p = list[list.length - 1];
+    const deck = p.op === 'delete' ? null : (data.decks || []).find(x => x.file === p.file);
+    ready = {to: deck ? 'decks/' + deck.id : 'decks', from: p.from ? 'decks/' + p.from : ''};
+    store.set('saved', JSON.stringify({name: p.name, op: p.op}));
+    if ([ready.to, ready.from, 'decks'].filter(Boolean).includes(showing)) return reloadTo(ready.to);
+    const look = btn('Show it');
+    look.addEventListener('click', () => reloadTo(ready.to));
+    tellBanner('ready', el('span', '', `“${p.name}” is ${p.op === 'delete' ? 'deleted' : 'saved'}.`), look);
+  };
+  let timer = null, tries = 0;
+  const watch = () => {
+    clearTimeout(timer);
+    const list = waiting();
+    if (!list.length) {
+      if (banner.dataset.kind === 'busy') tellBanner('');
+      return;
+    }
+    const p = list[list.length - 1];
+    const what = list.length > 1 ? `${num.format(list.length)} decks` : `“${p.name}”`;
+    const parts = [el('span', '', list.length === 1 && p.op === 'delete'
+      ? `Deleting ${what}. It goes from the page once the collection is built again, usually within a minute.`
+      : `Saving ${what}. The page shows ${list.length > 1 ? 'them' : 'it'} once the collection is built again, usually within a minute.`)];
+    if (Date.now() - Math.min(...list.map(x => x.at)) > 5 * 60e3) {
+      const runs = el('a', '', 'See what GitHub is doing');
+      linkTo(runs, 'https://github.com/jacagi/mtg-data/actions');
+      parts.push(el('span', '', 'This is taking longer than usual.'), runs);
+    }
+    tellBanner('busy', ...parts);
+    timer = setTimeout(async () => {
+      let data = null;
+      try { data = await fetchCollection(store.get('token')); } catch (e) { /* asked again later */ }
+      if (data) {
+        const now = waiting();
+        remember(now.filter(x => !isIn(x, data)));
+        if (now.some(x => isIn(x, data))) return built(now.filter(x => isIn(x, data)), data);
+      }
+      watch();
+    }, (tries++ < 15 ? 4 : 10) * 1e3);  // a build takes some 15 seconds
+  };
+  const expect = p => {
+    remember([...waiting().filter(x => x.file !== p.file), p]);
+    tries = 0;
+    watch();
+  };
+
+  // Leaves the editor: back to where it was opened from, or else to that place instead of it.
+  const leave = to => history.state && history.state.from === to ? history.back() : go(to, true);
+
+  const renderEditor = id => {
+    const d = id ? deckById.get(id) : null;
+    const page = el('div', 'deckpage editor');
+    const top = el('div', 'dnav');
+    const back = el('a', 'back', d ? '← Back to the deck' : '← All decks');
+    navTo(back, d ? 'decks/' + d.id : 'decks');
+    top.append(back);
+    const head = el('div', 'dhead');
+    head.append(el('h2', '', d ? 'Edit deck' : 'New deck'));
+    page.append(top, head);
+    const stop = text => {
+      page.append(el('p', 'empty', text));
+      $('results').replaceChildren(page);
+    };
+    if (id && !d) return stop('There is no deck here. It may have been renamed.');
+    if (d && !d.file) return stop("This deck can't be changed here.");
+    if (d && waiting().some(p => p.file === d.file)) return stop('Your last changes to this deck are still being saved. It can be edited again once the deck shows them.');
+
+    const key = draftKey(d);
+    let uid = 0;
+    const entry = (card, board, qty, finish, set, number) => ({uid: ++uid, card, board, qty, finish: finish || 'nonfoil', set: set || '', number: number || ''});
+    const ed = {
+      name: d ? d.name : '', mode: 'pick', text: '', base: d ? d.sha : '',
+      rows: d ? d.cards.map(e => entry(e.card, e.board, e.qty, e.finish, e.printing ? e.card.set : '', e.printing ? e.card.collector_number : '')) : [],
+    };
+    const snapshot = () => JSON.stringify([ed.name.trim(), ed.mode === 'paste' ? ed.text : listText(ed.rows)]);
+    const initial = snapshot();
+    let dirty = false;
+    // A draft keeps the collection's cards by ID, and others whole.
+    const freeze = c => cards.get(c.id) === c ? {ref: c.id, name: c.name} : c;
+    const thaw = c => c.ref ? cards.get(c.ref) || {name: c.name} : c;
+    const draft = readStored(key);
+    if (draft && Array.isArray(draft.rows)) {
+      Object.assign(ed, {name: draft.name || '', mode: draft.mode === 'paste' ? 'paste' : 'pick', text: draft.text || '', base: draft.base ?? ed.base});
+      ed.rows = draft.rows.map(r => Object.assign(entry(thaw(r.card), r.board, r.qty, r.finish, r.set, r.number), r.unknown ? {unknown: true} : {}));
+      dirty = snapshot() !== initial;
+      if (!dirty) store.remove(key);
+    }
+    let closed = false;
+    const alive = () => page.isConnected && !closed;  // a later answer from Scryfall finds the editor gone
+    const keep = () => {
+      if (!alive()) return;
+      dirty = snapshot() !== initial;
+      if (dirty) {
+        store.set(key, JSON.stringify({base: ed.base, name: ed.name, mode: ed.mode, text: ed.text, at: new Date().toISOString(),
+          rows: ed.rows.map(r => ({card: freeze(r.card), board: r.board, qty: r.qty, finish: r.finish, set: r.set, number: r.number, unknown: r.unknown}))}));
+      } else store.remove(key);
+      cancel.textContent = dirty ? 'Discard changes' : 'Cancel';
+      if (status.dataset.brief) tell(false);
+    };
+    const said = el('p', 'sr');
+    said.setAttribute('aria-live', 'polite');
+    const say = text => { said.textContent = text; };
+
+    if (draft && dirty) {
+      const note = el('p', 'hint');
+      const drop = el('button', 'linkbtn', 'Discard them');
+      drop.type = 'button';
+      drop.addEventListener('click', () => {
+        store.remove(key);
+        renderEditor(id);
+        $('ed-name').focus();
+      });
+      note.append(`Your unsaved changes from ${new Date(draft.at).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'})} are back. `, drop);
+      page.append(note);
+    }
+
+    const name = el('input');
+    Object.assign(name, {type: 'text', id: 'ed-name', value: ed.name, maxLength: 120, autocomplete: 'off', spellcheck: false});
+    name.addEventListener('input', () => {
+      ed.name = name.value;
+      keep();
+    });
+    const nameField = el('div', 'field');
+    const nameLabel = el('label', '', 'Name');
+    nameLabel.htmlFor = 'ed-name';
+    nameField.append(nameLabel, name);
+
+    const modes = el('div', 'seg emode');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', 'How to add cards');
+    const pickMode = el('button', '', 'Pick cards'), pasteMode = el('button', '', 'Paste a list');
+    for (const b of [pickMode, pasteMode]) b.type = 'button';
+    modes.append(pickMode, pasteMode);
+
+    // Picking cards: a search box that suggests the collection's cards, then Scryfall's.
+    const pickBox = el('div');
+    const q = el('input');
+    Object.assign(q, {type: 'text', id: 'ed-q', autocomplete: 'off', spellcheck: false, placeholder: 'A card, or 4 Forest for four copies'});
+    q.setAttribute('autocapitalize', 'off');
+    q.setAttribute('role', 'combobox');
+    q.setAttribute('aria-autocomplete', 'list');
+    q.setAttribute('aria-expanded', 'false');
+    q.setAttribute('aria-controls', 'ed-options');
+    const listbox = el('ul', 'options');
+    listbox.id = 'ed-options';
+    listbox.setAttribute('role', 'listbox');
+    listbox.setAttribute('aria-label', 'Cards');
+    listbox.tabIndex = -1;  // browsers may let Tab stop at a list that scrolls
+    listbox.hidden = true;
+    listbox.addEventListener('mousedown', e => e.preventDefault());  // the search box keeps the focus
+    const combo = el('div', 'combo');
+    combo.append(q, listbox);
+    const to = el('select');
+    to.setAttribute('aria-label', 'Where it goes');
+    for (const b of ['main', 'commander', 'sideboard', 'maybeboard', 'companion', 'tokens']) to.append(new Option(ADD_TO[b], b));
+    const addRow = el('div', 'addrow');
+    addRow.append(combo, to);
+    const addField = el('div', 'field');
+    const addLabel = el('label', '', 'Add a card');
+    addLabel.htmlFor = 'ed-q';
+    const HINT = 'Your cards come up by name, type, color or set, such as red instant. Scryfall finds any other card by its name.';
+    const hint = el('p', 'hint', HINT);
+    addField.append(addLabel, addRow, hint);
+    const sum = el('div', 'esum');
+    const boards = el('div');
+    pickBox.append(addField, sum, boards);
+
+    let options = [], active = -1, asked = 0, typing = null, controller = null;
+    const typed = () => {
+      const m = /^\s*(\d{1,2})\s*[xX]?\s+(\S.*)$/.exec(q.value);
+      return m ? {qty: Math.max(1, +m[1]), text: m[2].trim()} : {qty: 1, text: q.value.trim()};
+    };
+    const drawOptions = () => {
+      listbox.replaceChildren(...options.map((o, i) => {
+        const li = el('li', 'opt');
+        li.id = 'ed-opt-' + i;
+        li.setAttribute('role', 'option');
+        li.append(el('span', 'on', o.name), rich((o.card && o.card.mana_cost) || '', el('span', 'mana')),
+          facts(el('span', 'about-it'), o.card && kindOf(o.card), el('span', o.have ? '' : 'none', haveText(o.have, 1))));
+        li.addEventListener('click', () => pick(i));
+        return li;
+      }));
+      const open = options.length > 0 && document.activeElement === q;
+      listbox.hidden = !open;
+      q.setAttribute('aria-expanded', String(open));
+      mark();
+    };
+    const mark = () => {
+      [...listbox.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+      if (listbox.hidden || active < 0) return q.removeAttribute('aria-activedescendant');
+      q.setAttribute('aria-activedescendant', 'ed-opt-' + active);
+      const li = listbox.children[active];  // scrolls the list, and never the page
+      if (li.offsetTop < listbox.scrollTop) listbox.scrollTop = li.offsetTop - 4;
+      else if (li.offsetTop + li.offsetHeight > listbox.scrollTop + listbox.clientHeight) listbox.scrollTop = li.offsetTop + li.offsetHeight - listbox.clientHeight + 4;
+    };
+    const close = () => {
+      options = [];
+      active = -1;
+      drawOptions();
+    };
+    const suggest = () => {
+      const {text} = typed();
+      options = text ? search(text).map(p => ({name: p.card.name, card: p.card, have: p.have})) : [];
+      active = options.length ? 0 : -1;
+      hint.textContent = HINT;
+      drawOptions();
+      clearTimeout(typing);
+      if (controller) controller.abort();
+      const ask = ++asked;
+      if (text.length < 2) return;
+      typing = setTimeout(async () => {
+        controller = new AbortController();
+        let names = null;
+        try {
+          const res = await fetch(`${SCRYFALL}/cards/autocomplete?q=${encodeURIComponent(text)}`, {signal: controller.signal, headers: {Accept: 'application/json'}});
+          if (res.ok) names = (await res.json()).data || [];
+        } catch (e) { /* no connection, or stopped for what was typed since */ }
+        if (ask !== asked || !alive()) return;
+        if (!names) {
+          if (!options.length) hint.textContent = "Scryfall didn't answer, so only your own cards come up.";
+          return;
+        }
+        const shown = new Set(options.map(o => fold(o.name))), most = options.length + 12;
+        for (const n of names) {
+          if (options.length >= most || shown.has(fold(n))) continue;
+          shown.add(fold(n));
+          const c = knownCards().byName.get(fold(n));
+          options.push(c ? {name: c.name, card: c, have: owned.get(keyOf(c)) || 0} : {name: n, have: 0});
+        }
+        if (active < 0 && options.length) active = 0;
+        if (!options.length) hint.textContent = 'No card has that name.';
+        drawOptions();
+      }, 200);
+    };
+    const pick = async i => {
+      const o = options[i];
+      if (!o) return;
+      const {qty} = typed(), board = to.value;
+      q.value = '';
+      asked++;
+      clearTimeout(typing);
+      close();
+      let card = o.card;
+      if (!card) {
+        card = {name: o.name};  // if Scryfall doesn't answer, the build looks the card up by its name
+        try { card = fromScryfall(await scryfall('/cards/named?exact=' + encodeURIComponent(o.name))); } catch (e) { /* by name, then */ }
+      }
+      add(card, qty, board);
+    };
+    q.addEventListener('input', suggest);
+    q.addEventListener('focus', () => { if (q.value) suggest(); });
+    q.addEventListener('blur', close);
+    q.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!options.length) return;
+        e.preventDefault();
+        active = (active + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
+        mark();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (active >= 0) pick(active);
+      } else if (e.key === 'Escape' && (options.length || q.value)) {
+        e.preventDefault();
+        asked++;  // a late answer from Scryfall doesn't open the list again
+        if (options.length) close(); else q.value = '';
+      }
+    });
+
+    // The cards, by part of the deck: each with its copies, and how many the collection has.
+    const same = r => [keyOf(r.card), r.board, r.set, r.number.toLowerCase(), r.finish].join('|');
+    const tidy = () => {
+      const first = new Map();
+      ed.rows = ed.rows.filter(r => {
+        const twin = first.get(same(r));
+        if (!twin) return first.set(same(r), r);
+        twin.qty = Math.min(999, twin.qty + r.qty);
+        return false;
+      });
+    };
+    let focusNext = null;  // [row, control] to focus once the rows are drawn again
+    const changed = () => {
+      tidy();
+      keep();
+      drawRows();
+    };
+    const add = (card, qty, board) => {
+      if (!alive() || ed.mode !== 'pick') return;
+      const r = entry(card, board, qty);
+      const twin = ed.rows.find(x => same(x) === same(r));
+      if (twin) twin.qty = Math.min(999, twin.qty + qty); else ed.rows.push(r);
+      const added = `Added ${qty > 1 ? num.format(qty) + ' ' : ''}${card.name} ${ADD_TO[board].slice(4)}.`;
+      hint.textContent = added;  // for whom the list is out of sight, as on a phone
+      say(added);
+      changed();
+    };
+    const control = (r, act, text, label) => {
+      const b = el('button', '', text);
+      b.type = 'button';
+      b.dataset.row = r.uid;
+      b.dataset.act = act;
+      if (label) b.setAttribute('aria-label', label);
+      return b;
+    };
+    const remove = (r, act) => {  // the focus goes on to the same control of the next card
+      const all = [...boards.querySelectorAll(`[data-act=${act}]`)], i = all.findIndex(x => x.dataset.row === String(r.uid));
+      const next = all[i + 1] || all[i - 1];
+      focusNext = next ? [next.dataset.row, act] : ['', ''];
+      ed.rows = ed.rows.filter(x => x !== r);
+      say(`Removed ${r.card.name}.`);
+      changed();
+    };
+    const rowItem = (r, needs) => {
+      const li = el('li', 'erow');
+      const steps = el('div', 'stepper');
+      const less = control(r, 'less', '−', `One copy fewer of ${r.card.name}`);
+      less.disabled = r.qty <= 1;
+      const more = control(r, 'more', '+', `One copy more of ${r.card.name}`);
+      steps.append(less, el('span', 'q', num.format(r.qty)), more);
+      less.addEventListener('click', () => {
+        r.qty = Math.max(1, r.qty - 1);
+        focusNext = [r.uid, r.qty > 1 ? 'less' : 'more'];
+        say(`${r.card.name}: ${num.format(r.qty)}`);
+        changed();
+      });
+      more.addEventListener('click', () => {
+        r.qty = Math.min(999, r.qty + 1);
+        say(`${r.card.name}: ${num.format(r.qty)}`);
+        changed();
+      });
+      const what = el('div', 'what');
+      const title = el('div', 'title');
+      const name = el('b');
+      if (r.card.type_line) {
+        const open = control(r, 'name', r.card.name);
+        open.className = 'linkbtn';
+        open.setAttribute('aria-haspopup', 'dialog');
+        open.addEventListener('click', () => openCard({card: r.card, finish: r.finish}));
+        name.append(open);
+      } else name.textContent = r.card.name;
+      title.append(name);
+      if (r.card.mana_cost) title.append(r.cost = r.cost || rich(r.card.mana_cost, el('span', 'mana')));  // kept, so its pictures don't load again
+      const k = keyOf(r.card), have = owned.get(k) || 0, want = PLAYED.includes(r.board) ? needs.get(k) : r.qty;
+      what.append(title, facts(el('div', 'about-it'), kindOf(r.card),
+        el('span', !r.looking && (r.unknown || have < want) ? 'none' : '',
+          r.unknown ? "Scryfall doesn't know this card" : r.looking ? 'Looking it up…' : haveText(have, want)),
+        (r.set.toUpperCase() + ' ' + r.number).trim(), r.finish !== 'nonfoil' && (FINISH[r.finish] || cap(r.finish))));
+      const part = el('span', 'part');
+      const where = el('select');
+      where.setAttribute('aria-label', `Move or remove ${r.card.name}`);
+      where.dataset.row = r.uid;
+      where.dataset.act = 'board';
+      for (const b of ORDER) where.append(new Option(BOARDS[b], b, false, b === r.board));
+      where.append(new Option('Remove', 'none'));
+      part.append(where);
+      where.addEventListener('change', () => {
+        if (where.value === 'none') return remove(r, 'board');
+        r.board = where.value;
+        const twin = ed.rows.find(x => x !== r && same(x) === same(r));
+        if (twin) {
+          twin.qty = Math.min(999, twin.qty + r.qty);
+          ed.rows = ed.rows.filter(x => x !== r);
+        }
+        focusNext = [(twin || r).uid, 'board'];
+        say(`Moved ${r.card.name} ${ADD_TO[r.board].slice(4)}.`);
+        changed();
+      });
+      const drop = control(r, 'drop', '×', `Remove ${r.card.name}`);
+      drop.className = 'drop';
+      drop.addEventListener('click', () => remove(r, 'drop'));
+      li.append(steps, what, part, drop);
+      return li;
+    };
+    const drawRows = () => {
+      if (!alive()) return;
+      const at = document.activeElement;
+      const wanted = focusNext || (at && boards.contains(at) && at.dataset.row ? [at.dataset.row, at.dataset.act] : null);
+      focusNext = null;
+      const needs = new Map();
+      for (const r of ed.rows) if (PLAYED.includes(r.board)) needs.set(keyOf(r.card), (needs.get(keyOf(r.card)) || 0) + r.qty);
+      const sections = [];
+      for (const board of ORDER) {
+        const list = ed.rows.filter(r => r.board === board).sort((a, b) => a.card.name.localeCompare(b.card.name));
+        if (!list.length) continue;
+        const sec = el('section', 'eboard');
+        const h = el('h3', '', BOARDS[board]);
+        h.append(el('span', 'n', num.format(list.reduce((n, r) => n + r.qty, 0))));
+        const ul = el('ul');
+        ul.append(...list.map(r => rowItem(r, needs)));
+        sec.append(h, ul);
+        sections.push(sec);
+      }
+      boards.replaceChildren(...(sections.length ? sections : [el('p', 'empty', 'No cards yet. Find them above, or paste a list.')]));
+      let size = 0, missing = 0;
+      for (const [k, n] of needs) {
+        size += n;
+        missing += Math.max(0, n - (owned.get(k) || 0));
+      }
+      const count = board => ed.rows.filter(r => r.board === board).reduce((n, r) => n + r.qty, 0);
+      const kinds = SECTIONS.map(([type, title]) => [title, ed.rows.filter(r => PLAYED.includes(r.board) && r.card.type_line && typeOf(r.card) === type)
+        .reduce((n, r) => n + r.qty, 0)]).filter(([, n]) => n);
+      sum.replaceChildren(...(ed.rows.length ? [
+        facts(el('div'), `${num.format(size)} ${size === 1 ? 'card' : 'cards'} in the deck`,
+          count('sideboard') && `${num.format(count('sideboard'))} in the sideboard`,
+          count('maybeboard') && `${num.format(count('maybeboard'))} in the maybeboard`,
+          size && (missing ? `${num.format(missing)} not in your collection` : 'all in your collection')),
+        facts(el('div'), ...kinds.map(([title, n]) => `${title} ${num.format(n)}`))] : []));
+      if (wanted) {
+        const target = boards.querySelector(`[data-row="${wanted[0]}"][data-act="${wanted[1]}"]`);
+        if (target && !target.disabled) target.focus();
+        else if (!boards.contains(document.activeElement)) q.focus();
+      }
+    };
+
+    // Looks up on Scryfall the cards of a pasted list that the page doesn't know.
+    const lookUp = async () => {
+      const wanted = ed.rows.filter(r => !r.card.type_line && !r.card.id && !r.unknown);
+      if (!wanted.length) return;
+      for (const r of wanted) r.looking = true;
+      drawRows();
+      for (let i = 0; i < wanted.length; i += 75) {
+        const batch = wanted.slice(i, i + 75);
+        let found = [], answered = false;
+        try {
+          found = (await scryfall('/cards/collection', {identifiers: batch.map(r => ({name: r.card.name.split(' // ')[0]}))})).data || [];
+          answered = true;
+        } catch (e) { /* left to the build */ }
+        const byName = new Map();
+        for (const s of found) for (const n of [s.name, ...s.name.split(' // ')]) byName.set(fold(n), s);
+        for (const r of batch) {
+          const s = byName.get(fold(r.card.name.split(' // ')[0]));
+          if (s) r.card = fromScryfall(s); else if (answered) r.unknown = true;
+          r.looking = false;
+        }
+      }
+      for (const r of wanted) r.looking = false;
+      changed();
+    };
+
+    // Pasting a list: its text is what is saved. Going back to picking cards reads it.
+    const pasteBox = el('div');
+    const area = el('textarea');
+    Object.assign(area, {id: 'ed-text', spellcheck: false, autocomplete: 'off', rows: 16});
+    area.setAttribute('autocapitalize', 'off');
+    area.addEventListener('input', () => {
+      ed.text = area.value;
+      keep();
+    });
+    const areaLabel = el('label', '', 'The deck list');
+    areaLabel.htmlFor = 'ed-text';
+    const pasteField = el('div', 'field');
+    pasteField.append(areaLabel, area, el('p', 'hint', 'One card to a line, such as 4 Lightning Bolt, under headings such as Commander, Deck and Sideboard. Lists exported from Moxfield, Archidekt, MTG Arena and MTGO work as they are.'));
+    pasteBox.append(pasteField);
+
+    const cardFor = c => {
+      const k = knownCards();
+      return (c.set && c.number && k.byPrint.get(c.set + '|' + c.number.toLowerCase()))
+        || k.byName.get(fold(c.name)) || k.byName.get(fold(c.name.split(' // ')[0])) || {name: c.name};
+    };
+    const drawMode = () => {
+      pickMode.setAttribute('aria-pressed', String(ed.mode === 'pick'));
+      pasteMode.setAttribute('aria-pressed', String(ed.mode === 'paste'));
+      pickBox.hidden = ed.mode !== 'pick';
+      pasteBox.hidden = ed.mode !== 'paste';
+      if (ed.mode === 'paste') area.value = ed.text; else drawRows();
+    };
+    const setMode = mode => {
+      if (mode === ed.mode) return;
+      if (mode === 'paste') ed.text = listText(ed.rows);
+      else {
+        const read = readList(ed.text);
+        ed.rows = read.cards.map(c => entry(cardFor(c), c.board, Math.min(999, c.qty), c.finish, c.set, c.number));
+        if (!ed.name.trim() && read.name) name.value = ed.name = read.name;
+      }
+      ed.mode = mode;
+      tidy();
+      keep();
+      drawMode();
+      if (mode === 'pick') lookUp();
+    };
+    pickMode.addEventListener('click', () => setMode('pick'));
+    pasteMode.addEventListener('click', () => setMode('paste'));
+
+    // Saving, discarding and deleting, with what GitHub answers.
+    const bar = el('div', 'ebar');
+    const status = el('div', 'estatus');
+    status.setAttribute('role', 'status');
+    const save = btn('Save deck', 'primary'), cancel = btn(dirty ? 'Discard changes' : 'Cancel'), del = btn('Delete deck', 'danger');
+    bar.append(status, save, cancel);
+    if (d) top.append(del);
+    const tell = (bad, ...parts) => {
+      status.className = 'estatus' + (bad ? ' bad' : '');
+      status.dataset.brief = '';
+      status.replaceChildren(...parts.map(p => typeof p === 'string' ? el('p', '', p) : p));
+    };
+    const tellBriefly = (bad, text) => {  // until the next change
+      tell(bad, text);
+      status.dataset.brief = 'yes';
+    };
+    let focused = null;
+    const busy = on => {
+      if (on) focused = document.activeElement;
+      for (const b of [save, cancel, del, ...status.querySelectorAll('button')]) b.disabled = on;
+      for (const part of [nameField, modes, pickBox, pasteBox]) part.inert = on;  // a save would miss what is typed during it
+      page.setAttribute('aria-busy', String(on));
+      if (!on && focused && document.activeElement === document.body) focused.focus();
+    };
+    const home = () => d ? 'decks/' + d.id : 'decks';
+    const deckName = () => (ed.name.trim() || (ed.mode === 'paste' ? readList(ed.text).name : '')).replace(/\s+/g, ' ');
+    // The token can't write, or GitHub turned it down: a new one, made on GitHub, takes its place.
+    const askToken = (rejected, retry) => {
+      const how = el('p');
+      const make = el('a', '', 'Make a new token on GitHub');
+      linkTo(make, WRITE_TOKEN);
+      how.append(make, ': the link fills in everything but the repository, so under Repository access choose Only select repositories, then mtg-data. Then paste the token here.');
+      const field = el('input');
+      Object.assign(field, {type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'github_pat_…'});
+      field.setAttribute('aria-label', 'New access token');
+      const use = btn('Use this token', 'primary');
+      const err = el('p', 'err');
+      const useIt = async () => {
+        const token = field.value.trim();
+        if (!token) return field.focus();
+        use.disabled = true;
+        try {
+          await fetchCollection(token);
+        } catch (e) {
+          err.textContent = e.message;
+          use.disabled = false;
+          return;
+        }
+        store.set('token', token);
+        retry();
+      };
+      use.addEventListener('click', useIt);
+      field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); useIt(); } });
+      tell(true, rejected ? "GitHub didn't accept the token this browser keeps." : "The token this browser keeps can read the collection, but GitHub won't let it save decks: that needs Contents set to Read and write.",
+        how, row(field, use), err);
+      field.focus();
+    };
+    // The deck changed somewhere else since the editor opened it: its file has another ID, or is gone ('').
+    const conflict = (now, retry) => {
+      const deleting = retry === deleteDeck;
+      if (deleting && !now) {
+        store.remove(key);
+        return reloadTo('decks');
+      }
+      const mine = btn(deleting ? 'Delete it anyway' : now ? 'Save mine over it' : 'Save it again', 'primary'), theirs = btn(deleting ? 'Keep it' : 'Discard my changes');
+      tell(true, `This deck was ${now ? 'changed' : 'deleted'} somewhere else since you began editing it.`, row(mine, theirs));
+      mine.addEventListener('click', () => {
+        ed.base = now;
+        keep();
+        retry();
+      });
+      theirs.addEventListener('click', () => {
+        if (deleting) return tell(false);
+        store.remove(key);
+        reloadTo(now ? home() : 'decks');
+      });
+    };
+    // Why GitHub turned a change down. Its answer alone doesn't tell: it says 404 to a token that may
+    // not see the repository, and may do so for a file that is gone too. The file as it is now does.
+    const trouble = async (err, retry) => {
+      let now = ed.base;
+      if (d && [404, 409, 422].includes(err.status)) {
+        try { now = await shaNow(d.file); } catch (e) { err = e; }
+      }
+      if (now !== ed.base) return conflict(now, retry);
+      if ([401, 403, 404].includes(err.status)) return askToken(err.status === 401, retry);
+      tell(true, err.status === 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`);
+    };
+    const write = async (deckname, text) => {
+      if (d) {
+        const reply = await change('PUT', d.file, ed.base, {message: `Change the deck ${deckname}`, content: base64(text)});
+        return {file: d.file, sha: reply.content.sha};
+      }
+      // A new deck gets a file of its own: its name, and a number if there is a file with that name.
+      const taken = new Set(decks.map(x => x.file.toLowerCase()));
+      for (let n = 1; n < 30; n++) {
+        const file = fileBase(deckname) + (n > 1 ? ' ' + n : '') + '.txt';
+        if (taken.has(file.toLowerCase())) continue;
+        try {
+          const reply = await change('PUT', file, '', {message: `Add the deck ${deckname}`, content: base64(text)});
+          return {file, sha: reply.content.sha};
+        } catch (err) {
+          if (![409, 422].includes(err.status) || !(await shaNow(file))) throw err;
+        }
+      }
+      throw failure(422, 'no free file name');
+    };
+    const saveDeck = async () => {
+      const deckname = deckName();
+      if (!deckname) {
+        tellBriefly(true, 'Give the deck a name.');
+        return name.focus();
+      }
+      const body = ed.mode === 'paste' ? withoutAbout(ed.text).trim() + '\n' : listText(ed.rows);
+      if (!readList(body).cards.length) return tellBriefly(true, 'Add a card or more first.');
+      if (d && !dirty) return tellBriefly(false, 'Nothing has changed.');
+      if (LOCAL) return tell(true, "This preview can't save. Decks are saved from the page on GitHub Pages.");
+      busy(true);
+      tell(false, 'Saving…');
+      try {
+        const saved = await write(deckname, `About\nName ${deckname}\n\n${body}`);
+        store.remove(key);
+        expect({file: saved.file, sha: saved.sha, name: deckname, op: 'save', from: d ? d.id : '', at: Date.now()});
+        closed = true;
+        leave(home());
+      } catch (err) {
+        await trouble(err, saveDeck);
+      } finally {
+        busy(false);
+      }
+    };
+    const deleteDeck = async () => {
+      if (LOCAL) return tell(true, "This preview can't delete. Decks are deleted from the page on GitHub Pages.");
+      busy(true);
+      tell(false, 'Deleting…');
+      try {
+        await change('DELETE', d.file, ed.base, {message: `Delete the deck ${d.name}`});
+        closed = true;
+        store.remove(key);
+        expect({file: d.file, name: d.name, op: 'delete', from: d.id, at: Date.now()});
+        leave('decks');
+      } catch (err) {
+        await trouble(err, deleteDeck);
+      } finally {
+        busy(false);
+      }
+    };
+    save.addEventListener('click', saveDeck);
+    cancel.addEventListener('click', () => {
+      if (!dirty) return leave(home());
+      const yes = btn('Discard them'), no = btn('Keep editing');
+      tell(false, 'Discard your changes?', row(yes, no));
+      yes.addEventListener('click', () => {
+        closed = true;
+        store.remove(key);
+        leave(home());
+      });
+      no.addEventListener('click', () => {
+        tell(false);
+        cancel.focus();
+      });
+      no.focus();
+    });
+    del.addEventListener('click', () => {
+      const yes = btn('Delete it', 'danger'), no = btn('Keep it');
+      tell(false, `Delete “${d.name}”? It goes from the page; mtg-data keeps its list in its history.`, row(yes, no));
+      yes.addEventListener('click', deleteDeck);
+      no.addEventListener('click', () => {
+        tell(false);
+        del.focus();
+      });
+      no.focus();
+    });
+
+    page.append(nameField, modes, pickBox, pasteBox, bar, said);
+    $('results').replaceChildren(page);
+    drawMode();
+    if (ed.mode === 'pick') lookUp();
+  };
+
   const render = () => {
     const list = collect(false).sort(SORTS[state.sort] || SORTS.value);
     const filtered = state.q || state.set || state.rarity || state.finish || state.binder || state.deck || state.colors.size;
@@ -953,8 +1965,9 @@ const show = D => {
     $('more').textContent = `Show ${num.format(Math.min(left, PAGE))} more (${num.format(left)} left)`;
   };
   const update = () => { state.shown = PAGE; render(); };
-  // Where the page is: the collection (no address), the decks (#decks) or a deck (#decks/<id>).
-  // Going from one to another adds a step to the browser's history, so back returns.
+  // Where the page is: the collection (no address), the decks (#decks), a deck (#decks/<id>), or
+  // the editor (#decks/new, #decks/<id>/edit). Going from one to another adds a step to the
+  // browser's history, so back returns; the step remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
@@ -963,29 +1976,38 @@ const show = D => {
   let showing = null;
   const paint = () => {
     const v = viewOf();
-    const mode = !v ? 'collection' : v === 'decks' ? 'decks' : 'deck';
-    $('controls').dataset.mode = mode;
+    const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
+    const mode = !v ? 'collection' : v === 'decks' ? 'decks' : editing ? 'edit' : 'deck';
+    const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
+    $('controls').dataset.mode = document.body.dataset.mode = mode;
     for (const [id, on] of [['tab-collection', mode === 'collection'], ['tab-decks', mode !== 'collection']]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
-    const deck = mode === 'deck' && deckById.get(v.slice(6));
-    document.title = (deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
+    const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
+    document.title = (mode === 'edit' ? (deck ? `Edit ${deck.name} · ` : 'New deck · ') : deck ? deck.name + ' · '
+      : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = true;
-    if (mode === 'decks') renderDecks(); else renderDeck(v.slice(6));
+    if (mode === 'decks') renderDecks(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
   };
   const route = () => {
     if (viewOf() === showing) return;
+    if (showing !== null && banner.dataset.kind === 'note') tellBanner('');
     showing = viewOf();
+    // A saved deck that is built by now: the page loads again to show it.
+    if (ready && [ready.to, ready.from, 'decks'].filter(Boolean).includes(showing)) return reloadTo(showing === 'decks' ? 'decks' : ready.to);
     paint();
   };
   const go = (to, replace) => {
     if (to === showing && !replace) return;
-    history[replace ? 'replaceState' : 'pushState'](null, '', to ? '#' + to : location.pathname + location.search);
+    const edited = document.body.dataset.mode === 'edit';
+    const at = to ? '#' + to : location.pathname + location.search;
+    if (replace) history.replaceState({from: history.state && history.state.from}, '', at);
+    else history.pushState({from: showing}, '', at);
     route();
     const top = $('tabs').getBoundingClientRect().top + scrollY;  // the new part starts at the top of the window
-    if (scrollY > top) scrollTo(0, top);
+    if (edited || scrollY > top) scrollTo(0, top);
     const title = $('results').querySelector('.dhead h2');
     const lost = !document.activeElement || document.activeElement === document.body;
     const focus = title || (lost && $(showing ? 'tab-decks' : 'tab-collection'));
@@ -1092,22 +2114,34 @@ const show = D => {
   $('breakdown').open = !narrow.matches;
   narrow.addEventListener('change', e => { if (!e.matches) $('breakdown').open = true; });
   if (D.pricesFetched) $('pricedate').textContent = `, prices as of ${day(D.pricesFetched)}`;
+  try {
+    const files = new Set(decks.map(x => 'mtg-collection.' + draftKey(x)));
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('mtg-collection.draft.') && k !== 'mtg-collection.' + draftKey(null) && !files.has(k)) localStorage.removeItem(k);
+    }
+  } catch (e) { /* not available */ }
+  remember(waiting().filter(p => !isIn(p, D)));
+  const saved = readStored('saved');
+  store.remove('saved');
+  if (saved) tellBanner('note', el('span', '', `“${saved.name}” is ${saved.op === 'delete' ? 'deleted' : 'saved'}.`));
+  watch();
   pressed();
   renderOverview();
   route();
 };
 
 // The collection is in the private repository jacagi/mtg-data. The page reads it through
-// GitHub's API with a read-only access token: once a token works, this browser keeps it,
-// and sends it only to GitHub. On localhost, for previews, the page reads collection.js
-// beside it instead.
+// GitHub's API with an access token, and saves decks there with it if the token may change
+// the repository's files: once a token works, this browser keeps it, and sends it only to
+// GitHub. On localhost, for previews, the page reads collection.js beside it instead, and
+// can't save.
 const SOURCE = 'https://api.github.com/repos/jacagi/mtg-data/contents/docs/collection.js?ref=master';
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const failure = (status, message) => Object.assign(new Error(message), {status});
 const fetchCollection = async token => {
   let res;
   try {
-    res = await (LOCAL ? fetch('collection.js') : fetch(SOURCE, {headers: {
+    res = await (LOCAL ? fetch('collection.js', {cache: 'no-cache'}) : fetch(SOURCE, {cache: 'no-cache', headers: {
       Authorization: 'Bearer ' + token,
       Accept: 'application/vnd.github.raw+json',
     }}));
@@ -1116,7 +2150,7 @@ const fetchCollection = async token => {
   }
   if (LOCAL && !res.ok) throw failure(-1, 'For a preview, put a copy of collection.js from mtg-data beside this page.');
   if (res.status === 401) throw failure(401, "GitHub didn't accept this token. Check that all of it was pasted, or make a new one.");
-  if (res.status === 403 || res.status === 404) throw failure(res.status, "This token can't read the collection. It needs access to mtg-data, with Contents set to read-only.");
+  if (res.status === 403 || res.status === 404) throw failure(res.status, "This token can't read the collection. It needs access to mtg-data, with Contents set to Read and write, or to Read-only if it won't save decks.");
   if (!res.ok) throw failure(res.status, `GitHub answered with an error (${res.status}). Try again in a minute.`);
   const text = await res.text();
   try {
