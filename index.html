@@ -388,6 +388,8 @@ main{padding-block:0 56px;min-height:55vh}
 @media(min-width:760px){.stats summary{grid-template-columns:16px auto minmax(0,1fr)}.stats summary .about-it{grid-column:3;margin-left:4px}}
 .charted{display:grid;gap:24px;font-size:14px}
 .stats .charted{padding:6px 20px 18px}
+.usual a{color:inherit;font-weight:400}
+.stats .usual{margin:0;padding:0 20px 18px}
 @media(min-width:760px){.stats .charted{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}}
 @media(min-width:1000px){.stats .charted{grid-template-columns:380px minmax(0,1fr);gap:60px}}
 .charted h3{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin:0;color:var(--muted);font-size:inherit;font-weight:600;line-height:20px}
@@ -501,7 +503,7 @@ main{padding-block:0 56px;min-height:55vh}
 .why ul{display:grid;gap:4px;margin:4px 0 0;padding:0 0 4px;color:var(--ink);list-style:none}
 .why li span{color:var(--muted)}
 @media(max-width:999px){.why summary{min-height:32px}}
-.esum .kinds,.esum .charted{display:none}
+.esum .kinds,.esum .usual,.esum .charted{display:none}
 .estatus{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel)}
 .estatus:empty{display:none}
 .estatus.bad{box-shadow:inset 0 0 0 1px var(--bad)}
@@ -522,6 +524,7 @@ main{padding-block:0 56px;min-height:55vh}
   .esum .why{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .esum .kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 24px;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line);list-style:none}
   .esum .kinds li{display:flex;justify-content:space-between}
+  .esum .usual{display:block}
   .esum .charted{display:grid;gap:16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
   .echarts{display:none}
   .estatus{background:var(--raised)}
@@ -1617,21 +1620,44 @@ const show = D => {
     }
     return made;
   };
+  // How many lands decks usually have: at least half of a format's decks have from the first to the second
+  // number. The other rows are of the decks with an average mana value up to the third. Playgroup.gg counted
+  // Commander decks, and Frank Karsten collected tournament decks (CLAUDE.md, "A deck's statistics").
+  const LANDS = {
+    commander: [[34, 37], [30, 36, 2.5], [34, 37, 3.5], [35, 38]],
+    standard: [[24, 27], [22, 23, 2], [23, 24, 2.5], [24, 25, 3], [26, 28]],
+    pioneer: [[21, 25], [19, 23, 2], [21, 24, 3], [25, 28]],
+    modern: [[19, 24], [19, 22, 2], [20, 24, 2.5], [20, 25]],
+    legacy: [[18, 21]], vintage: [[15, 19]],
+    pauper: [[18, 21], [17, 20, 2], [18, 21, 2.5], [19, 22]],
+  };
+  const LAND_SOURCES = [['Frank Karsten', 2022, 'https://www.tcgplayer.com/content/article/How-Many-Lands-Do-You-Need-in-Your-Deck-An-Updated-Analysis/cd1c1a24-d439-4a8e-b369-b936edb0b38a/'],
+    ['Playgroup.gg', 2026, 'https://playgroup.gg/commander/how-many-lands']];
+  // What decks like this one usually have, or its format's decks while it has few cards to go by. A casual
+  // deck goes by Commander if it has a commander, and otherwise by Standard. The numbers are for 60 cards, or
+  // 100 in Commander, so a larger deck needs more.
+  const usualLands = (format, played, spells, average) => {
+    const kind = format !== 'casual' ? format : played.some(e => e.board === 'commander') ? 'commander' : 'standard', edh = kind === 'commander';
+    const [all, ...rows] = LANDS[kind] || [], alike = rows.length > 0 && totalOf(spells) >= 20;
+    if (!all) return null;
+    const [from, to] = alike ? rows.find(([, , top]) => !(average > top)) : all, times = edh ? 1 : Math.max(1, totalOf(played) / 60);
+    return {range: `${Math.round(from * times)} to ${Math.round(to * times)}`, source: LAND_SOURCES[+edh],
+      says: `Most ${FORMATS[kind]} ${edh ? '' : 'tournament '}decks${alike ? ' with a similar average mana value' : ''} have ${from} to ${to} lands${times > 1 ? ' in 60 cards' : ''}`};
+  };
   // A deck's mana: the curve of what its cards cost, and by color, the symbols in the costs and the lands
   // that make it. A symbol that either of two colors pays counts for both, and so does a land that makes
   // either. Each part has the cards that count in it, and a line that says so.
-  const manaOf = entries => {
+  const manaOf = (entries, format) => {
     const played = entries.filter(e => e.board === 'commander' || e.board === 'main'), cards = played.filter(e => e.card.type_line);
     const lands = cards.filter(e => isA(e.card, 'land')), spells = cards.filter(e => !isA(e.card, 'land')), size = totalOf(spells);
     if (!size) return null;
     const cost = new Map(spells.map(e => [e, (e.card.mana_cost || '').match(/\{[^}]*[WUBRGC][^}]*\}/g) || []]));
     const made = new Map(cards.map(e => [e, makes(e.card, lands)])), own = identity({cards: entries});
     const count = (list, x = '') => list.reduce((n, e) => n + e.qty * cost.get(e).filter(s => s.includes(x)).length, 0);
-    const symbols = count(spells), landCount = totalOf(lands);
+    const symbols = count(spells), landCount = totalOf(lands), average = spells.reduce((n, e) => n + e.qty * (e.card.cmc || 0), 0) / size;
     const of = (n, all, one) => !n ? `no ${one}` : n < all ? `${num.format(n)} of the ${counted(all, one)}` : n > 1 ? `all ${counted(n, one)}` : `the only ${one}`;
     return {
-      symbols, lands: landCount, others: totalOf(spells.filter(e => made.get(e).size)),
-      average: spells.reduce((n, e) => n + e.qty * (e.card.cmc || 0), 0) / size,
+      symbols, average, lands: landCount, usual: usualLands(format, played, spells, average), others: totalOf(spells.filter(e => made.get(e).size)),
       uncounted: totalOf(played.filter(e => !e.card.type_line && !e.looking)),
       curve: Array.from({length: 8}, (_, value) => {
         const list = spells.filter(e => Math.min(7, Math.floor(e.card.cmc || 0)) === value), qty = totalOf(list), creatures = totalOf(list.filter(e => isA(e.card, 'creature')));
@@ -1697,16 +1723,23 @@ const show = D => {
     box.append(curve, colors);
     return box;
   };
+  // The usual lands with where that comes from: in a sentence, or in short beside the count of each kind.
+  const landHint = ({range, says, source: [name, year, url]}, short) => {
+    const p = el('p', 'hint usual', short ? `Usually ${range} lands (` : `${says}. Source: `), a = el('a', '', name);
+    linkTo(a, url);
+    p.append(a, short ? ')' : `, ${year}`);
+    return p;
+  };
   // The charts in a box that folds, under a line with the main figures. It starts folded where the room is
   // short, and then stays as the visitor leaves it.
   let unfolded = store.get('stats');
   const manaBox = (m, choose) => {
     const box = el('details', 'stats'), head = el('summary');
     head.append(icon('right'), el('h2', '', 'Statistics'), facts(el('span', 'about-it'), averageOf(m),
-      counted(m.lands, 'land'), m.others && `${counted(m.others, 'other card')} ${m.others > 1 ? 'make' : 'makes'} mana`, m.uncounted && `${counted(m.uncounted, 'card')} not counted`));
+      counted(m.lands, 'land') + (m.usual ? ` (usually ${m.usual.range})` : ''), m.others && `${counted(m.others, 'other card')} ${m.others > 1 ? 'make' : 'makes'} mana`, m.uncounted && `${counted(m.uncounted, 'card')} not counted`));
     head.addEventListener('click', () => store.set('stats', unfolded = box.open ? 'folded' : 'open'));  // as it will be
     box.open = unfolded ? unfolded === 'open' : matchMedia('(min-width: 900px)').matches;
-    box.append(head, manaCharts(m, choose));
+    box.append(head, manaCharts(m, choose), ...(m.usual ? [landHint(m.usual)] : []));
     return box;
   };
   // The picture on a deck: its commander's art, or else its most valuable card's.
@@ -1880,7 +1913,7 @@ const show = D => {
     }
     const need = needsOf(d.cards), groupOf = new Map(d.cards.map(e => [e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty)]));
     const groupsOf = entries => entries.map(e => groupOf.get(e)).sort(byName);
-    const mana = manaOf(d.cards);
+    const mana = manaOf(d.cards, formatOf(d.format, d.cards));
     const drawCards = () => {
       const only = picked && mana && [...mana.curve, ...mana.colors].find(p => p.key === picked.key && p.cards.length);
       const parts = sections.map(([name, entries]) => [name, groupsOf(only ? entries.filter(e => only.cards.includes(e)) : entries)]).filter(([, list]) => list.length);
@@ -3443,7 +3476,7 @@ const show = D => {
         li.append(el('span', '', title), el('b', '', num.format(n)));
         if (n) kinds.append(li);
       }
-      const mana = picking && manaOf(rows);
+      const mana = picking && manaOf(rows, ed.format);
       charts.replaceChildren(...(mana ? [manaBox(mana)] : []));
       const r = ruled || {faults: []}, rules = [];
       if (r.leaderless) rules.push(el('span', '', 'No commander yet'));
@@ -3455,7 +3488,7 @@ const show = D => {
       sum.replaceChildren(el('b', r.over ? 'none' : '', r.short || r.over ? `${num.format(r.size)} of ${num.format(r.goal)} cards` : counted(size, 'card')),
         ...sizes(rows).filter(([board]) => ['sideboard', 'maybeboard'].includes(board)).map(([board, n]) => el('span', '', `${num.format(n)} in the ${board}`)),
         ...(size ? [el('span', missing ? 'none' : '', missing ? `${num.format(missing)} not in your collection` : 'All in your collection')] : []),
-        ...rules, ...(kinds.firstChild ? [kinds] : []), ...(mana ? [manaCharts(mana)] : []));
+        ...rules, ...(kinds.firstChild ? [kinds] : []), ...(mana && mana.usual ? [landHint(mana.usual, true)] : []), ...(mana ? [manaCharts(mana)] : []));
     };
 
     // Looks up on Scryfall the cards of a pasted list that the page doesn't know.
