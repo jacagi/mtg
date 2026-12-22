@@ -43,8 +43,8 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
 
 - **Colors** are the variables at the top of the styles, each with its light and dark value
   (`light-dark()`). Use those, not new ones. `--accent` marks links, the focus and what is
-  chosen, and `--gold` does on the brown band. Red (`--bad`, `--red`) only means missing, an
-  error or deleting.
+  chosen, and `--gold` does on the brown band. Red (`--bad`, `--red`) only means missing, a
+  broken rule, an error or deleting.
 - **The brown band** at the top holds the collection's figures, or a deck's name over its
   commander's art. Magic's colors have steps of their own there (`.band` sets them again):
   they were checked for color-blind readers against the band's brown, so check them again if
@@ -57,6 +57,42 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
   if it doesn't, a drawn card in its colors shows its name (`art`).
 - **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
   allows no `data:` pictures.
+
+## The rules of the formats
+
+The owner asked for deck rules on December 22, 2026. The page checks each deck against the
+rules of its format, and says on the decks, on the deck itself and in the editor whether it
+is legal, or why not.
+
+- **The format** is in the "About" block of the deck's list, as `Format Commander`, and
+  mtg-data's build gives it as the deck's `format`. A deck whose list names none is Commander
+  if it has a commander or 100 cards, and otherwise Casual, which has no rules (`formatOf`).
+  A format the page doesn't know, such as Brawl, is shown as it is written and not checked.
+  `FORMATS` here has the formats whose banned lists mtg-data's build keeps (`FORMATS` in its
+  `mtgdata/scryfall.py`), and Casual: change both together.
+- **`checkDeck`** checks a deck, for every place that shows the result: `verdict` (a line on
+  the decks and on a deck), `showBreaks` (the reasons on a deck) and the editor (`brokenBy`
+  and `misfits` for a card, `whyNot` for the deck). It returns the broken rules (`faults`)
+  apart from what the deck still lacks (`short`, `leaderless`, `unknown`). Only broken rules
+  are red: a deck that isn't finished isn't wrong.
+- **Commander**: 100 cards with the commander, who can be one, which two can be one together,
+  one copy of each card, the commander's colors, and the banned list. A companion is not one
+  of the 100. The sideboard doesn't count, and isn't checked, as the format has none.
+  **The others**: 60 cards or more, 15 at most in the sideboard with the companion, four
+  copies of a card between the two, or one if Vintage restricts it, and only the cards that
+  the format allows.
+- **What cards say themselves** counts too, read from their text (`rulesText`): "can be your
+  commander", Partner in all its kinds, Choose a Background, Doctor's companion, "A deck can
+  have any number of cards named", commanders that choose a color, and Rulebreaker. A new
+  wording goes there, and into the made-up cards and decks of `tools/check-page.js`
+  (`RULE_CARDS`, `RULE_DECKS`).
+- **Not checked**: whether a deck meets its companion's condition, Commander's brackets, and
+  other formats.
+- The rules are those of the
+  [Comprehensive Rules](https://magic.wizards.com/en/rules) of November 6, 2026: 903.3 to
+  903.5 and 702.124 for Commander, 100.2, 100.4 and 100.5 for the others. Which cards a
+  format bans is what Scryfall said when mtg-data was last built with `--refresh`, or, for a
+  card just looked up in the editor, what it says now.
 
 ## The deck editor
 
@@ -82,10 +118,10 @@ in `index.html`). The collection's figures and filters are hidden there.
   `mtg-collection.draft.new`, or `.draft.<file>` for a deck that exists.
 - **Saving.** The page writes the list to `data/decks/<name>.txt` on mtg-data's `master`
   with GitHub's contents API (`github`, `change` and `write`), under an "About" block with
-  the deck's name. A deck keeps its file when it is renamed. GitHub wants the `sha` of the
-  file being replaced, which collection.js gives for each deck, and refuses the save when
-  the file has another by now. The page then looks at the file. If it changed or was
-  deleted somewhere else, it asks what to do; if it didn't, the branch only moved during
+  the deck's name and format. A deck keeps its file when it is renamed. GitHub wants the
+  `sha` of the file being replaced, which collection.js gives for each deck, and refuses the
+  save when the file has another by now. The page then looks at the file. If it changed or
+  was deleted somewhere else, it asks what to do; if it didn't, the branch only moved during
   the save, and the page tries again. When the token can't write, it asks for a new one
   (`WRITE_TOKEN` is the link that fills in GitHub's form; README.md has the same link).
 - **Waiting.** A save starts the workflow `.github/workflows/build.yml` in mtg-data, which
@@ -112,8 +148,9 @@ or merge.
   collection, a card's panel, the filters, the decks and one deck, on a computer screen and
   on a phone screen. It also imports lists as other apps write them (`FOREIGN`: add one for
   each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
-  copy of mtg-data that it builds after each save, as the workflow there does. The four runs
-  go at once, so it takes some 30 seconds. It fails on script
+  copy of mtg-data that it builds after each save, as the workflow there does. And it checks
+  the formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
+  rule). The six runs go at once, so it takes some 30 seconds. It fails on script
   errors, Content Security Policy reports (a new host for pictures, fonts or data must be
   added to the policy), missing files and pages wider than the screen. Look at the
   screenshots it keeps, then check what your change does.

@@ -299,11 +299,18 @@ main{padding-block:0 56px;min-height:55vh}
 .meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .meter.full i{background:var(--good)}
+.deck .body .verdict{justify-content:flex-start;gap:7px}
+.deck .verdict:not(.ok,.bad){color:var(--muted)}
+.verdict{display:flex;align-items:center;gap:7px;margin:0}
+.verdict .i{width:17px;height:17px}
+.verdict.ok .i{color:var(--good)}
+.verdict.bad{color:var(--bad)}
 
 /* A deck: its art and figures in the band, then its cards by type */
 .deckhero>.wrap{position:relative;z-index:1;display:flex;flex-direction:column;min-height:296px;padding-block:8px 28px}
 .deckhero .title{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:auto;max-width:640px}
 .deckhero .ci .sym{width:26px;height:26px}
+.deckhero .verdict{margin-top:6px;font-weight:600;color-scheme:dark}
 .deckhero .figures{margin-top:14px}
 .deckhero .acts{margin-top:20px}
 .deckhero .btn{border-color:rgba(255,255,255,.4);background:rgba(20,12,7,.45);color:var(--band-ink)}
@@ -353,6 +360,17 @@ main{padding-block:0 56px;min-height:55vh}
 .lines a:hover{text-decoration:underline;text-underline-offset:3px}
 @media(pointer:coarse){.lines li{min-height:44px}}
 
+/* Why a deck isn't legal in its format */
+.breaks{margin-top:20px;padding:16px 20px;border-radius:14px;background:var(--panel)}
+.breaks h2{display:flex;align-items:center;gap:9px;margin:0;font-size:17px;line-height:1.3}
+.breaks h2 .i{color:var(--bad)}
+.breaks ul{margin:8px 0 0;padding:0 0 0 29px;list-style:none}
+.breaks li+li{margin-top:5px}
+.breaks b{font-weight:600}
+.breaks a{color:inherit;text-decoration-color:var(--edge);text-underline-offset:3px}
+.breaks a:hover{text-decoration-color:currentColor}
+@media(max-width:560px){.breaks{padding:14px 16px}.breaks ul{padding:0}}
+
 /* The deck editor */
 .editor{display:grid;grid-template-columns:minmax(0,1fr);gap:0 44px;align-items:start}
 .editor .phead{padding-bottom:4px}
@@ -361,8 +379,11 @@ main{padding-block:0 56px;min-height:55vh}
 .editor input[type=text],.editor input[type=password],.editor textarea{width:100%}
 .editor textarea,.sheetbox textarea{display:block;min-height:340px;padding:12px 14px;line-height:1.5;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px}
 @media(pointer:coarse){.editor textarea{font-size:16px}}
+.named{display:grid;grid-template-columns:minmax(0,1fr) 212px;gap:0 10px}
+.named select,.addrow select{width:100%}
+@media(max-width:560px){.named{grid-template-columns:minmax(0,1fr) 142px}}
 .emode{margin-top:18px}
-.addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) 212px;gap:8px 10px}
 @media(max-width:560px){.addrow{grid-template-columns:minmax(0,1fr)}}
 .combo{position:relative}
 .options{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;margin:0;padding:6px;list-style:none;max-height:min(420px,52vh);overflow:auto;background:var(--raised);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 16px 40px var(--shade)}
@@ -376,6 +397,7 @@ main{padding-block:0 56px;min-height:55vh}
 .fact{display:inline-block}
 .hint{margin:8px 0 0;color:var(--muted);font-size:14px}
 .hint:empty{display:none}
+.hint .none{color:var(--bad);font-weight:400}
 .note{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:var(--panel);color:var(--ink);font-size:15px}
 .eboard{margin-top:26px}
 .eboard h2{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:17px}
@@ -416,6 +438,16 @@ main{padding-block:0 56px;min-height:55vh}
 .esum>b{color:var(--ink);font-size:16px}
 .esum b{color:var(--ink)}
 .esum .none{color:var(--bad)}
+.esum .fine .i{width:16px;height:16px;margin-right:5px;vertical-align:-3px;color:var(--good)}
+.why summary{display:flex;align-items:center;gap:6px;color:var(--bad);font-weight:600;list-style:none;cursor:pointer}
+.why summary::-webkit-details-marker{display:none}
+.why .i{width:16px;height:16px}
+.why .i:last-child{width:14px;height:14px;transition:transform .15s}
+.why[open] .i:last-child{transform:rotate(90deg)}
+.why[open]{flex:1 1 100%}
+.why ul{display:grid;gap:4px;margin:4px 0 0;padding:0 0 4px;color:var(--ink);list-style:none}
+.why li span{color:var(--muted)}
+@media(max-width:999px){.why summary{min-height:32px}}
 .esum .kinds{display:none}
 .estatus{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel)}
 .estatus:empty{display:none}
@@ -432,6 +464,7 @@ main{padding-block:0 56px;min-height:55vh}
   .esum>b,.esum>span{display:block}
   .esum>b{font-size:22px;line-height:1.3}
   .esum>span{margin-top:3px}
+  .esum .why{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .esum .kinds{display:grid;gap:5px;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line);list-style:none}
   .esum .kinds li{display:flex;justify-content:space-between}
   .estatus{background:var(--raised)}
@@ -531,6 +564,7 @@ footer a{color:inherit}
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5V15M8 11l4 4 4-4M5 16v2.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V16"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15A1.5 1.5 0 0 1 4 13.5V5.5A1.5 1.5 0 0 1 5.5 4H13.5A1.5 1.5 0 0 1 15 5.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4L12 4ZM12 10v4.5M12 17.2v.1"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6V3ZM14 3v5h5"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2H9Z"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18.5 3v4h-4M5.5 21v-4h4"/></symbol>
@@ -606,6 +640,7 @@ footer a{color:inherit}
     <p class="err" id="unlock-error" role="alert"></p>
   </form>
   <div class="saving" id="saving" role="status" hidden></div>
+  <section class="breaks" id="breaks" hidden></section>
   <div class="bar" id="bar" hidden>
     <p class="count" id="count" aria-live="polite"></p>
     <button type="button" class="linkbtn" id="clear" hidden>Clear filters</button>
@@ -628,7 +663,7 @@ footer a{color:inherit}
 </main>
 
 <footer class="wrap">
-  <p>Card details, images and market prices from <a href="https://scryfall.com">Scryfall</a><span id="pricedate"></span>. Euro prices come from Cardmarket, dollar prices from TCGplayer.</p>
+  <p>Card details, images, market prices and banned lists from <a href="https://scryfall.com">Scryfall</a><span id="pricedate"></span>. Euro prices come from Cardmarket, dollar prices from TCGplayer.</p>
   <p>Magic: The Gathering is a trademark of Wizards of the Coast. This page is unofficial fan content.</p>
   <p id="signed-in" hidden>This browser keeps your access token. <button type="button" class="linkbtn" id="forget">Forget it</button></p>
 </footer>
@@ -721,7 +756,7 @@ const show = D => {
     const c = cards.get(it.card);
     if (c) owned.set(keyOf(c), (owned.get(keyOf(c)) || 0) + it.qty);
   }
-  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, file: d.file || '', sha: d.sha || '', cards: []}));
+  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, file: d.file || '', sha: d.sha || '', format: d.format || '', cards: []}));
   const deckById = new Map(decks.map(d => [d.id, d]));
   const decksOf = new Map();  // card key -> the decks it is in: [{deck, boards: Map(board -> copies)}]
   for (const e of D.deckCards || []) {
@@ -1351,6 +1386,117 @@ const show = D => {
     }
     return box;
   };
+  // The rules of a deck's format, from Magic's Comprehensive Rules: 903.3 to 903.5 and 702.124 for
+  // Commander, 100.2 and 100.4 for the others. Which cards a format bans is in each card's
+  // `legalities`, as Scryfall had it when the build last fetched the card.
+  const FORMATS = {commander: 'Commander', standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy',
+    vintage: 'Vintage', pauper: 'Pauper', casual: 'Casual'};
+  const totalOf = list => list.reduce((n, e) => n + e.qty, 0);
+  // A deck's format: the one its list names. A list that names none is Commander if it has a
+  // commander or 100 cards, and otherwise Casual, which has no rules to check.
+  const formatOf = (said, entries) => said ? (FORMATS[letters(said)] ? letters(said) : said)
+    : entries.some(e => e.board === 'commander') || totalOf(entries.filter(e => e.board === 'main')) === 100 ? 'commander' : 'casual';
+  const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  // Whether a card's type line has all these words; for a card in parts, its front's.
+  const isA = (c, ...words) => {
+    const type = (c.type_line || '').split(' // ')[0].toLowerCase().split(' ');
+    return words.every(w => type.includes(w));
+  };
+  const rulesText = c => [c.oracle_text, ...(c.faces || []).map(f => f.oracle_text)].filter(Boolean).join('\n').replace(/ ?\([^)]*\)/g, '');
+  const canLead = c => /can be your commander/.test(rulesText(c)) || isA(c, 'legendary') && (isA(c, 'creature') || isA(c, 'vehicle')
+    || isA(c, 'spacecraft') && !!c.power || /isn't on the battlefield, it's an? .*creature/.test(rulesText(c)));
+  // Whether two cards can lead a deck together: by the same kind of partner, or as one that may
+  // choose a Background or have a Doctor beside it, with such a card.
+  const canPair = (a, b) => {
+    const [x, y] = [a, b].map(c => ({c, name: c.name.split(' // ')[0].toLowerCase(), has: new Set(rulesText(c).toLowerCase().split('\n').map(s => s.trim()))}));
+    return [...x.has].some(s => /^partner($|—)/.test(s) && y.has.has(s))
+      || x.has.has('partner with ' + y.name) && y.has.has('partner with ' + x.name)
+      || [[x, y], [y, x]].some(([one, other]) => one.has.has('choose a background') && isA(other.c, 'legendary', 'background')
+        || one.has.has("doctor's companion") && other.c.type_line === 'Legendary Creature — Time Lord Doctor');
+  };
+  // How many copies of a card a deck can have, if the card says so.
+  const ownLimit = c => {
+    if (isA(c, 'basic', 'land')) return Infinity;
+    const [said, most] = /A deck can have (?:any number of|up to (\w+)) cards named/.exec(rulesText(c)) || [];
+    return said ? most && COUNTS.includes(most) ? COUNTS.indexOf(most) : Infinity : 0;
+  };
+  // Tells which cards are outside the colors of a deck's commanders. Some commanders let the player
+  // choose a color, which here is the one that most cards need. Those with Rulebreaker allow kinds of
+  // cards of any color: "A deck with this commander can have Aura cards of any color identity".
+  const outsideColors = (leads, all) => {
+    if (!leads.length || !leads.every(e => e.card.color_identity)) return () => false;
+    const out = (c, colors) => (c.color_identity || []).some(x => !colors.has(x));
+    const oneMore = (list, colors) => {
+      const need = x => totalOf(list.filter(e => (e.card.color_identity || []).includes(x)));
+      return new Set([...colors, ...[...'WUBRG'].filter(x => !colors.has(x)).sort((a, b) => need(b) - need(a)).slice(0, 1)]);
+    };
+    let own = new Set(leads.flatMap(e => e.card.color_identity));
+    const allowed = [];
+    for (const e of leads) {
+      const text = rulesText(e.card), [, breaks = ''] = /^Rulebreaker — (.+)$/m.exec(text) || [];
+      const kind = words => c => words.toLowerCase().split(' and ').some(k => isA(c, ...k.split(' ')));
+      if (/is your commander, choose a color/.test(text)) own = oneMore(all, own);
+      let m = /any (basic land|land) cards/.exec(breaks);
+      if (m) allowed.push(kind(m[1]));
+      if ((m = /can have (.+?) cards(?: with mana value (\d+) or greater)? of any color identity/.exec(breaks))) {
+        const fits = kind(m[1]), from = +(m[2] || 0);
+        allowed.push(c => fits(c) && (c.cmc || 0) >= from);
+      }
+      if ((m = /color identity of (.+?) cards in your deck can include one color of your choice/.exec(breaks))) {
+        const fits = kind(m[1]), wider = oneMore(all.filter(x => fits(x.card)), own);
+        allowed.push(c => fits(c) && !out(c, wider));
+      }
+    }
+    return e => out(e.card, own) && !allowed.some(fits => fits(e.card));
+  };
+  // Checks a deck's cards against its format: the rules it breaks, with the cards that do, what it
+  // still lacks, and what is wrong with each card. Gives nothing for a format without rules here.
+  const checkDeck = (format, entries) => {
+    const name = FORMATS[format];
+    if (!name || format === 'casual') return null;
+    const edh = format === 'commander', at = (...boards) => entries.filter(e => boards.includes(e.board));
+    const leads = edh ? at('commander') : [], size = totalOf(at('commander', 'main')), goal = edh ? 100 : 60;
+    const boards = ['commander', 'main', 'companion', ...(edh ? [] : ['sideboard'])], all = at(...boards), held = new Map();
+    for (const e of all) held.set(keyOf(e.card), (held.get(keyOf(e.card)) || 0) + e.qty);
+    const legal = c => (c.legalities || {})[format], most = c => ownLimit(c) || (edh || legal(c) === 'restricted' ? 1 : 4);
+    const chosen = e => isA(e.card, 'legendary', 'background') && leads.some(x => x.card !== e.card && /^Choose a Background$/m.test(rulesText(x.card)));
+    const leader = e => !e.card.type_line || canLead(e.card) || chosen(e);
+    const apart = leads.length > 2 || leads.length === 2 && leads.every(e => e.card.type_line && leader(e)) && !canPair(leads[0].card, leads[1].card);
+    const rules = [
+      ["Can't be a commander", e => edh && e.board === 'commander' && !leader(e)],
+      [leads.length > 2 ? 'More than two commanders' : "Can't be commanders together", e => apart && e.board === 'commander'],
+      ["Can't be a companion", e => e.board === 'companion' && e.card.type_line && !/^Companion\b/m.test(rulesText(e.card))],
+      ['Banned as a companion', e => edh && e.board === 'companion' && e.card.name === 'Lutri, the Spellchaser'],
+      [`Banned in ${name}`, e => legal(e.card) === 'banned'],
+      [`Not allowed in ${name}`, e => legal(e.card) === 'not_legal'],
+      [`Outside the commander${leads.length > 1 ? "s'" : "'s"} colors`, outsideColors(leads, all)],
+      ...[...new Set(all.map(e => most(e.card)))].filter(isFinite).sort((a, b) => a - b).map(n =>
+        [`More than ${COUNTS[n]} ${n === 1 ? 'copy' : 'copies'}`, e => most(e.card) === n && held.get(keyOf(e.card)) > n, true]),
+    ];
+    const faults = rules.map(([what, breaks, copies]) => ({what, cards: all.filter(breaks), copies})).filter(f => f.cards.length);
+    const extra = edh ? leads.some(e => /has no maximum deck size/.test(rulesText(e.card))) ? 0 : size - goal : totalOf(at('companion', 'sideboard')) - 15;
+    if (extra > 0) faults.unshift({what: `${counted(extra, 'card')} too many${edh ? '' : ' in the sideboard'}`, cards: []});
+    const short = Math.max(0, goal - size), leaderless = edh && !leads.length;
+    const unknown = totalOf(all.filter(e => !e.card.legalities));  // cards that Scryfall doesn't know
+    const notes = new Map();
+    for (const f of faults) for (const e of f.cards) notes.set(e, [...(notes.get(e) || []), f.what]);
+    return {name, size, goal, short, over: edh && extra > 0, leaderless, unknown, faults, notes, legal: !faults.length && !short && !leaderless && !unknown,
+      wrong: (card, board) => boards.includes(board) ? rules.filter(([, breaks]) => breaks({card, board})).map(([what]) => what) : []};
+  };
+  const rulesOf = d => checkDeck(formatOf(d.format, d.cards), d.cards);
+  // A deck's format in a line, with whether it follows the rules, or what it still lacks. Where the
+  // reasons show too, the line leaves the rest to them.
+  const verdict = (d, r, reasons) => {
+    const format = formatOf(d.format, d.cards);
+    if (!r) return format === 'casual' ? null : el('p', 'verdict', format);
+    const bad = r.faults.length > 0 && !reasons, p = el('p', 'verdict' + (r.legal ? ' ok' : bad ? ' bad' : ''));
+    if (r.legal || bad) p.append(icon(bad ? 'alert' : 'check'), `${bad ? 'Not legal' : 'Legal'} in ${r.name}`);
+    else p.append([r.name, r.short && `${counted(r.short, 'card')} short`, r.leaderless && 'no commander yet', r.unknown && `${counted(r.unknown, 'card')} not checked`].filter(Boolean).join(', '));
+    return p;
+  };
+  // The cards that break a rule, each once, with its copies if they are what is wrong.
+  const culprits = f => [...f.cards.reduce((m, e) => m.set(keyOf(e.card), [...(m.get(keyOf(e.card)) || []), e]), new Map()).values()]
+    .map(list => ({entry: list[0], name: list[0].card.name, times: f.copies ? ` ×${num.format(totalOf(list))}` : ''})).sort((a, b) => a.name.localeCompare(b.name));
   // The picture on a deck: its commander's art, or else its most valuable card's.
   const coverOf = d => {
     const lead = d.cards.find(e => e.board === 'commander' && e.card.image);
@@ -1404,7 +1550,8 @@ const show = D => {
     line.append(el('span', '', counted(s.size, 'card')), el('b', '', money(s.value, true)));
     bar.style.width = `${s.size ? 100 * (s.size - s.missing) / s.size : 0}%`;
     meter.append(bar);
-    body.append(line, meter, el('p', 'lack', s.missing ? `You have ${num.format(s.size - s.missing)} of its ${counted(s.size, 'card')}` : 'You have every card'));
+    body.append(line, meter, el('p', 'lack', s.missing ? `You have ${num.format(s.size - s.missing)} of its ${counted(s.size, 'card')}` : 'You have every card'),
+      ...[verdict(d, rulesOf(d))].filter(Boolean));
     a.append(cover, body);
     return a;
   };
@@ -1466,11 +1613,32 @@ const show = D => {
     }
     return ul;
   };
+  // Why a deck isn't legal in its format: each rule it breaks, and links to the cards that do.
+  const showBreaks = (rules, link) => {
+    const title = el('h2'), list = el('ul');
+    title.append(icon('alert'), `Not legal in ${rules.name}`);
+    for (const f of rules.faults) {
+      const li = el('li'), names = culprits(f), most = names.length > 14 ? 12 : names.length;
+      const write = n => li.replaceChildren(el('b', '', f.what), ...names.slice(0, n).flatMap((x, i) => [i ? ', ' : ': ', link(x.entry), x.times]));
+      write(most);
+      if (names.length > most) {
+        const more = button('linkbtn', `and ${num.format(names.length - most)} more`);
+        more.addEventListener('click', () => {
+          write(names.length);
+          li.querySelectorAll('a')[most].focus();
+        });
+        li.append(' ', more);
+      }
+      list.append(li);
+    }
+    $('breaks').replaceChildren(title, list);
+    $('breaks').hidden = false;
+  };
   const renderDeck = id => {
     const d = deckById.get(id);
     $('bar').hidden = $('band').hidden = !d;
     if (!d) return $('results').replaceChildren(pageHead('No such deck', backTo('Decks', 'decks'), 'There is no deck here. It may have been renamed.'));
-    const s = deckStats(d), c = coverOf(d);
+    const s = deckStats(d), c = coverOf(d), rules = rulesOf(d);
     const page = el('div', 'wrap'), title = el('div', 'title'), figures = el('dl', 'figures'), acts = el('div', 'acts');
     title.append(el('h1', '', d.name), colorsOf(identity(d)));
     const side = d.cards.filter(e => e.board === 'sideboard').reduce((n, e) => n + e.qty, 0);
@@ -1482,7 +1650,7 @@ const show = D => {
     send.setAttribute('aria-haspopup', 'dialog');
     send.addEventListener('click', () => openExport(d));
     acts.append(send);
-    page.append(backTo('Decks', 'decks'), title, figures, acts);
+    page.append(backTo('Decks', 'decks'), title, ...[verdict(d, rules, true)].filter(Boolean), figures, acts);
     const back = el('div', 'heroart');
     if (c) back.append(image(sized(c, 'art_crop'), false));
     $('deckhero').replaceChildren(back, page);
@@ -1497,9 +1665,11 @@ const show = D => {
     for (const board of new Set(d.cards.map(e => e.board))) {
       if (!PLAYED.includes(board)) add(BOARDS[board] || cap(board), d.cards.filter(e => e.board === board));
     }
-    const need = needsOf(d.cards);
-    const groups = sections.map(([name, entries]) => [name, entries.map(e =>
-      entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty)).sort(byName)]);
+    const need = needsOf(d.cards), groupOf = new Map();
+    const groups = sections.map(([name, entries]) => [name, entries.map(e => {
+      groupOf.set(e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty));
+      return groupOf.get(e);
+    }).sort(byName)]);
     const all = groups.flatMap(([, list]) => list), box = el('div', state.view === 'table' ? 'lines' : 'stacks');
     for (const [name, list] of groups) {
       const sec = el('section', 'dsec'), h = el('h2', '', name);
@@ -1508,6 +1678,12 @@ const show = D => {
       box.append(sec);
     }
     $('results').replaceChildren(box);
+    if (rules && rules.faults.length) showBreaks(rules, e => {
+      const a = el('a', '', e.card.name);
+      opens(a, groupOf.get(e), all);
+      peeks(a, e.card, e.finish);
+      return a;
+    });
     if (all.some(g => g.lack)) {
       const buy = button('linkbtn', 'List what is missing');
       buy.setAttribute('aria-haspopup', 'dialog');
@@ -1562,12 +1738,12 @@ const show = D => {
     const p = /^(.+?)\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?$/.exec(rest);
     return {qty, name: p ? p[1] : rest, set: p ? p[2].toLowerCase() : '', number: p && p[3] || '', finish, board};
   };
-  // The cards of a list, and the name its Arena "About" block gives the deck.
+  // The cards of a list, and the name and format that its "About" block gives the deck.
   const readList = text => {
     const lines = text.split(/\r?\n/).map(s => s.trim());
     const numbered = lines.some(l => CARD_LINE.test(l));
-    let board = 'main', about = false, name = '';
-    const found = [];
+    let board = 'main', about = false;
+    const found = [], told = {name: '', format: ''};
     for (const line of lines) {
       if (!line) {
         about = false;
@@ -1580,8 +1756,8 @@ const show = D => {
           continue;
         }
         if (about && !HEADINGS.has(key)) {
-          const named = /^name\s*:?\s+(\S.*)$/i.exec(line);
-          if (named) name = named[1].trim();
+          const says = /^(name|format)\s*:?\s+(\S.*)$/i.exec(line);
+          if (says) told[says[1].toLowerCase()] = says[2].trim();
           continue;
         }
         if (HEADINGS.has(key) || /^(\/\/|#)/.test(line) || numbered) {
@@ -1594,9 +1770,9 @@ const show = D => {
       const card = readLine(line, board);
       if (card) found.push(card);
     }
-    return {name, cards: found};
+    return {...told, cards: found};
   };
-  // A list without its "About" blocks: the editor writes its own, with the name in the editor.
+  // A list without its "About" blocks: the editor writes its own, with the name and format it shows.
   const withoutAbout = text => {
     let about = false;
     return text.split(/\r?\n/).filter(raw => {
@@ -1778,12 +1954,13 @@ const show = D => {
     return known;
   };
   // The cards that every word typed fits, in the name, or as the start of a word of the type, colors,
-  // rarity or set: the collection's before those only in decks, and names before the rest.
-  const search = text => {
+  // rarity or set: the collection's before those only in decks, and names before the rest. Among equals,
+  // those that `misfits` names come last.
+  const search = (text, misfits) => {
     const start = plain(text).trim(), words = start.split(/\s+/).filter(Boolean);
     const rank = p => !words.every(w => p.text.includes(w) || p.about.includes(' ' + w)) ? -1
       : (p.have ? 0 : 3) + (p.text.startsWith(start) ? 0 : words.every(w => p.text.includes(w)) ? 1 : 2);
-    return [...knownCards().pool.values()].map(p => [rank(p), p]).filter(([r]) => r >= 0)
+    return [...knownCards().pool.values()].map(p => [rank(p), p]).filter(([r]) => r >= 0).map(([r, p]) => [2 * r + (misfits(p.card) ? 1 : 0), p])
       .sort((a, b) => a[0] - b[0] || a[1].card.name.localeCompare(b[1].card.name)).slice(0, 40).map(([, p]) => p);
   };
   // What a line about a card says: its type, and how many copies the collection has of those it takes.
@@ -1806,10 +1983,10 @@ const show = D => {
     const c = {
       id: s.id, oracle_id: s.oracle_id || front.oracle_id || '', name: s.name, set: s.set, set_name: s.set_name,
       collector_number: s.collector_number, rarity: s.rarity, released_at: s.released_at,
-      mana_cost: s.mana_cost ?? faces.map(f => f.mana_cost).filter(Boolean).join(' // '),
+      mana_cost: s.mana_cost ?? faces.map(f => f.mana_cost).filter(Boolean).join(' // '), cmc: s.cmc ?? front.cmc,
       type_line: s.type_line || faces.map(f => f.type_line).filter(Boolean).join(' // '),
       colors: s.colors || [...'WUBRG'].filter(x => faces.some(f => (f.colors || []).includes(x))),
-      color_identity: s.color_identity || [],
+      color_identity: s.color_identity || [], legalities: some(s.legalities || {}, Object.keys(FORMATS)),
       image: (s.image_uris || front.image_uris || {}).normal || '',
       scryfall_uri: (s.scryfall_uri || '').split('?')[0],
       prices: Object.fromEntries(['usd', 'usd_foil', 'usd_etched', 'eur', 'eur_foil'].map(k => [k, s.prices && s.prices[k] ? +s.prices[k] : null])),
@@ -1836,7 +2013,7 @@ const show = D => {
   // Importing a list, at #decks/new/import: pasted, or from a file, which can also be dropped or
   // pasted on the list of decks. The cards go to the editor, to look through and to save.
   let pending = null;  // a list for that view to read: {text, name}
-  let arriving = null;  // a list read, for the editor to open with: {id, name, cards, notes}
+  let arriving = null;  // a list read, for the editor to open with: {id, name, format, cards, notes}
   const isList = text => CARD_LINE.test((standard(text).text.split('\n').find(l => CARD_LINE.test(l.trim())) || '').trim());
   const textOf = async file => {
     if (file.size > 2e6) return '';
@@ -1903,7 +2080,7 @@ const show = D => {
       const on = () => {
         store.remove(draftKey(d));
         const lead = read.cards.find(c => c.board === 'commander');
-        arriving = {id: into.value, name: read.name || s.name || name || (lead ? lead.name : ''), cards: read.cards, notes: s.notes};
+        arriving = {id: into.value, name: read.name || s.name || name || (lead ? lead.name : ''), format: read.format, cards: read.cards, notes: s.notes};
         go(d ? `decks/${d.id}/edit` : 'decks/new', true);
       };
       const draft = readStored(draftKey(d));
@@ -2199,10 +2376,10 @@ const show = D => {
     let uid = 0;
     const entry = (card, board, qty, finish, set, number) => ({uid: ++uid, card, board, qty, finish: finish || 'nonfoil', set: set || '', number: number || ''});
     const ed = {
-      name: d ? d.name : '', mode: 'pick', text: '', base: d ? d.sha : '',
+      name: d ? d.name : '', format: d ? formatOf(d.format, d.cards) : 'commander', mode: 'pick', text: '', base: d ? d.sha : '',
       rows: d ? d.cards.map(e => entry(e.card, e.board, e.qty, e.finish, e.printing ? e.card.set : '', e.printing ? e.card.collector_number : '')) : [],
     };
-    const snapshot = () => JSON.stringify([ed.name.trim(), ed.mode === 'paste' ? ed.text : listText(ed.rows)]);
+    const snapshot = () => JSON.stringify([ed.name.trim(), ed.format, ed.mode === 'paste' ? ed.text : listText(ed.rows)]);
     const initial = snapshot();
     let dirty = false;
     // A draft keeps the collection's cards by ID, and others whole.
@@ -2213,9 +2390,11 @@ const show = D => {
     if (incoming) {
       if (!d) ed.name = incoming.name;
       ed.rows = rowsOf(incoming.cards);
+      ed.format = formatOf(incoming.format || (d ? d.format : ''), ed.rows);
       dirty = true;
     } else if (draft && Array.isArray(draft.rows)) {
-      Object.assign(ed, {name: draft.name || '', mode: draft.mode === 'paste' ? 'paste' : 'pick', text: draft.text || '', base: draft.base ?? ed.base});
+      Object.assign(ed, {name: draft.name || '', format: draft.format || ed.format, mode: draft.mode === 'paste' ? 'paste' : 'pick',
+        text: draft.text || '', base: draft.base ?? ed.base});
       ed.rows = draft.rows.map(r => Object.assign(entry(thaw(r.card), r.board, r.qty, r.finish, r.set, r.number), r.unknown ? {unknown: true} : {}));
       dirty = snapshot() !== initial;
       if (!dirty) store.remove(key);
@@ -2226,7 +2405,7 @@ const show = D => {
       if (!alive()) return;
       dirty = snapshot() !== initial;
       if (dirty) {
-        store.set(key, JSON.stringify({base: ed.base, name: ed.name, mode: ed.mode, text: ed.text, at: new Date().toISOString(),
+        store.set(key, JSON.stringify({base: ed.base, name: ed.name, format: ed.format, mode: ed.mode, text: ed.text, at: new Date().toISOString(),
           rows: ed.rows.map(r => ({card: freeze(r.card), board: r.board, qty: r.qty, finish: r.finish, set: r.set, number: r.number, unknown: r.unknown}))}));
       } else store.remove(key);
       cancel.textContent = dirty ? 'Discard changes' : 'Cancel';
@@ -2257,10 +2436,26 @@ const show = D => {
       ed.name = name.value;
       keep();
     });
-    const nameField = el('div', 'field');
-    const nameLabel = el('label', '', 'Name');
-    nameLabel.htmlFor = 'ed-name';
-    nameField.append(nameLabel, name);
+    const format = el('select');
+    format.id = 'ed-format';
+    for (const [k, title] of Object.entries(FORMATS)) format.append(new Option(title, k));
+    const setFormat = f => {
+      if (![...format.options].some(o => o.value === f)) format.append(new Option(f, f));  // one the page has no rules for
+      format.value = ed.format = f;
+    };
+    setFormat(ed.format);
+    format.addEventListener('change', () => {
+      ed.format = format.value;
+      keep();
+      if (ed.mode === 'pick') drawRows(); else drawSum();
+    });
+    const nameField = el('div', 'named');
+    for (const [title, input] of [['Name', name], ['Format', format]]) {
+      const field = el('div', 'field'), label = el('label', '', title);
+      label.htmlFor = input.id;
+      field.append(label, input);
+      nameField.append(field);
+    }
 
     const modes = el('div', 'seg emode');
     modes.setAttribute('role', 'group');
@@ -2305,13 +2500,17 @@ const show = D => {
       const m = /^\s*(\d{1,2})\s*[xX]?\s+(\S.*)$/.exec(q.value);
       return m ? {qty: Math.max(1, +m[1]), text: m[2].trim()} : {qty: 1, text: q.value.trim()};
     };
+    let ruled = null;  // the deck against its format's rules, as it is now
+    const misfits = c => ruled ? ruled.wrong(c, to.value) : [];
     const drawOptions = () => {
       listbox.replaceChildren(...options.map((o, i) => {
+        const here = o.card ? totalOf(ed.rows.filter(r => keyOf(r.card) === keyOf(o.card))) : 0;
         const li = el('li', 'opt');
         li.id = 'ed-opt-' + i;
         li.setAttribute('role', 'option');
         li.append(thumb(o.card || {}), el('span', 'on', o.name), rich((o.card && o.card.mana_cost) || '', el('span', 'mana')),
-          facts(el('span', 'about-it'), o.card && kindOf(o.card), el('span', o.have ? '' : 'none', haveText(o.have, 1))));
+          facts(el('span', 'about-it'), o.card && kindOf(o.card), el('span', o.have ? '' : 'none', haveText(o.have, 1)),
+            here && `${num.format(here)} in this deck`, ...(o.card ? misfits(o.card) : []).map(w => el('span', 'none', w))));
         li.addEventListener('click', () => pick(i));
         return li;
       }));
@@ -2335,7 +2534,7 @@ const show = D => {
     };
     const suggest = () => {
       const {text} = typed();
-      options = text ? search(text).map(p => ({name: p.card.name, card: p.card, have: p.have})) : [];
+      options = text ? search(text, c => misfits(c).length).map(p => ({name: p.card.name, card: p.card, have: p.have})) : [];
       active = options.length ? 0 : -1;
       hint.textContent = HINT;
       drawOptions();
@@ -2423,11 +2622,13 @@ const show = D => {
       const r = entry(card, board, qty);
       const twin = ed.rows.find(x => same(x) === same(r));
       if (twin) twin.qty = Math.min(999, twin.qty + qty); else ed.rows.push(r);
-      const added = `Added ${qty > 1 ? num.format(qty) + ' ' : ''}${card.name} ${ADD_TO[board].slice(4)}.`;
-      hint.textContent = added;  // for whom the list is out of sight, as on a phone
-      say(added);
       changed();
+      const added = `Added ${qty > 1 ? num.format(qty) + ' ' : ''}${card.name} ${ADD_TO[board].slice(4)}.`;
+      const wrong = brokenBy(twin || r).map(w => ` ${w}.`).join('');
+      hint.replaceChildren(added, el('b', 'none', wrong));  // for whom the list is out of sight, as on a phone
+      say(added + wrong);
     };
+    const brokenBy = r => ruled && ruled.notes.get(r) || [];
     const control = (r, act, text, label) => {
       const b = button('', text);
       b.dataset.row = r.uid;
@@ -2486,7 +2687,8 @@ const show = D => {
       what.append(title, facts(el('div', 'about-it'), kindOf(r.card),
         el('span', !r.looking && (r.unknown || have < want) ? 'none' : '',
           r.unknown ? "Scryfall doesn't know this card" : r.looking ? 'Looking it up…' : haveText(have, want)),
-        (r.set.toUpperCase() + ' ' + r.number).trim(), r.finish !== 'nonfoil' && (FINISH[r.finish] || cap(r.finish))));
+        (r.set.toUpperCase() + ' ' + r.number).trim(), r.finish !== 'nonfoil' && (FINISH[r.finish] || cap(r.finish)),
+        ...brokenBy(r).map(w => el('span', 'none', w))));
       const part = el('span', 'part');
       const where = el('select');
       where.setAttribute('aria-label', `Move or remove ${r.card.name}`);
@@ -2518,6 +2720,7 @@ const show = D => {
       const at = document.activeElement;
       const wanted = focusNext || (at && boards.contains(at) && at.dataset.row ? [at.dataset.row, at.dataset.act] : null);
       focusNext = null;
+      ruled = checkDeck(ed.format, ed.rows);
       const needs = needsOf(ed.rows);
       const sections = [];
       for (const board of ORDER) {
@@ -2542,8 +2745,24 @@ const show = D => {
 
     // What the deck adds up to, beside its cards or its list.
     const sum = el('div', 'esum');
+    // Why the deck isn't legal in its format, with some of the cards: folded where the room is short.
+    let unfolded = matchMedia('(min-width: 1000px)').matches;  // as in the styles
+    const whyNot = r => {
+      const box = el('details', 'why'), title = el('summary'), list = el('ul');
+      title.append(icon('alert'), `Not legal in ${r.name}`, icon('right'));
+      for (const f of r.faults) {
+        const li = el('li', '', f.what), names = culprits(f);
+        if (names.length) li.append(el('span', '', `: ${names.slice(0, 3).map(x => x.name + x.times).join(', ')}${names.length > 3 ? ` and ${num.format(names.length - 3)} more` : ''}`));
+        list.append(li);
+      }
+      box.append(title, list);
+      box.open = unfolded;
+      box.addEventListener('toggle', () => { unfolded = box.open; });
+      return box;
+    };
     const drawSum = () => {
       const picking = ed.mode === 'pick', rows = picking ? ed.rows : rowsOf(readList(standard(ed.text).text).cards);
+      ruled = checkDeck(ed.format, rows);
       if (!rows.length) return sum.replaceChildren();
       const needs = [...needsOf(rows)], size = needs.reduce((n, [, qty]) => n + qty, 0);
       const missing = needs.reduce((n, [k, qty]) => n + Math.max(0, qty - (owned.get(k) || 0)), 0);
@@ -2553,10 +2772,17 @@ const show = D => {
         li.append(el('span', '', title), el('b', '', num.format(n)));
         if (n) kinds.append(li);
       }
-      sum.replaceChildren(el('b', '', counted(size, 'card')),
+      const r = ruled || {faults: []}, rules = [];
+      if (r.leaderless) rules.push(el('span', '', 'No commander yet'));
+      if (r.unknown && !rows.some(x => x.looking)) rules.push(el('span', '', `${num.format(r.unknown)} not checked`));
+      if (r.legal) {
+        rules.push(el('span', 'fine'));
+        rules[0].append(icon('check'), `Legal in ${r.name}`);
+      } else if (r.faults.length) rules.push(whyNot(r));
+      sum.replaceChildren(el('b', r.over ? 'none' : '', r.short || r.over ? `${num.format(r.size)} of ${num.format(r.goal)} cards` : counted(size, 'card')),
         ...sizes(rows).filter(([board]) => ['sideboard', 'maybeboard'].includes(board)).map(([board, n]) => el('span', '', `${num.format(n)} in the ${board}`)),
         ...(size ? [el('span', missing ? 'none' : '', missing ? `${num.format(missing)} not in your collection` : 'All in your collection')] : []),
-        ...(kinds.firstChild ? [kinds] : []));
+        ...rules, ...(kinds.firstChild ? [kinds] : []));
     };
 
     // Looks up on Scryfall the cards of a pasted list that the page doesn't know.
@@ -2589,8 +2815,12 @@ const show = D => {
     const area = el('textarea');
     Object.assign(area, {id: 'ed-text', spellcheck: false, autocomplete: 'off', rows: 16});
     area.setAttribute('autocapitalize', 'off');
+    let named = '';  // the format that the text names
     area.addEventListener('input', () => {
       ed.text = area.value;
+      const says = readList(ed.text).format;
+      if (says && says !== named) setFormat(formatOf(says, []));
+      named = says;
       keep();
       drawSum();
     });
@@ -2757,7 +2987,7 @@ const show = D => {
       busy(true);
       tell(false, 'Saving…');
       try {
-        const saved = await write(deckname, `About\nName ${deckname}\n\n${body}`);
+        const saved = await write(deckname, `About\nName ${deckname}\nFormat ${FORMATS[ed.format] || ed.format}\n\n${body}`);
         store.remove(key);
         expect({file: saved.file, sha: saved.sha, name: deckname, op: 'save', from: d ? d.id : '', at: Date.now()});
         closed = true;
@@ -2869,6 +3099,7 @@ const show = D => {
     $('band').hidden = $('bar').hidden = mode !== 'collection' && mode !== 'deck';
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
+    $('breaks').hidden = true;  // until a deck shows it
     for (const [id, on] of [['tab-collection', mode === 'collection'], ['tab-decks', mode !== 'collection']]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
@@ -2999,7 +3230,7 @@ const show = D => {
   const narrow = matchMedia('(max-width: 899px)');  // as in the styles
   $('breakdown').open = !narrow.matches;
   narrow.addEventListener('change', e => { if (!e.matches) $('breakdown').open = true; });
-  if (D.pricesFetched) $('pricedate').textContent = `, prices as of ${day(D.pricesFetched)}`;
+  if (D.pricesFetched) $('pricedate').textContent = `, as of ${day(D.pricesFetched)}`;
   try {
     const files = new Set(decks.map(x => 'mtg-collection.' + draftKey(x)));
     for (const k of Object.keys(localStorage)) {

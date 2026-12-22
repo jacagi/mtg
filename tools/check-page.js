@@ -6,7 +6,9 @@
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
 // (or of a docs/collection.js alone). On a computer screen and on a phone screen, it enters
 // a token in the form, waits for the collection, opens a card's panel, filters the cards, goes
-// to the Decks tab and into the first deck (or finds "No decks yet"), and comes back.
+// to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
+// checks what the page says of decks that keep or break their format's rules, all of made-up
+// cards, and how the editor marks them.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -72,7 +74,109 @@ const GOLEM = {
   lang: 'en', set: 'tst', set_name: 'Check Set', collector_number: '1', rarity: 'common', released_at: '2026-01-01',
   mana_cost: '{3}', cmc: 3, type_line: 'Artifact Creature — Golem', colors: [], color_identity: [], image: '',
   scryfall_uri: 'https://scryfall.com/card/tst/1/testing-golem', oracle_text: 'Vigilance', power: '3', toughness: '3',
-  prices: { usd: null, usd_foil: null, usd_etched: null, eur: null, eur_foil: null },
+  prices: { usd: null, usd_foil: null, usd_etched: null, eur: null, eur_foil: null }, legalities: { commander: 'banned', modern: 'legal' },
+};
+
+// Made-up cards for the rules of the formats: name, type line, colors, what it says, and more.
+const RULE_CARDS = [
+  ['Check Forest', 'Basic Land — Forest', 'G'],
+  ['Check Island', 'Basic Snow Land — Island', 'U'],
+  ['Check Captain', 'Legendary Creature — Elf', 'G'],
+  ['Check Soldier', 'Creature — Elf Soldier', 'G'],
+  ['Check Walker', 'Legendary Planeswalker — Check', 'G'],
+  ['Check Leader', 'Legendary Planeswalker — Check', 'G', 'Check Leader can be your commander.'],
+  ['Check Insect', 'Legendary Planeswalker — Check', 'G', "As long as Check Insect isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types."],
+  ['Check Skiff', 'Legendary Artifact — Vehicle', ''],
+  ['Check Station', 'Legendary Artifact — Spacecraft', ''],
+  ['Check Cruiser', 'Legendary Artifact — Spacecraft', '', '', { power: '3', toughness: '3' }],
+  ['Check Front // Check Back', 'Legendary Creature — Elf // Sorcery', 'G'],
+  ['Check Back // Check Front', 'Sorcery // Legendary Creature — Elf', 'G'],
+  ['Check Partner', 'Legendary Creature — Elf', 'G', 'Vigilance\nPartner (You can have two commanders if both have partner.)'],
+  ['Check Other Partner', 'Legendary Creature — Elf', 'U', 'Partner (You can have two commanders if both have partner.)'],
+  ['Check Friend', 'Legendary Creature — Elf', 'U', 'Partner—Friends forever (You can have two commanders if both have this ability.)'],
+  ['Check Left', 'Legendary Creature — Elf', 'G', 'Partner with Check Right (When this creature enters, target player may search for the other.)'],
+  ['Check Right', 'Legendary Creature — Elf', 'G', 'Partner with Check Left (When this creature enters, target player may search for the other.)'],
+  ['Check Hero', 'Legendary Creature — Elf', 'G', 'Choose a Background (You can have a Background as a second commander.)'],
+  ['Check Past', 'Legendary Enchantment — Background', 'U'],
+  ['Check Doctor', 'Legendary Creature — Time Lord Doctor', 'U'],
+  ['Check Traveler', 'Legendary Creature — Human', 'G', "Doctor's companion (You can have two commanders if the other is the Doctor.)"],
+  ['Check Shifter', 'Legendary Creature — Shapeshifter', '', 'If Check Shifter is your commander, choose a color before the game begins. Check Shifter is the chosen color.'],
+  ['Check Rebel', 'Legendary Creature — Elf', 'G', 'Rulebreaker — A deck with this commander can have Aura cards of any color identity and any basic land cards.'],
+  ['Check Giant', 'Legendary Creature — Giant', 'G', 'Rulebreaker — A deck with this commander can have creature cards with mana value 7 or greater of any color identity.'],
+  ['Check Rascal', 'Legendary Creature — Otter', 'G', "Rulebreaker — If Check Rascal is your commander, the color identity of instant and sorcery cards in your deck can include one color of your choice not in your commander's color identity."],
+  ['Check Archive', 'Legendary Creature — Bird', 'G', 'Rulebreaker — A deck with this commander has no maximum deck size.'],
+  ['Check Aura', 'Enchantment — Aura', 'U'],
+  ['Check Colossus', 'Creature — Giant', 'U', '', { cmc: 7 }],
+  ['Check Spell', 'Instant', 'U'],
+  ['Check Trick', 'Sorcery', 'U'],
+  ['Check Fire', 'Instant', 'R'],
+  ['Check Rats', 'Creature — Rat', 'G', 'A deck can have any number of cards named Check Rats.'],
+  ['Check Riders', 'Creature — Wraith', 'G', 'A deck can have up to nine cards named Check Riders.'],
+  ['Check Pal', 'Creature — Cat', 'G', 'Companion — Each card in your starting deck is made up.'],
+  ['Check Relic', 'Artifact', '', '', { legalities: { commander: 'banned', modern: 'not_legal', vintage: 'restricted' } }],
+  ['Check Nobody', '', '', '', { legalities: undefined }], // a card that Scryfall doesn't know
+];
+// Decks of them: what they show, the format their list names, their cards, and what the page should
+// say of them: first in the list of decks, then why they aren't legal.
+const RULE_DECKS = [
+  ['a deck that keeps every rule', 'Commander', { commander: '1 Check Captain', main: '1 Check Soldier, 30 Check Rats, 9 Check Riders, 59 Check Forest', sideboard: '9 Check Fire' }, 'Legal in Commander'],
+  ['too few cards', 'commander', { commander: '1 Check Captain', main: '98 Check Forest' }, 'Commander, 1 card short'],
+  ['no format, but a commander', '', { commander: '1 Check Captain', main: '30 Check Forest' }, 'Commander, 69 cards short'],
+  ['no format, but 100 cards', '', { main: '100 Check Forest' }, 'Commander, no commander yet'],
+  ['no format, and 60 cards', '', { main: '60 Check Soldier' }, ''],
+  ['Casual', 'Casual', { commander: '1 Check Walker', main: '60 Check Soldier' }, ''],
+  ['a format that the page has no rules for', 'Brawl', { commander: '1 Check Walker', main: '60 Check Soldier' }, 'Brawl'],
+  ['a card that nobody knows', 'Commander', { commander: '1 Check Captain', main: '98 Check Forest, 1 Check Nobody' }, 'Commander, 1 card not checked'],
+  ['too many cards', 'Commander', { commander: '1 Check Captain', main: '101 Check Forest' }, 'Not legal in Commander', '2 cards too many'],
+  ['repeated cards', 'Commander', { commander: '1 Check Captain', main: '1 Check Captain, 2 Check Soldier, 10 Check Riders, 86 Check Forest' }, 'Not legal in Commander',
+    'More than one copy: Check Captain ×2, Check Soldier ×2', 'More than nine copies: Check Riders ×10'],
+  ['other colors, and a banned card', 'Commander', { commander: '1 Check Captain', main: '1 Check Spell, 1 Check Fire, 1 Check Relic, 5 Check Island, 91 Check Forest' }, 'Not legal in Commander',
+    'Banned in Commander: Check Relic', "Outside the commander's colors: Check Fire, Check Island, Check Spell"],
+  ...['Leader', 'Insect', 'Skiff', 'Cruiser', 'Front // Check Back'].map(n => [`${n} as commander`, 'Commander', { commander: `1 Check ${n}`, main: '99 Check Rats' },
+    ...(['Skiff', 'Cruiser'].includes(n) ? ['Not legal in Commander', "Outside the commander's colors: Check Rats"] : ['Legal in Commander'])]),
+  ...['Walker', 'Station', 'Back // Check Front', 'Soldier', 'Past'].map(n => [`${n} as commander`, 'Commander', { commander: `1 Check ${n}`, main: '99 Check Nobody' },
+    'Not legal in Commander', `Can't be a commander: Check ${n}`, 'More than one copy: Check Nobody ×99']),
+  ...[['Partner', 'Other Partner'], ['Left', 'Right'], ['Hero', 'Past'], ['Doctor', 'Traveler']].map(([a, b]) => [`${a} and ${b}`, 'Commander',
+    { commander: `1 Check ${a}, 1 Check ${b}`, main: '98 Check Forest' }, 'Legal in Commander']),
+  ...[['Friend', 'Partner'], ['Left', 'Partner'], ['Captain', 'Traveler']].map(([a, b]) => [`${a} and ${b}`, 'Commander',
+    { commander: `1 Check ${a}, 1 Check ${b}`, main: '98 Check Forest' }, 'Not legal in Commander', `Can't be commanders together: Check ${a}, Check ${b}`]),
+  ['a Background without its commander', 'Commander', { commander: '1 Check Captain, 1 Check Past', main: '98 Check Forest' }, 'Not legal in Commander', "Can't be a commander: Check Past"],
+  ['three commanders', 'Commander', { commander: '1 Check Friend, 1 Check Partner, 1 Check Other Partner', main: '1 Check Fire, 96 Check Forest' }, 'Not legal in Commander',
+    'More than two commanders: Check Friend, Check Other Partner, Check Partner', "Outside the commanders' colors: Check Fire"],
+  ['a commander of a chosen color', 'Commander', { commander: '1 Check Shifter', main: '1 Check Spell, 1 Check Fire, 97 Check Island' }, 'Not legal in Commander', "Outside the commander's colors: Check Fire"],
+  ['a Rulebreaker for a type of card', 'Commander', { commander: '1 Check Rebel', main: '1 Check Aura, 1 Check Spell, 97 Check Island' }, 'Not legal in Commander', "Outside the commander's colors: Check Spell"],
+  ['a Rulebreaker for big creatures', 'Commander', { commander: '1 Check Giant', main: '1 Check Colossus, 98 Check Forest' }, 'Legal in Commander'],
+  ['a Rulebreaker for one more color', 'Commander', { commander: '1 Check Rascal', main: '1 Check Spell, 1 Check Trick, 1 Check Fire, 1 Check Aura, 95 Check Forest' }, 'Not legal in Commander',
+    "Outside the commander's colors: Check Aura, Check Fire"],
+  ['a Rulebreaker without a largest size', 'Commander', { commander: '1 Check Archive', main: '150 Check Forest' }, 'Legal in Commander'],
+  ['a companion, besides the 100', 'Commander', { commander: '1 Check Captain', companion: '1 Check Pal', main: '99 Check Forest' }, 'Legal in Commander'],
+  ['a companion that is none', 'Commander', { commander: '1 Check Captain', companion: '1 Check Soldier', main: '99 Check Forest' }, 'Not legal in Commander', "Can't be a companion: Check Soldier"],
+  ['a Modern deck', 'Modern', { main: '4 Check Soldier, 56 Check Forest', sideboard: '15 Check Island' }, 'Legal in Modern'],
+  ['a short Modern deck', 'Modern', { main: '59 Check Forest' }, 'Modern, 1 card short'],
+  ['a Modern deck with too many', 'Modern', { main: '4 Check Soldier, 1 Check Relic, 60 Check Forest', sideboard: '1 Check Soldier, 15 Check Island' }, 'Not legal in Modern',
+    '1 card too many in the sideboard', 'Not allowed in Modern: Check Relic', 'More than four copies: Check Soldier ×5'],
+  ['a Vintage deck', 'Vintage', { main: '1 Check Relic, 59 Check Forest' }, 'Legal in Vintage'],
+  ['a Vintage deck with a restricted card', 'Vintage', { main: '2 Check Relic, 58 Check Forest' }, 'Not legal in Vintage', 'More than one copy: Check Relic ×2'],
+];
+// They make a collection of their own, as mtg-data's build writes one.
+const rulesCollection = () => {
+  const id = i => `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`;
+  const all = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
+  const cards = RULE_CARDS.map(([name, type_line, colors, text, more], i) => ({
+    id: id(i), oracle_id: id(i), name, lang: 'en', set: 'tst', set_name: 'Check Set', collector_number: String(i + 1), rarity: 'common', released_at: '2026-01-01',
+    mana_cost: [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, type_line, colors: [...colors], color_identity: [...colors], image: '',
+    scryfall_uri: `https://scryfall.com/card/tst/${i + 1}`, prices: { eur: 0.1, usd: 0.1 }, legalities: Object.fromEntries(all.map(f => [f, 'legal'])),
+    ...(name.includes(' // ') ? { faces: name.split(' // ').map((n, j) => ({ name: n, type_line: type_line.split(' // ')[j] })) } : text ? { oracle_text: text } : {}), ...more,
+  }));
+  const idOf = new Map(cards.map(c => [c.name, c.id]));
+  return {
+    currency: 'EUR', pricesFetched: '2026-01-02', cards, items: cards.map(c => ({ card: c.id, qty: 1, finish: 'nonfoil', lang: 'en', condition: 'near_mint', modified: '' })),
+    decks: RULE_DECKS.map(([name, format], i) => ({ id: `rules-${i}`, name, file: `Rules ${i}.txt`, sha: String(i), ...(format ? { format } : {}) })),
+    deckCards: RULE_DECKS.flatMap(([, , boards], i) => Object.entries(boards).flatMap(([board, list]) => list.split(', ').map(line => {
+      const [, qty, name] = /^(\d+) (.+)$/.exec(line);
+      return { deck: `rules-${i}`, board, card: idOf.get(name), qty: +qty };
+    }))),
+  };
 };
 // A card as Scryfall's API gives it, from the way mtg-data's build keeps it.
 const asScryfall = c => ({
@@ -82,14 +186,22 @@ const asScryfall = c => ({
   card_faces: c.faces && c.faces.map(f => ({ ...f, image: undefined, image_uris: f.image ? { normal: f.image } : undefined })),
 });
 
-// What the page is given in one run: a copy of mtg-data that saves change, or one collection.js.
+// What the page is given in one run: a copy of mtg-data that saves change, or one collection.js,
+// which can be made up.
 class Data {
-  constructor(label) {
+  constructor(label, made) {
     this.label = label;
     this.writes = [];
     this.builds = [];
     this.moves = 0; // how many saves to turn down as if the branch had moved meanwhile
     this.building = Promise.resolve();
+    if (made) {
+      this.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'made-up-check-'));
+      this.collection = path.join(this.tmp, 'collection.js');
+      fs.writeFileSync(this.collection, `window.COLLECTION = ${JSON.stringify(made)};\n`);
+      this.cards = [...made.cards, GOLEM];
+      return;
+    }
     if (!REPO) {
       this.collection = SOURCE;
       this.cards = readCollection(SOURCE).cards;
@@ -125,16 +237,22 @@ path.write_text(json.dumps(data), 'utf-8')`;
     }).catch(e => check(`${this.label}: mtg-data builds after a save`, false, String(e.stderr || e).slice(0, 500)));
   }
 
-  // The cards of deck lists as mtg-data's build reads them.
+  // Deck lists as mtg-data's build reads them: their name, format and cards.
   async read(...lists) {
     const reader = `import json, sys
 from mtgdata.decks import parse_deck
-print(json.dumps([sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
-                         for c in parse_deck(text, 'x.txt')[0].cards) for text in json.loads(sys.argv[1])]))`;
+decks = [parse_deck(text, '.txt')[0] for text in json.loads(sys.argv[1])]
+print(json.dumps([{'name': d.name, 'format': d.format, 'cards': sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
+                                                                      for c in d.cards)} for d in decks]))`;
     return JSON.parse((await python(['-c', reader, JSON.stringify(lists)], { cwd: this.dir })).stdout);
   }
 
-  remove() { if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true }); }
+  // The formats whose banned lists mtg-data's build keeps.
+  async formats() {
+    return JSON.parse((await python(['-c', 'import json; from mtgdata.scryfall import FORMATS; print(json.dumps(FORMATS))'], { cwd: this.dir })).stdout);
+  }
+
+  remove() { for (const dir of [this.dir, this.tmp]) if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 // GitHub's API for the files of mtg-data that the page reads and writes. Like GitHub's, it
@@ -206,10 +324,11 @@ function scryfall(route, data) {
   return json(404, { object: 'error', status: 404 });
 }
 
-// One run through the page, on one screen: a look at everything, or the deck editor from making a
-// deck to deleting it. They have a browser window and a copy of mtg-data each, so they run at once.
-async function run(browser, label, options, editing) {
-  const data = new Data(label);
+// One run through the page, on one screen: a look at everything; the deck editor, from making a
+// deck to deleting it; or the rules, on made-up decks. They have a browser window and data of
+// their own each, so they run at once.
+async function run(browser, label, options, part) {
+  const data = new Data(label, part === 'rules' && rulesCollection());
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
   // The page as GitHub Pages serves it: only the files the workflow publishes.
@@ -267,9 +386,9 @@ async function run(browser, label, options, editing) {
   await page.press('#token', 'Enter');
   const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
   check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
-  if (loaded && editing) {
+  if (loaded && part) {
     await page.click('#tab-decks');
-    await editDecks(page, label, data, { shot, wide, hash });
+    await (part === 'rules' ? checkRules : editDecks)(page, label, data, { shot, wide, hash });
     return finish();
   }
   check(`${label}: the collection fits the screen`, !(await wide()));
@@ -425,7 +544,7 @@ async function importLists(page, label, data, { shot, wide, hash }) {
   }
   const archidekt = FOREIGN.find(f => f.how === 'paste');
   const [meant, understood] = await data.read(archidekt.text, archidekt.list);
-  check(`${label}: and mtg-data's build reads such a list as the same cards`, meant.length === 3 && JSON.stringify(meant) === JSON.stringify(understood), { meant, understood });
+  check(`${label}: and mtg-data's build reads such a list as the same cards`, meant.cards.length === 3 && JSON.stringify(meant) === JSON.stringify(understood), { meant, understood });
 
   // A list doesn't take the place of an unsaved deck without asking.
   const button = name => page.getByRole('button', { name }).click();
@@ -478,7 +597,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   const save = () => button('Save deck');
 
   // A list of odd lines, which the page and mtg-data's build must read as the same cards.
-  const odd = ['About', 'Name Odd deck (2):', '', '4x Check Card One', '1 Check Card Two (TST) 12a *F*', '2X Check Card Two (tst) 12A *F*', '1 Check Card (With Brackets)',
+  const odd = ['About', 'Name Odd deck (2):', 'format:  Modern', '', '4x Check Card One', '1 Check Card Two (TST) 12a *F*', '2X Check Card Two (tst) 12A *F*', '1 Check Card (With Brackets)',
     '10  Check   Card Three #Ramp', '0 Check Card Zero', 'Commander:', '1 Check Card Four *E* ^Have,#37d67a^', 'Creatures (3)', '1 Check Card Five // Its Other Side (TST)',
     '1 Check Card Six [Maybeboard{noDeck}{noPrice}]', '1 Check Card Seven *CMDR*', 'SIDEBOARD (2)', '1 Check Card Eight', '// Tokens', '1 Check Card Nine *Foo*', '# Considering', '3 Check Card Ten', ''].join('\n');
   await page.click('#results a[href="#decks/new"]');
@@ -486,10 +605,12 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await page.fill('#ed-text', odd);
   await button('Pick cards');
   await until(() => document.querySelectorAll('#results .erow').length > 0 && !/Looking it up/.test(document.getElementById('results').textContent));
-  check(`${label}: a pasted list can name the deck`, (await page.inputValue('#ed-name')) === 'Odd deck (2):', await page.inputValue('#ed-name'));
+  const [oddName, oddFormat] = [await page.inputValue('#ed-name'), await page.inputValue('#ed-format')];
+  check(`${label}: a pasted list can name the deck and its format`, oddName === 'Odd deck (2):' && oddFormat === 'modern', { oddName, oddFormat });
   await button('As a list');
   const [meant, understood] = await data.read(odd, await page.inputValue('#ed-text'));
-  check(`${label}: the page reads a deck list as mtg-data's build does`, meant.length === 11 && JSON.stringify(meant) === JSON.stringify(understood), { meant, understood });
+  check(`${label}: the page reads a deck list as mtg-data's build does`, meant.cards.length === 11 && JSON.stringify(meant.cards) === JSON.stringify(understood.cards)
+    && meant.name === oddName && meant.format === 'Modern', { meant, understood });
   await button('Discard changes');
   await button('Discard them');
   await until(() => location.hash === '#decks');
@@ -516,8 +637,8 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await shot('06-search');
   await page.press('#ed-q', 'Enter');
   await listed(first.name);
-  check(`${label}: Enter adds as many copies as typed, and says so`, (await row(first.name).locator('.q').innerText().catch(() => '')) === '4'
-    && (await text('.addrow + .hint')) === `Added 4 ${first.name} to the main deck.`, await text('.addrow + .hint'));
+  check(`${label}: Enter adds as many copies as typed, and says so, with the rule it breaks`, (await row(first.name).locator('.q').innerText().catch(() => '')) === '4'
+    && (await text('.addrow + .hint')) === `Added 4 ${first.name} to the main deck. More than one copy.`, await text('.addrow + .hint'));
   await page.fill('#ed-q', 'testing go');
   check(`${label}: the search offers Scryfall's cards too`, await offered(GOLEM.name));
   await page.locator('#ed-options .opt', { hasText: GOLEM.name }).click();
@@ -538,7 +659,14 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await row(GOLEM.name).locator('[data-act=less]').click();
   check(`${label}: − takes a copy away`, (await row(GOLEM.name).locator('.q').innerText()) === '1');
   const sum = await text('.esum');
-  check(`${label}: the editor counts the deck`, sum.startsWith('5 cards') && sum.includes(`${sideboard.length} in the sideboard`) && /\d+ not in your collection/.test(sum), sum);
+  check(`${label}: the editor counts the deck, towards the 100 cards of Commander`, sum.startsWith('5 of 100 cards') && sum.includes(`${sideboard.length} in the sideboard`)
+    && /\d+ not in your collection/.test(sum) && /No commander yet/.test(sum) && /Not legal in Commander/.test(sum), sum);
+  check(`${label}: a card that the format bans says so`, /Banned in Commander/.test(await row(GOLEM.name).innerText()));
+  const formats = await page.locator('#ed-format option').evaluateAll(all => all.map(o => o.value)), kept = await data.formats();
+  check(`${label}: mtg-data's build keeps the banned lists of the page's formats`, JSON.stringify([...formats].sort()) === JSON.stringify([...kept, 'casual'].sort()), { formats, kept });
+  await page.selectOption('#ed-format', 'casual');
+  const casual = await text('#results');
+  check(`${label}: Casual has no rules`, (await text('.esum')).startsWith('5 cards') && !/More than one copy|Banned|legal|commander yet/i.test(casual), await text('.esum'));
   await row(GOLEM.name).getByRole('button', { name: GOLEM.name, exact: true }).click();
   check(`${label}: a card's name opens its panel, with what Scryfall says it does`, /Vigilance/.test(await text('dialog#card')));
   await page.keyboard.press('Escape');
@@ -566,7 +694,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await page.reload();
   await until(() => !!document.getElementById('ed-name'));
   check(`${label}: after loading the page again, the unsaved deck is still there`, (await page.inputValue('#ed-name')) === 'Check deck'
-    && (await count()) === deckRows && /Your unsaved changes from .* are back/.test(await text('#results')));
+    && (await page.inputValue('#ed-format')) === 'casual' && (await count()) === deckRows && /Your unsaved changes from .* are back/.test(await text('#results')));
 
   // A token that may only read: the page asks for one that may write, and saves with it.
   await save();
@@ -593,7 +721,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   check(`${label}: once mtg-data is built, the page shows the deck`, await deckShown('#decks/check-deck', 'Check deck'), `${await hash()} ${await text('#deckhero h1')}`);
   check(`${label}: and says it is saved`, /“Check deck” is saved/.test(await text('#saving')), await text('#saving'));
   check(`${label}: mtg-data has the deck in a file of its own`, data.writes.length === 1 && data.writes[0].file === FILE && !data.moves
-    && data.writes[0].text === `About\nName Check deck\n\n${list}`, data.writes);
+    && data.writes[0].text === `About\nName Check deck\nFormat Casual\n\n${list}`, data.writes);
   check(`${label}: mtg-data's build reads it as it is meant`, data.builds.some(b => /Deck Check deck: 5 cards/.test(b)) && !data.builds.some(b => /warning: Check deck/.test(b)), data.builds);
   check(`${label}: the saved deck is no longer kept as a draft`, await page.evaluate(() => !Object.keys(localStorage).some(k => k.includes('draft'))));
   check(`${label}: the deck fits the screen`, !(await wide()));
@@ -647,8 +775,9 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await page.getByRole('link', { name: 'Edit deck' }).click();
   await until(() => !!document.getElementById('ed-name'));
   check(`${label}: Edit deck opens the deck as it was saved`, (await hash()) === '#decks/check-deck/edit' && (await page.inputValue('#ed-name')) === 'Check deck'
-    && (await count()) === deckRows && !/unsaved changes/.test(await text('#results')));
+    && (await page.inputValue('#ed-format')) === 'casual' && (await count()) === deckRows && !/unsaved changes/.test(await text('#results')));
   await page.fill('#ed-name', 'Check deck: renamed');
+  await page.selectOption('#ed-format', 'modern');
   await row(GOLEM.name).locator('select').selectOption('commander');
   check(`${label}: a card moves to another part of the deck`, (await part('Commander').count()) === 1);
   const before = fs.readFileSync(data.deck(FILE), 'utf8');
@@ -664,7 +793,8 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await button('Save mine over it');
   check(`${label}: when asked to, it is, and the renamed deck shows`, await deckShown('#decks/check-deck-renamed', 'Check deck: renamed'), `${await hash()} ${await text('#deckhero h1')}`);
   check(`${label}: a renamed deck keeps its file`, data.writes.length === 2 && data.writes[1].file === FILE
-    && data.writes[1].text.startsWith(`About\nName Check deck: renamed\n\nCommander\n1 ${GOLEM.name}\n\nDeck\n4 ${first.name}\n`), data.writes[1]);
+    && data.writes[1].text.startsWith(`About\nName Check deck: renamed\nFormat Modern\n\nCommander\n1 ${GOLEM.name}\n\nDeck\n4 ${first.name}\n`), data.writes[1]);
+  check(`${label}: and says what its new format still needs`, /Modern, 55 cards short/.test(await text('#deckhero')) || /Not legal in Modern/.test(await text('#breaks')), await text('#deckhero'));
   await shot('13-renamed');
 
   // Changes that are discarded, then the deck deleted.
@@ -694,11 +824,79 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await shot('15-decks');
 }
 
+// What the page says of decks that keep or break the rules of their format, on the decks, on each
+// deck and in the editor.
+async function checkRules(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).innerText().catch(() => '');
+  await until(() => !!document.querySelector('#results a.deck'));
+  const said = await page.locator('#results a.deck').evaluateAll(all => all.map(a => ((a.querySelector('.verdict') || {}).textContent || '')));
+  await shot('16-rules');
+  for (const [i, [name, , , verdict, ...reasons]] of RULE_DECKS.entries()) {
+    const shown = await page.evaluate(async i => {
+      location.hash = `#decks/rules-${i}`;
+      await new Promise(done => addEventListener('hashchange', done, { once: true }));
+      const breaks = document.getElementById('breaks'), line = document.querySelector('#deckhero .verdict');
+      return { line: line ? line.textContent : '', title: breaks.hidden ? '' : breaks.querySelector('h2').textContent, reasons: breaks.hidden ? [] : [...breaks.querySelectorAll('li')].map(li => li.textContent) };
+    }, i);
+    const ok = said[i] === verdict && JSON.stringify(shown.reasons) === JSON.stringify(reasons)
+      && (reasons.length ? shown.title === verdict && shown.line.startsWith(verdict.replace('Not legal in ', '')) : shown.line === verdict);
+    check(`${label}: rules: ${name}`, ok, { said: said[i], shown, meant: [verdict, ...reasons] });
+  }
+
+  // On a deck: its cards that break a rule open from there. In the editor: they are marked.
+  const broken = RULE_DECKS.findIndex(d => d[0].startsWith('other colors'));
+  await page.evaluate(i => { location.hash = `#decks/rules-${i}`; }, broken);
+  await until(() => !document.getElementById('breaks').hidden);
+  check(`${label}: the reasons fit the screen`, !(await wide()));
+  await shot('17-breaks');
+  await page.locator('#breaks a', { hasText: 'Check Fire' }).click();
+  check(`${label}: a card that breaks a rule opens from the reason`, await page.isVisible('dialog#card[open]') && (await text('#card-name')).toLowerCase() === 'check fire');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.getByRole('link', { name: 'Edit deck' }).click();
+  await until(() => !!document.querySelector('#results .erow'));
+  const marks = () => page.locator('#results .erow').evaluateAll(all => all.map(r => [r.querySelector('b').textContent, [...r.querySelectorAll('.about-it .none')].map(n => n.textContent).filter(t => !/collection|^You have/.test(t)).join()]).filter(([, m]) => m));
+  const meant = { 'Check Fire': "Outside the commander's colors", 'Check Island': "Outside the commander's colors", 'Check Relic': 'Banned in Commander', 'Check Spell': "Outside the commander's colors" };
+  const marked = Object.fromEntries(await marks());
+  check(`${label}: the editor marks each card with the rule it breaks`, JSON.stringify(Object.entries(marked).sort()) === JSON.stringify(Object.entries(meant)), marked);
+  const folded = !(await page.isVisible('.why li'));
+  if (folded) await page.click('.why summary');
+  check(`${label}: and sums the reasons up, folded on a phone`, folded === label.startsWith('phone') && /Banned in Commander: Check Relic/.test(await text('.why')), await text('.esum'));
+  await shot('18-editor');
+  await page.fill('#ed-q', 'check');
+  await until(() => document.querySelectorAll('#ed-options .opt').length > 5);
+  const offered = await page.locator('#ed-options .opt').evaluateAll(all => all.map(o => [o.querySelector('.on').textContent, o.querySelector('.about-it').textContent]));
+  const about = name => (offered.find(([n]) => n === name) || [])[1] || '';
+  const firstOut = offered.findIndex(([, a]) => /Outside|Banned/.test(a));
+  check(`${label}: the search says which cards don't fit, and offers them last`, /Outside the commander.s colors/.test(about('Check Aura')) && !/Outside|Banned/.test(about('Check Soldier'))
+    && /91 in this deck/.test(about('Check Forest')) && firstOut > 0 && offered.slice(firstOut).every(([, a]) => /Outside|Banned|Not in your/.test(a)), offered);
+  await page.fill('#ed-q', 'check trick');
+  await until(() => (document.querySelector('#ed-options .opt .on') || {}).textContent === 'Check Trick');
+  await page.press('#ed-q', 'Enter');
+  check(`${label}: adding a card says the rule it breaks`, await until(() => document.querySelector('.addrow + .hint').textContent === "Added Check Trick to the main deck. Outside the commander's colors."), await text('.addrow + .hint'));
+  await page.selectOption('#ed-format', 'vintage');
+  check(`${label}: another format has other rules`, !(await marks()).length && /Legal in Vintage/.test(await text('.esum')), await text('.esum'));
+  await page.locator('.addrow select').selectOption('commander');
+  await page.selectOption('#ed-format', 'commander');
+  await page.fill('#ed-q', 'check soldier');
+  await until(() => (document.querySelector('#ed-options .opt .on') || {}).textContent === 'Check Soldier');
+  check(`${label}: the search says who can't be a commander`, /Can't be a commander/.test(await text('#ed-options .opt:first-child')), await text('#ed-options .opt:first-child'));
+  await page.press('#ed-q', 'Escape');
+  await page.press('#ed-q', 'Escape');
+  await page.getByRole('button', { name: 'As a list' }).click();
+  check(`${label}: the rules hold for the deck as a list too`, /101 of 100 cards/.test(await text('.esum')) && /Not legal in Commander/.test(await text('.esum')), await text('.esum'));
+  await page.fill('#ed-text', 'About\nFormat Pauper\n\n60 Check Forest\n');
+  check(`${label}: a list that names a format sets it`, (await page.inputValue('#ed-format')) === 'pauper' && /Legal in Pauper/.test(await text('.esum')), await text('.esum'));
+  check(`${label}: the editor fits the screen`, !(await wide()) && (await hash()) === `#decks/rules-${broken}/edit`);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    await Promise.all(screens.flatMap(([label, options]) => [run(browser, label, options), ...(REPO ? [run(browser, `${label} editor`, options, true)] : [])]));
+    await Promise.all(screens.flatMap(([label, options]) => [run(browser, label, options), run(browser, `${label} rules`, options, 'rules'),
+      ...(REPO ? [run(browser, `${label} editor`, options, 'editor')] : [])]));
   } finally {
     await browser.close();
   }
