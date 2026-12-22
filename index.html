@@ -378,14 +378,17 @@ main{padding-block:0 56px;min-height:55vh}
 @media(max-width:560px){.breaks{padding:14px 16px}.breaks ul{padding:0}}
 
 /* A deck's mana: its curve, and the colors its cards need beside those its lands make */
-.stats{margin-top:20px;border-radius:14px;background:var(--panel)}
-.stats summary{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;align-content:center;gap:0 8px;min-height:46px;padding:9px 20px;border-radius:14px;list-style:none;cursor:pointer}
-.stats summary::-webkit-details-marker{display:none}
-.stats summary .i{width:16px;height:16px;transition:transform .15s}
-.stats[open] summary .i{transform:rotate(90deg)}
-.stats h2{margin:0;font-size:16px;line-height:1.5}
-.stats summary .about-it{grid-column:2;font-size:14px}
-@media(min-width:760px){.stats summary{grid-template-columns:16px auto minmax(0,1fr)}.stats summary .about-it{grid-column:3;margin-left:4px}}
+.stats,.ideas{margin-top:20px;border-radius:14px;background:var(--panel)}
+.stats summary,.ideas summary{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;align-content:center;gap:0 8px;min-height:46px;padding:9px 20px;border-radius:14px;list-style:none;cursor:pointer}
+.stats summary::-webkit-details-marker,.ideas summary::-webkit-details-marker{display:none}
+.stats summary .i,.ideas summary .i{width:16px;height:16px;transition:transform .15s}
+.stats[open] summary .i,.ideas[open] summary .i{transform:rotate(90deg)}
+.stats h2,.ideas h2{margin:0;font-size:16px;line-height:1.5}
+.stats summary .about-it,.ideas summary .about-it{grid-column:2;font-size:14px}
+@media(min-width:760px){
+  .stats summary,.ideas summary{grid-template-columns:16px auto minmax(0,1fr)}
+  .stats summary .about-it,.ideas summary .about-it{grid-column:3;margin-left:4px}
+}
 .charted{display:grid;gap:24px;font-size:14px}
 .stats .charted{padding:6px 20px 18px}
 .usual a{color:inherit;font-weight:400}
@@ -484,6 +487,22 @@ main{padding-block:0 56px;min-height:55vh}
   .part:focus-within{outline:3px solid var(--accent);outline-offset:-3px}
   .erow .part select{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0}
 }
+/* The collection's cards that go with the deck, each to add with a tap */
+.ideas .seg{margin:4px 20px 10px;background:var(--bg)}
+.ideas ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 28px;margin:0 20px;padding:0;list-style:none}
+.idea{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;min-height:58px;padding:8px 0;border-top:1px solid var(--line)}
+.idea .why-it{color:var(--ink)}
+.idea .plus{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--edge);border-radius:50%;background:var(--raised);color:var(--ink);cursor:pointer}
+.idea .plus:hover{border-color:var(--ink);background:var(--panel)}
+.idea .plus .i{width:18px;height:18px}
+@media(pointer:coarse){  /* with a finger, the whole line opens the card */
+  .idea .plus{width:42px;height:42px}
+  .idea{position:relative}
+  .idea .linkbtn::after{content:"";position:absolute;inset:0 54px 0 0}
+}
+.ideas .btn{margin:10px 20px 0}
+.ideas .hint{margin:0;padding:12px 20px 18px}
+@media(max-width:560px){.ideas .seg{display:flex}.ideas .seg button{flex:1 1 auto;padding:0 6px}}
 /* What the deck adds up to, and saving it: beside the cards, or at the foot of a small screen. */
 .aside{position:sticky;bottom:0;z-index:3;margin-top:28px;margin-inline:calc(-1*max(16px,3vw));padding:12px max(16px,3vw) calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 .aside .row{display:flex;flex-wrap:wrap;gap:10px}
@@ -1742,6 +1761,161 @@ const show = D => {
     box.append(head, manaCharts(m, choose), ...(m.usual ? [landHint(m.usual)] : []));
     return box;
   };
+  // Suggestions: which of the collection's cards go with a deck and its commander. The page reads that in the
+  // cards. A theme has its name, what a commander that is about it says, what a card that has it says, and
+  // which cards have it by what they are. CLAUDE.md, "Suggestions", says how these were measured.
+  const strong = (c, n) => isA(c, 'creature') && +c.power >= n;
+  const THEMES = [
+    ['+1/+1 counters', /\+1\/\+1 counter|proliferate|kind of counter|(?:with|more|for each|number of) counters? (?:on|from)/, /\+1\/\+1 counter|proliferate|kind of counter/],
+    ['Tokens', /\btokens? you control|whenever [^.,]*\btokens?|for each [^.]*\btoken|if [^.,]* tokens?|populate|create [^.]*[012]\/[12][^.]*creature tokens?/,
+      /create (?:two|three|four|five|six|x|that many|a number|twice)[^.]*creature tokens?|\btokens? you control|(?:those|that many|twice that many) tokens|populate/],
+    ['Many creatures', /(?:for each|number of) [^.]*creatures? you control|creatures you control (?:get|have|gain)|(?:another|a) creature (?:you control )?enters|one or more[^.,]* creatures[^.,]* enter/,
+      /create (?:two|three|four|five|six|x|that many)[^.]*creature tokens?|creatures you control (?:get|have|gain)/],
+    ['Life gain', /you gain [^.]*life|gained life|life you gained|(?:has|have|gains?|and|with|or) lifelink/, /you gain [^.]*life|and gain [^.]*life|lifelink/],
+    ['Sacrifice', /whenever [^.,]*(?:creature|permanent|artifact)s?[^.,]* (?:dies?|is put into)|sacrifice (?:a|another|an|x|two|one or more)[^.]*:|whenever you sacrifice|, sacrifice (?:a|another|an)|died this turn/,
+      /whenever [^.,]*(?:creature|permanent)[^.,]* dies|sacrifice (?:a|another|an|x|two|one or more) (?:other )?(?:creature|permanent|artifact)|when ~ dies|died this turn|whenever you sacrifice/],
+    ['Graveyard', /\byour graveyard|\bmills?\b|surveil|delirium|threshold|cards? [^.]*from (?:a|your|their) graveyard/,
+      /(?:from|in|into) your graveyard|you (?:may )?mill|\bmill (?:a|two|three|four|x)|surveil|flashback|\bescape\b|unearth|embalm|disturb|encore|dredge|delirium|threshold/],
+    ['Playing lands', /landfall|\blands? (?:you control )?enters?|additional land|play lands?|\blands? you control|\bland cards?/,
+      /landfall|\bland cards?[^.]*onto the battlefield|additional land|play lands? from|\blands? you control|return [^.]*\bland cards?/],
+    ['Instants and sorceries', /instants? (?:and|or|and\/or) sorcer|noncreature spell|magecraft|prowess|cop(?:y|ies) [^.]*spell/,
+      /instants? (?:and|or|and\/or) sorcer|noncreature spell|magecraft|prowess|cop(?:y|ies) [^.]*spell/, c => isA(c, 'instant') || isA(c, 'sorcery')],
+    ['Artifacts', /\bartifacts?\b|historic|storied/, /artifacts? (?:you control|spells?|cards?|enters?)|affinity|metalcraft|improvise/, c => isA(c, 'artifact')],
+    ['Enchantments', /\benchantments?\b|constellation|\bauras?\b|enchanted/, /enchantments? (?:you control|spells?|cards?|enters?)|constellation|\bauras?\b/, c => isA(c, 'enchantment')],
+    ['Equipment', /\bequip/, /\bequip/],
+    ['Drawing cards', /whenever [^.,]*\bdraws?\b|draw your second|hand size|cards in your hand/, /\bdraws? (?:two|three|four|seven|x|that many|cards|an additional)|each player draws|whenever [^.,]*\bdraws?\b/],
+    ['Legendary cards', /\blegendary\b|historic|storied/, /\blegendary (?:spell|creature|permanent|card)|historic|storied/, c => isA(c, 'legendary')],
+    ['High power', /power (?:4|5|x) or greater|ferocious|formidable|total power|greatest power/, /power (?:4|5|x) or greater|ferocious|formidable|greatest power|total power/, c => strong(c, 4)],
+    ['High toughness', /defender|toughness (?:\d|greater)|'s toughness|total toughness/, /defender|'s toughness|total toughness/, c => isA(c, 'creature') && c.toughness - c.power >= 3],
+    ['Planeswalkers', /planeswalkers?|loyalty|\+1:/, /planeswalkers? you control|loyalty/, c => isA(c, 'planeswalker')],
+    ['Top of the library', /top (?:card )?of your library|\bscry|surveil/, /\bscry\b|surveil|top (?:card )?of your library/],
+    ['Big spells', /mana value [4-7] or greater|without paying (?:its|their) mana cost|unspent mana/, /mana value [4-7] or greater/, c => c.cmc >= 6],
+    ['Discarding', /discards?\b/, /discards?\b|madness|hellbent/],
+  ];
+  // Mechanics that few cards have, by their words: what both say, or what the commander says and what the card says.
+  const RARE = [['Energy', '\\{e\\}'], ['Goad', 'goad'], ['Clues', '\\bclues?\\b|investigate'], ['Food', '\\bfoods?\\b'], ['Treasure', 'treasures?\\b'], ['Blood', 'blood tokens?'],
+    ['Poison', 'poison|toxic|infect\\b|corrupted'], ['-1/-1 counters', '-1/-1 counter|wither\\b|persist\\b'], ['The monarch', 'monarch'], ['Dungeons', 'initiative|dungeon'],
+    ['Face-down cards', 'face[- ]down', 'face[- ]down|morph|manifest|disguise|cloak'], ['Vehicles', 'vehicles?\\b|\\bcrews\\b', '\\bcrew|vehicles?\\b'], ['Cycling', '\\bcycle\\b|with cycling|cycling abilit', '\\bcycl|cycling'],
+    ['Deathtouch', 'with deathtouch', '\\bdeathtouch'], ['Experience', 'experience counter'], ['Rad counters', 'rad counter'], ['The Ring', 'the ring\\b'], ['Dice and coins', '\\broll|\\bcoin'], ['Snow', '\\bsnow'],
+    ['Sagas', '\\bsagas?\\b|lore counter'], ['Time counters', 'time counter|suspend'], ['Party', '\\bparty\\b'], ['Outlaws', 'outlaw'], ['Devotion', 'devotion'], ['Connive', 'connives?'], ['Explore', '\\bexplores?\\b'],
+    ['Playing from exile', '(?:play|cast) [^.]*(?:from exile|exiled)|exile the top [^.]*\\. (?:until|you may)[^.]*(?:play|cast)'], ['Mutate', 'mutate'], ['Ninjutsu', 'ninjutsu'], ['Voting', '\\bvot(?:e|es|ing)\\b'],
+    ['Deserts', '\\bdeserts?\\b'], ['Power-up', 'power-up'], ['Modified', 'modified'], ['Myriad', 'myriad']].map(([name, wants, has = wants]) => [name, new RegExp(wants), new RegExp(has)]);
+  // How much each counts, beside the logarithm of the card's place among the most played: a theme, a rare
+  // mechanic, a creature type, one that a card both is and names, and each color, because a card of more
+  // colors fits fewer decks and is played less for it.
+  const WEIGHT = {theme: 1.6, rare: 2.8, type: 3.5, both: 5, color: 1.2, own: .4};
+  const kindsOf = c => (c.type_line || '').split(' // ').filter(t => /Creature|Kindred/.test(t)).flatMap(t => (t.split('—')[1] || '').trim().split(' '))
+    .filter(t => t && !/^(Equipment|Aura|Vehicle|Food|Clue|Saga|Shrine|Treasure)$/.test(t));
+  let typeWords = null;  // the creature types of the cards the page knows, by their words: Elf, and Elves
+  const wordsOfTypes = () => {
+    if (typeWords) return typeWords;
+    typeWords = new Map();
+    for (const t of new Set(D.cards.flatMap(kindsOf))) for (const w of [t, t + 's', t + 'es', t.replace(/f$/, 'ves'), t.replace(/y$/, 'ies'), t.replace(/ouse$/, 'ice')]) typeWords.set(w, t);
+    return typeWords;
+  };
+  // What a card has and wants. What it says of itself goes by ~, and what it only takes aim at, as in "destroy
+  // target artifact", isn't something it wants.
+  const AIM = '(?:[\\w+/-]+ )*?(?:creature|artifact|enchantment|planeswalker|permanent|land)s?\\b(?! cards?)';
+  const AIMS = new RegExp(`target ${AIM}(?:(?:, and |, or |, | and/or | and | or )${AIM})*`, 'g');
+  const profiles = new WeakMap();
+  const profileOf = c => {
+    if (profiles.has(c)) return profiles.get(c);
+    let said = rulesText(c);
+    for (const n of [c.name, ...(c.faces || []).map(f => f.name || '')].flatMap(n => [n, n.split(',')[0]])) if (n.length > 2) said = said.split(n).join('~');
+    const text = said.toLowerCase(), wish = text.replace(AIMS, 'target'), is = new Set(kindsOf(c)), p = {wants: [], has: new Map(), is, types: new Map(), every: /\bchangeling\b/i.test(wholeText(c))};
+    for (const [list, weight] of [[THEMES, WEIGHT.theme], [RARE, WEIGHT.rare]]) {
+      for (const [name, wants, has, fits] of list) {
+        if (wants.test(wish)) p.wants.push(name);
+        if (has.test(text) || fits && fits(c)) p.has.set(name, weight);
+      }
+    }
+    p.names = new Set((said.match(/[A-Z][a-z]+/g) || []).map(w => wordsOfTypes().get(w)).filter(Boolean));
+    for (const t of [...is, ...p.names]) p.types.set(t, is.has(t) && p.names.has(t) ? WEIGHT.both : WEIGHT.type);
+    profiles.set(c, p);
+    return p;
+  };
+  // How many of some cards have each theme and type, as a share.
+  const sharesOf = list => {
+    const shares = {has: new Map(), types: new Map()};
+    for (const p of list) for (const k of ['has', 'types']) for (const x of p[k].keys()) shares[k].set(x, (shares[k].get(x) || 0) + 1 / list.length);
+    return shares;
+  };
+  let usual = null;  // the same of the cards the page knows
+  // What a deck is about, and how much: what its commanders want, the types they name and, for less, their own.
+  // And what at least three of its cards have, more than cards usually do. That counts for more the more cards
+  // there are, and never for much: someone who takes the first suggestion each time would only get more of the same.
+  const aboutOf = (leads, rest) => {
+    const about = {has: new Map(), types: new Map()}, all = leads.map(profileOf);
+    for (const p of all) for (const x of p.wants) about.has.set(x, 1);
+    for (const p of all) for (const t of p.is) if (t !== 'Human') about.types.set(t, WEIGHT.own);
+    for (const p of all) for (const t of p.names) about.types.set(t, 1);
+    if (rest.length) {
+      usual = usual || sharesOf([...knownCards().pool.values()].map(p => p.card).filter(c => c.type_line && !isA(c, 'land')).map(profileOf));
+      const shares = sharesOf(rest.map(profileOf)), sure = rest.length / (rest.length + 20);
+      for (const [k, times] of [['has', 4], ['types', 3]]) {
+        for (const [x, share] of shares[k]) {
+          const more = share - (usual[k].get(x) || 0);
+          if (more > .04 && share * rest.length > 2.5) about[k].set(x, Math.min(1.5, (about[k].get(x) || 0) + sure * more * times));
+        }
+      }
+    }
+    return about;
+  };
+  // Why a card goes with a deck, the best reason first, and how well: of its creature types, the best one counts.
+  const fitOf = (c, about) => {
+    const p = profileOf(c), why = [];
+    let score = WEIGHT.color * (c.color_identity || []).length - Math.log(c.edhrec_rank || 33000), kin = 0;
+    for (const [x, n] of about.has) {
+      const adds = n * (p.has.get(x) || 0);
+      score += adds;
+      if (adds && n >= WEIGHT.own) why.push([adds, x]);
+    }
+    for (const [t, n] of about.types) {
+      const adds = n * (p.types.get(t) || (p.every ? WEIGHT.type : 0));
+      kin = Math.max(kin, adds);
+      if (adds && n >= WEIGHT.own) why.push([adds, t]);
+    }
+    return {card: c, score: score + kin, why: why.sort((a, b) => b[0] - a[0]).map(([, x]) => x)};
+  };
+  const mine = () => [...knownCards().pool.values()].filter(p => p.have && p.card.type_line && !isA(p.card, 'basic')).map(p => p.card);
+  const byFit = (a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name);
+  // The collection's cards for a deck that has a commander: those that share something with it, those that decks
+  // play a lot anyway, and lands. A deck of one color needs no land that is only there to find other colors.
+  const ideasFor = (entries, wrong) => {
+    const leads = entries.filter(e => e.board === 'commander').map(e => e.card), inIt = new Set(entries.map(e => keyOf(e.card)));
+    const about = aboutOf(leads, entries.filter(e => e.board === 'main' && e.card.type_line && !isA(e.card, 'land')).map(e => e.card));
+    const colors = new Set(leads.flatMap(c => c.color_identity || [])), lists = {fit: [], often: [], lands: []};
+    for (const c of mine()) {
+      if (inIt.has(keyOf(c)) || wrong(c)) continue;
+      const idea = fitOf(c, about);
+      if (!isA(c, 'land')) lists[idea.why.length ? 'fit' : 'often'].push(idea);
+      else if (colors.size > 1 || idea.why.length || !/any (?:color|type)|color identity|basic land card/.test(wholeText(c))) lists.lands.push(idea);
+    }
+    for (const list of Object.values(lists)) list.sort(byFit);
+    return lists;
+  };
+  // The collection's cards that can lead a deck with the cards it has, by how many of the others go with each.
+  let leaders = null;
+  const leadersFor = entries => {
+    if (!leaders) {
+      const all = mine().filter(c => (c.legalities || {}).commander === 'legal'), having = new Map([['every type', []]]);
+      for (const c of all.filter(c => !isA(c, 'land'))) {
+        const p = profileOf(c);
+        for (const x of [...p.has.keys(), ...(p.every ? ['every type'] : p.types.keys())]) {
+          if (!having.has(x)) having.set(x, []);
+          having.get(x).push(c);
+        }
+      }
+      leaders = all.filter(canLead).map(lead => {
+        const about = aboutOf([lead], []), types = named => [...about.types].filter(([, n]) => (n === 1) === named).map(([t]) => t);
+        const why = [...types(true), ...about.has.keys(), ...types(false)];
+        const fit = new Set([...why, ...(about.types.size ? ['every type'] : [])].flatMap(x => having.get(x) || []));
+        return {card: lead, why, score: [...fit].filter(c => c !== lead && c.color_identity.every(x => lead.color_identity.includes(x))).length};
+      }).sort((a, b) => b.score - a.score || (a.card.edhrec_rank || Infinity) - (b.card.edhrec_rank || Infinity));
+    }
+    const inIt = new Set(entries.map(e => keyOf(e.card))), need = new Set(entries.filter(e => PLAYED.includes(e.board)).flatMap(e => e.card.color_identity || []));
+    return leaders.filter(({card}) => !inIt.has(keyOf(card)) && [...need].every(x => card.color_identity.includes(x)));
+  };
   // The picture on a deck: its commander's art, or else its most valuable card's.
   const coverOf = d => {
     const lead = d.cards.find(e => e.board === 'commander' && e.card.image);
@@ -2237,7 +2411,7 @@ const show = D => {
   const facts = (to, ...list) => {
     list.filter(Boolean).forEach((fact, i, all) => {
       const s = el('span', 'fact');
-      s.append(fact, i < all.length - 1 ? ' ·' : '');
+      s.append(fact, i < all.length - 1 ? '\u00a0·' : '');
       to.append(s, ' ');
     });
     return to;
@@ -2257,7 +2431,7 @@ const show = D => {
       image: (s.image_uris || front.image_uris || {}).normal || '',
       scryfall_uri: (s.scryfall_uri || '').split('?')[0],
       prices: Object.fromEntries(['usd', 'usd_foil', 'usd_etched', 'eur', 'eur_foil'].map(k => [k, s.prices && s.prices[k] ? +s.prices[k] : null])),
-      ...some(s, ['produced_mana', ...TEXT]),
+      ...some(s, ['produced_mana', 'edhrec_rank', ...TEXT]),
     };
     if (faces.length) c.faces = faces.map(f => ({...some(f, ['name', 'mana_cost', 'type_line', ...TEXT]), ...(f.image_uris ? {image: f.image_uris.normal} : {})}));
     c.cat = catOf(c);
@@ -3193,8 +3367,8 @@ const show = D => {
     const HINT = 'Your cards come up by name, type, color or set, such as red instant. Scryfall finds any other card by its name.';
     const hint = el('p', 'hint', HINT);
     addField.append(addLabel, addRow, hint);
-    const boards = el('div'), charts = el('div', 'echarts');
-    pickBox.append(addField, charts, boards);
+    const boards = el('div'), charts = el('div', 'echarts'), ideas = el('details', 'ideas');
+    pickBox.append(addField, ideas, charts, boards);
 
     let options = [], active = -1, asked = 0, typing = null, controller = null;
     const typed = () => {
@@ -3437,10 +3611,104 @@ const show = D => {
       }
       boards.replaceChildren(...(sections.length ? sections : [el('p', 'empty', 'No cards yet. Find them above, or paste a list.')]));
       drawSum();
+      drawIdeas();
       if (wanted) {
         const target = boards.querySelector(`[data-row="${wanted[0]}"][data-act="${wanted[1]}"]`);
         if (target && !target.disabled) target.focus();
         else if (!boards.contains(document.activeElement)) q.focus();
+      }
+    };
+
+    // Suggestions from the collection: commanders for a Commander deck without one, or else what goes with it.
+    const ideasTop = el('summary'), ideasIn = el('div'), thumbs = new Map();  // kept, so that pictures don't load again
+    const FEW = matchMedia('(min-width: 760px)').matches ? 8 : 5;
+    let ideaKind = 'fit', ideasShown = FEW, ideaNext = -1;  // the list, how much of it, and the button to focus once it is drawn
+    ideas.append(ideasTop, ideasIn);
+    ideas.open = store.get('ideas') !== 'folded';
+    ideasTop.addEventListener('click', () => store.set('ideas', ideas.open ? 'folded' : 'open'));  // as it will be
+    ideas.addEventListener('toggle', () => { if (ideas.open !== !!ideasIn.firstChild) drawIdeas(); });
+    const ideaRow = (idea, i, all, board) => {
+      const c = idea.card, k = keyOf(c), li = el('li', 'idea'), what = el('div', 'what'), title = el('div', 'title'), name = el('b');
+      if (!thumbs.has(k)) {
+        thumbs.set(k, thumb(c));
+        peeks(thumbs.get(k), c, 'nonfoil');
+      }
+      const open = button('linkbtn', c.name), plus = button('plus', icon('plus'));
+      open.setAttribute('aria-haspopup', 'dialog');
+      open.addEventListener('click', () => openCard(all[i], all));
+      plus.setAttribute('aria-label', `Add ${c.name}${board === 'commander' ? ' as commander' : ''}`);
+      plus.addEventListener('click', () => {
+        ideaNext = board === 'commander' ? 0 : i;
+        add(c, 1, board);
+      });
+      name.append(open);
+      title.append(name);
+      if (c.mana_cost) title.append(rich(c.mana_cost, el('span', 'mana')));
+      const top = [10, 50, 100, 250, 500, 1000].find(n => c.edhrec_rank <= n);
+      const others = (decksOf.get(k) || []).filter(u => u.deck !== d && PLAYED.some(b => u.boards.has(b))).map(u => u.deck.name);
+      const why = idea.why.length && el('span', 'why-it', idea.why.slice(0, 3).join(', '));
+      what.append(title, facts(el('div', 'about-it'), ...(board === 'commander' ? [`${num.format(idea.score)} of your cards go${idea.score === 1 ? 'es' : ''} with it`, why] : [kindOf(c), why, top && `Top ${num.format(top)}`]),
+        others.length && `Also in ${others.length > 2 ? counted(others.length, 'deck') : others.join(' and ')}`));
+      li.append(thumbs.get(k), what, plus);
+      return li;
+    };
+    const drawIdeas = () => {
+      const leads = ed.rows.filter(r => r.board === 'commander'), leader = !leads.length;
+      ideas.hidden = leader ? ed.format !== 'commander' : !!ruled && ed.format !== 'commander' || leads.some(r => !r.card.type_line);
+      const names = leads.map(r => r.card.name.split(' // ')[0].split(',')[0]);
+      ideasTop.replaceChildren(icon('right'), el('h2', '', leader ? 'Commanders' : 'Suggestions'), el('span', 'about-it', `From your cards${leader ? '' : ', for ' + names.join(' and ')}`));
+      if (ideas.hidden || !ideas.open) return ideasIn.replaceChildren();
+      const outside = outsideColors(leads, ed.rows);
+      const lists = leader ? {fit: leadersFor(ed.rows)} : ideasFor(ed.rows, c => ruled ? ruled.wrong(c, 'main').length > 0 : outside({card: c}));
+      if (!(lists[ideaKind] || []).length) ideaKind = Object.keys(lists).find(k => lists[k].length) || 'fit';
+      const list = lists[ideaKind], few = list.length < ideasShown + 4 ? list : list.slice(0, ideasShown), all = few.map(i => entry(i.card, 'main', 1)), parts = [];
+      if (!leader) {
+        const kinds = el('div', 'seg');
+        kinds.setAttribute('role', 'group');
+        kinds.setAttribute('aria-label', 'Which suggestions');
+        for (const [k, title] of [['fit', 'Best fit'], ['often', 'Often played'], ['lands', 'Lands']]) {
+          const b = button('', title);
+          b.setAttribute('aria-pressed', String(k === ideaKind));
+          b.disabled = !lists[k].length;
+          b.addEventListener('click', () => {
+            [ideaKind, ideasShown] = [k, FEW];
+            drawIdeas();
+            ideasIn.querySelector('[aria-pressed=true]').focus();
+          });
+          kinds.append(b);
+        }
+        parts.push(kinds);
+      }
+      const ul = el('ul');
+      ul.append(...few.map((idea, i) => ideaRow(idea, i, all, leader ? 'commander' : 'main')));
+      parts.push(ul);
+      if (list.length > few.length) {
+        const more = btn(`Show ${num.format(Math.min(12, list.length - few.length))} more`);
+        more.addEventListener('click', () => {
+          ideaNext = ideasShown;
+          ideasShown += 12;
+          drawIdeas();
+        });
+        parts.push(more);
+      }
+      const note = el('p', 'hint');
+      if (!list.length) note.textContent = leader ? 'None of your cards can lead a deck with these colors.' : 'None of your other cards fit this deck.';
+      else if (leader) note.textContent = 'The more of your cards go with one, the higher it is. Add it to see them.';
+      else {
+        note.append('Top 100: one of the 100 cards that Commander decks play most, as EDHREC counts them. See what others play with ');
+        leads.forEach((r, i) => {
+          const a = el('a', '', names[i]);
+          linkTo(a, 'https://edhrec.com/route/?cc=' + encodeURIComponent(r.card.name.split(' // ')[0]));
+          note.append(i ? ' and ' : '', a);
+        });
+        note.append('.');
+      }
+      parts.push(note);
+      ideasIn.replaceChildren(...parts);
+      if (ideaNext >= 0) {
+        const buttons = ideasIn.querySelectorAll('.plus');
+        (buttons[Math.min(ideaNext, buttons.length - 1)] || ideasTop).focus({preventScroll: true});
+        ideaNext = -1;
       }
     };
 

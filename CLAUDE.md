@@ -19,9 +19,10 @@ localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
 where the deck editor looks cards up, and nowhere else. localStorage also keeps the
 visitor's choice of sort, view, currency and app to export for (`mtg-collection.sort`,
-`.view`, `.currency` and `.export`), and whether a deck's statistics are open (`.stats`). On
-localhost the page reads `collection.js` beside it
-instead, for previews (`.gitignore` keeps that copy out of git), and can't save anything.
+`.view`, `.currency` and `.export`), and whether a deck's statistics and the editor's
+suggestions are open (`.stats` and `.ideas`). On localhost the page reads `collection.js`
+beside it instead, for previews (`.gitignore` keeps that copy out of git), and can't save
+anything.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
 that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
@@ -157,6 +158,50 @@ show and how they count ("A deck's statistics").
     Vintage have a single row, because the average says little about their lands.
   - His formula was tried and dropped: it is far off for some decks, such as red ones in Modern.
 
+## Suggestions
+
+The owner asked for them on December 22, 2026. While a deck is made, the editor suggests cards
+of the collection for it. The README.md of jacagi/mtg-data says what they show ("Suggestions
+from your cards").
+
+- **The box** (`drawIdeas`) is drawn again with each change of the deck. For a deck with a
+  commander, `ideasFor` gives three lists: `fit` has the cards with a reason, `often` the others
+  and `lands` the lands. For a Commander deck without one, `leadersFor` gives the cards that can
+  lead it, by how many others go with each. Never suggested: cards that the deck has, that
+  aren't in the collection or that break the format's rules, and basic lands.
+- **What goes with what** is read from the cards (`profileOf`). `THEMES` and `RARE` have, for
+  each theme, what a commander that is about it says, and what a card that has it says or is.
+  What tells is a commander that does something with a thing ("whenever you gain life"), and not
+  one that only has it. So a card's own name doesn't count (it is `~`), and neither does what it
+  only takes aim at, as in "destroy target artifact" (`AIMS`). A creature type counts if the
+  commander names it, and less if the commander only is one. `aboutOf` adds what at least three
+  of the deck's cards share, more than cards usually do, which weighs less than the commander:
+  with more, each card taken would bring on more of the same.
+- **The order** (`fitOf`) is the logarithm of a card's place among those that Commander decks
+  play most, plus `WEIGHT` for its reasons and colors. That place is counted by EDHREC. It comes
+  from Scryfall (`edhrec_rank`), and mtg-data's build keeps it.
+- **How good they are**: `node tools/rate-suggestions.js` gives them the official Commander
+  decks, and for each a made-up collection of 250 cards that fit, 40 of them the deck's. This is
+  how many of the first suggestions the deck plays, on December 22, 2026. By chance it is 16%.
+
+  | The deck has | Best fit: first 10 | first 20 | Often played: first 10 | first 20 |
+  | --- | --- | --- | --- | --- |
+  | only its commander | 63% | 57% | 52% | 37% |
+  | 5 of its cards too | 66% | 58% | 52% | 37% |
+  | 15 of its cards too | 68% | 62% | 50% | 35% |
+
+  Run it before and after a change to the themes or the weights. It may flatter them a little:
+  cards are also played more for being in those decks. Hardly any single weight or theme changes
+  it, so also read what the page suggests for a few commanders, and why.
+- A new theme goes into `THEMES`, or into `RARE` if few cards have it. If it works in a new way,
+  it also goes into the made-up cards and decks of `tools/check-page.js` (`IDEA_CARDS`,
+  `IDEA_DECKS`).
+- **Never fetch anything from EDHREC**, such as its lists of what is played with each commander
+  (json.edhrec.com). Its [terms](https://edhrec.com/terms) forbid scripts that ask the site for
+  data, and sites like it that use its content. A link to it that the visitor presses is fine.
+- [Scryfall's tags](https://scryfall.com/docs/api/tags), which say what cards do, were tried and
+  left out: they added 2 or 3 points.
+
 ## The deck editor
 
 `#decks/new` makes a deck, and `#decks/<id>/edit` changes or deletes one (`renderEditor`
@@ -214,13 +259,13 @@ or merge.
   each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
   copy of mtg-data that it builds after each save, as the workflow there does. It checks the
   formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
-  rule), and the statistics on others (`MANA_DECKS`, `LAND_DECKS`). And it updates a made-up
-  collection with new exports, and asks for new prices (`checkUpdate`). The ten runs go at
-  once, so it takes some 35 seconds. While you work on one part, name it after the folder
-  for the screenshots, such as `update`, and run them all before merging. It fails on script
-  errors, Content Security Policy reports (a new host for pictures, fonts or data must be
-  added to the policy), missing files and pages wider than the screen. Look at the
-  screenshots it keeps, then check what your change does.
+  rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), and the suggestions on others
+  (`IDEA_DECKS`). And it updates a made-up collection with new exports, and asks for new prices
+  (`checkUpdate`). The twelve runs go at once, so it takes some 35 seconds. While you work on
+  one part, name it after the folder for the screenshots, such as `update`, and run them all
+  before merging. It fails on script errors, Content Security Policy reports (a new host for
+  pictures, fonts or data must be added to the policy), missing files and pages wider than the
+  screen. Look at the screenshots it keeps, then check what your change does.
 - It can't show that GitHub takes a save: only the owner's token can, on the page itself.
   After changing how the page saves, ask the owner to save a deck, or to update the prices,
   and tell you what the page says.
