@@ -25,6 +25,10 @@ It also makes, changes and deletes decks:
   Pauper, or Casual, which has no rules. The page checks it against its format's rules: the
   number of cards, repeated and banned ones and, in Commander, the commander and its
   colors. It says why a deck isn't legal, and the editor marks each card that breaks a rule.
+- **Suggestions**, while you pick cards for a deck with a commander, are cards of the
+  collection that go with it, each with the reason and a button that adds it: those that share
+  something with the commander or the deck, those that many Commander decks play, and lands.
+  For a Commander deck without a commander, they are cards that can be one.
 - **Statistics**, on a deck, are its mana curve, its average mana value, how many lands it has
   beside how many such decks usually have, and how much its cards need each color beside how
   many of its lands make it. Tap a bar or a color to see its cards. The editor shows them too,
@@ -45,6 +49,7 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 | `tools/check-page.js` | Checks the page in a browser before a change is merged. It isn't published. |
+| `tools/rate-suggestions.js` | Measures how good the suggestions are, with official decks. It isn't published. |
 | `CLAUDE.md` | How Claude works on the page. |
 
 The documentation for the whole project, with what was decided and why and the ideas

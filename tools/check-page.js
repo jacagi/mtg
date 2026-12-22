@@ -2,8 +2,8 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `editor` and `update`: all of them, unless some are named,
-// as while working on one.
+// The parts are `look`, `rules`, `mana`, `ideas`, `editor` and `update`: all of them, unless some are
+// named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -11,7 +11,8 @@
 // a token in the form, waits for the collection, opens a card's panel, filters the cards, goes
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
 // checks what the page says of decks that keep or break their format's rules, and how the editor
-// marks them, and a deck's statistics, there and in the editor: all of made-up cards.
+// marks them, a deck's statistics, there and in the editor, and what the editor suggests from the
+// collection: all of made-up cards.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -79,7 +80,7 @@ const GOLEM = {
   mana_cost: '{3}', cmc: 3, type_line: 'Artifact Creature — Golem', colors: [], color_identity: [], image: '',
   scryfall_uri: 'https://scryfall.com/card/tst/1/testing-golem', oracle_text: 'Vigilance', power: '3', toughness: '3',
   prices: { usd: null, usd_foil: null, usd_etched: null, eur: null, eur_foil: null }, legalities: { commander: 'banned', modern: 'legal' },
-  produced_mana: ['C', 'G'],
+  produced_mana: ['C', 'G'], edhrec_rank: 12345,
 };
 
 // Made-up cards for the rules of the formats: name, type line, colors, what it says, and more.
@@ -226,6 +227,63 @@ const LAND_DECKS = [
   ['a casual deck with a commander', 'Casual', { commander: '1 Check Chief', main: '99 Check Cat' }, '34 to 37', 'Commander decks with a similar average mana value have 34 to 37 lands'],
   ['a deck in a format that the page does not know', 'Brawl', { commander: '1 Check Chief', main: '59 Check Cat' }],
 ];
+// Made-up cards for the suggestions: name, type line, colors, place among the most played cards, what it
+// says, and more. All of them are owned but Check Dream.
+const PARTNER = 'Partner (You can have two commanders if both have partner.)';
+const IDEA_CARDS = [
+  ['Check Abbot', 'Legendary Creature — Human Cleric', 'WB', 4000, 'Whenever you gain life, each Cat you control gets +1/+1 until end of turn.\nWhen Check Abbot dies, destroy target artifact.'],
+  ['Check Smith, the Elder', 'Legendary Creature — Dwarf', 'R', 3000, 'Whenever an artifact you control enters, Check Smith deals 1 damage to any target.'],
+  ['Check Golem', 'Legendary Artifact Creature — Golem', '', 6000, '{2}: Exile target creature.'],
+  ['Check Giant', 'Legendary Creature — Giant', 'G', 5000, 'Trample'],
+  ['Check Left', 'Legendary Creature — Elf', 'G', 7000, PARTNER],
+  ['Check Right', 'Legendary Creature — Elf', 'U', 8000, PARTNER],
+  ['Check Lion', 'Creature — Cat', 'W', 2000, 'Other Cats you control get +1/+1.'],
+  ['Check Nurse', 'Creature — Cat Cleric', 'W', 3000, 'When Check Nurse enters, you gain 2 life.'],
+  ['Check Cat', 'Creature — Cat', 'W', 9000],
+  ['Check Shifter', 'Creature — Shapeshifter', '', 7000, 'Changeling (This card is every creature type.)'],
+  ['Check Balm', 'Instant', 'W', 3400, 'You gain 4 life.'],
+  ['Check Acolyte', 'Creature — Cleric', 'B', 8000],
+  ['Check Ring', 'Artifact', '', 1, '{T}: Add {C}{C}.'],
+  ['Check Doom', 'Instant', 'WB', 120, 'Destroy target creature.'],
+  ['Check Study', 'Enchantment', 'B', 100, 'At the beginning of your upkeep, draw a card.'],
+  ['Check Cat Burglar', 'Creature — Ooze', 'B', 0, 'When Check Cat Burglar enters, draw a card.'],
+  ['Check Bolt', 'Instant', 'R', 20, 'Check Bolt deals 3 damage to any target. You gain 3 life.'],
+  ['Check Relic', 'Artifact', '', 5, '', { legalities: { commander: 'banned' } }],
+  ['Check Dream', 'Creature — Cat', 'W', 10, 'Other Cats you control have lifelink.'],
+  ['Check Tower', 'Land', '', 2, "{T}: Add one mana of any color in your commander's color identity."],
+  ['Check Garden', 'Land', 'WB', 900, 'Check Garden enters tapped.\nWhen Check Garden enters, you gain 1 life.\n{T}: Add {W} or {B}.'],
+  ['Check Passage', 'Land', '', 40, '{T}: Add {C}.'],
+  ['Check Plains', 'Basic Land — Plains', 'W', 0, '({T}: Add {W}.)'],
+  ...[1, 2, 3, 4, 5, 6].map(n => [`Check Elf ${n}`, 'Creature — Elf', 'G', 2500 + n]),
+  ...[...Array(12).keys()].map(n => [`Check Hymn ${n + 1}`, 'Sorcery', 'W', 2100 + 100 * n]),
+];
+// Decks of them: name, format and cards, and what the editor should suggest: the title, and each list by
+// its button, with the reasons. No lists: no suggestions.
+const LIFE = [['Check Lion', 'Creature · Cat'], ['Check Nurse', 'Creature · Cat, Life gain, Cleric'], ['Check Cat', 'Creature · Cat · Also in Check table'],
+  ['Check Balm', 'Instant · Life gain'], ['Check Shifter', 'Creature · Cat, Cleric'], ['Check Acolyte', 'Creature · Cleric']];
+const HYMNS = [...Array(12).keys()].map(n => [`Check Hymn ${n + 1}`, 'Sorcery']);
+const GOLEM_TOO = ['Check Golem', 'Legendary Artifact Creature'], RING = ['Check Ring', 'Artifact · Top 10'], BURGLAR = ['Check Cat Burglar', 'Creature'];
+const TWO_COLORS = [['Check Tower', 'Land · Top 10'], ['Check Garden', 'Land · Life gain · Top 1,000'], ['Check Passage', 'Land · Top 50']];
+const IDEA_DECKS = [
+  ['Check abbey', 'Commander', { commander: '1 Check Abbot', main: '1 Check Study' }, 'Suggestions: From your cards, for Check Abbot',
+    { 'Best fit': LIFE, 'Often played': [RING, ['Check Doom', 'Instant · Top 250'], ...HYMNS, GOLEM_TOO, BURGLAR], Lands: TWO_COLORS }],
+  ['Check pair', 'Commander', { commander: '1 Check Left, 1 Check Right' }, 'Suggestions: From your cards, for Check Left and Check Right',
+    { 'Best fit': [...[1, 2, 3, 4, 5].map(n => [`Check Elf ${n}`, 'Creature · Elf · Also in Check grove']), ['Check Elf 6', 'Creature · Elf'], ['Check Shifter', 'Creature · Elf']],
+      'Often played': [RING, ['Check Giant', 'Legendary Creature · Also in Check grove'], GOLEM_TOO], Lands: [TWO_COLORS[0], TWO_COLORS[2]] }],
+  // Its commander says nothing of Elves, but its cards are; and one color needs no land that finds others.
+  ['Check grove', 'Commander', { commander: '1 Check Giant', main: '1 Check Elf 1, 1 Check Elf 2, 1 Check Elf 3, 1 Check Elf 4, 1 Check Elf 5' }, 'Suggestions: From your cards, for Check Giant',
+    { 'Best fit': [['Check Elf 6', 'Creature · Elf'], ['Check Left', 'Legendary Creature · Elf · Also in Check pair'], ['Check Shifter', 'Creature · Elf, Giant']], 'Often played': [RING, GOLEM_TOO], Lands: [TWO_COLORS[2]] }],
+  ['Check table', 'Casual', { commander: '1 Check Abbot', main: '4 Check Cat' }, 'Suggestions: From your cards, for Check Abbot',
+    { 'Best fit': LIFE.filter(([name]) => name !== 'Check Cat'), Lands: TWO_COLORS,
+      'Often played': [RING, ['Check Relic', 'Artifact · Top 10'], ['Check Doom', 'Instant · Top 250'], ['Check Study', 'Enchantment · Top 100 · Also in Check abbey'], ...HYMNS, GOLEM_TOO, BURGLAR] }],
+  ['Check start', 'Commander', { main: '1 Check Bolt' }, 'Commanders: From your cards', { '': [['Check Smith, the Elder', '3 of your cards go with it · Artifacts, Dwarf']] }],
+  ['Check sixty', 'Standard', { main: '60 Check Plains' }],
+  ['Check kitchen', 'Casual', { main: '60 Check Plains' }],
+];
+// The commanders for a deck without one, by how many cards go with each, and then by how often they are played.
+const LEADERS = [['Check Left', '7 of your cards go with it · Elf · Also in Check pair'], ['Check Abbot', '6 of your cards go with it · Cat, Life gain, Cleric · Also in Check abbey and Check table'],
+  ['Check Smith, the Elder', '3 of your cards go with it · Artifacts, Dwarf'], ['Check Giant', '1 of your cards goes with it · Giant · Also in Check grove'],
+  ['Check Golem', '1 of your cards goes with it · Golem'], ['Check Right', '1 of your cards goes with it · Elf · Also in Check pair']];
 // These make a collection, and the rules' cards and decks another, as mtg-data's build writes them.
 const manaCollection = () => collectionOf(MANA_CARDS.map(([name, type_line, mana_cost, cmc, makes, oracle_text]) => {
   const colors = [...'WUBRG'].filter(c => mana_cost.includes(c));
@@ -234,6 +292,13 @@ const manaCollection = () => collectionOf(MANA_CARDS.map(([name, type_line, mana
 const rulesCollection = () => collectionOf(RULE_CARDS.map(([name, type_line, colors, oracle_text, more]) => ({
   name, type_line, mana_cost: [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, colors: [...colors], color_identity: [...colors], ...(oracle_text ? { oracle_text } : {}), ...more,
 })), RULE_DECKS, 'rules');
+const ideasCollection = () => {
+  const D = collectionOf(IDEA_CARDS.map(([name, type_line, colors, edhrec_rank, oracle_text, more]) => ({
+    name, type_line, mana_cost: /Land/.test(type_line) ? '' : [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, colors: [...colors], color_identity: [...colors], ...(edhrec_rank ? { edhrec_rank } : {}), ...(oracle_text ? { oracle_text } : {}), ...more,
+  })), IDEA_DECKS, 'ideas');
+  D.items = D.items.filter(i => i.card !== D.cards.find(c => c.name === 'Check Dream').id);
+  return D;
+};
 const collectionOf = (made, decks, prefix) => {
   const id = i => `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`;
   const all = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
@@ -1110,7 +1175,7 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
   const said = where => page.evaluate(where => {
     const box = document.querySelector(where), of = (selector, get) => [...box.querySelectorAll(selector)].map(get), wide = x => x.getBoundingClientRect().width;
     return box && {
-      about: of('summary .about-it', x => x.textContent.trim()).join(), curve: of('.curve li', li => +li.querySelector('b').textContent), colors: of('.charted ul:not(.curve) .sr', x => x.textContent),
+      about: of('summary .about-it', x => x.textContent.replace(/\s+/g, ' ').trim()).join(), curve: of('.curve li', li => +li.querySelector('b').textContent), colors: of('.charted ul:not(.curve) .sr', x => x.textContent),
       shares: of('.charted ul:not(.curve) li', li => [...li.querySelectorAll('.amount b')].map(b => b.textContent.replace(/\D/g, '')).join('/')),
       bars: of('.charted ul:not(.curve) .pair', p => [...p.children].map(i => Math.round(100 * wide(i) / wide(p))).join('/')),
       tall: of('.curve i', i => i.getBoundingClientRect().height),
@@ -1189,6 +1254,114 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
   await shot('20-statistics-editor');
   await page.getByRole('button', { name: 'As a list' }).click();
   check(`${label}: the deck as a list goes without them`, !(await page.locator('#results .curve').count()));
+}
+
+// What the editor suggests from the collection, and adding it: for decks with a commander, and a commander
+// for those without one.
+async function checkIdeas(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).first().innerText().then(t => t.replace(/\s+/g, ' ').trim(), () => '');
+  const phone = label.startsWith('phone'), few = phone ? 5 : 8, asked = [];
+  page.on('request', r => /edhrec/.test(r.url()) && asked.push(r.url()));
+  const go = async to => {
+    await page.evaluate(async to => {
+      location.hash = to;
+      await new Promise(done => addEventListener('hashchange', done, { once: true }));
+    }, to);
+    await until(() => !!document.querySelector('#ed-name'));
+  };
+  const rows = () => page.locator('.idea').evaluateAll(all => all.map(li => [li.querySelector('b').textContent, li.querySelector('.about-it').textContent.replace(/\s+/g, ' ').trim()]));
+  const title = async () => (await page.isVisible('.ideas')) ? `${await text('.ideas h2')}: ${await text('.ideas summary .about-it')}` : '';
+  const focus = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent);
+  const inDeck = () => page.locator('#results .erow b').evaluateAll(all => all.map(b => b.textContent));
+  const show = name => page.locator('.ideas').getByRole('button', { name, exact: true }).click();
+  const more = page.locator('.ideas .btn');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  for (const [i, [name, , , heading = '', lists = {}]] of IDEA_DECKS.entries()) {
+    await go(`#decks/ideas-${i}/edit`);
+    const says = { title: await title() };
+    for (const kind of Object.keys(lists)) {
+      if (kind) await show(kind);
+      while (await more.count()) await more.click();
+      says[kind] = await rows();
+    }
+    check(`${label}: suggestions: ${name}`, same(says, { title: heading, ...lists }), { says, meant: { title: heading, ...lists } });
+  }
+
+  // For a new deck, the commanders. Folded, the box stays so, also after a reload.
+  await go('#decks/new');
+  const first = { title: await title(), rows: await rows() };
+  check(`${label}: a new deck starts with the commanders in the collection`, same(first, { title: 'Commanders: From your cards', rows: LEADERS }), first);
+  await page.click('.ideas summary');
+  const folded = !(await page.isVisible('.idea'));
+  await page.reload();
+  await until(() => !!document.querySelector('.ideas summary'));
+  check(`${label}: the suggestions fold, and stay as they were left`, folded && !(await page.isVisible('.idea')) && (await title()) === first.title);
+  await page.click('.ideas summary');
+  check(`${label}: and open again`, await until(n => document.querySelectorAll('.idea').length === n, LEADERS.length) && same(await rows(), LEADERS));
+  check(`${label}: they fit the screen`, !(await wide()));
+  await shot('30-commanders');
+  await page.getByRole('button', { name: 'Add Check Smith, the Elder as commander' }).click();
+  const smith = { title: await title(), rows: await rows(), focus: await focus(), deck: await inDeck(), sum: await text('.esum') };
+  check(`${label}: a commander is added with a tap, and what goes with it comes up`, same(smith.deck, ['Check Smith, the Elder']) && smith.title === 'Suggestions: From your cards, for Check Smith' && smith.sum.startsWith('1 of 100 cards')
+    && same(smith.rows, [['Check Ring', 'Artifact · Artifacts · Top 10'], ['Check Golem', 'Legendary Artifact Creature · Artifacts'], ['Check Shifter', 'Creature · Dwarf']]) && smith.focus === 'Add Check Ring', smith);
+  await page.selectOption('#ed-format', 'standard');
+  const sixty = await title();
+  await page.selectOption('#ed-format', 'casual');
+  const table = await title();
+  await page.selectOption('#ed-format', 'commander');
+  check(`${label}: they come for Commander, and for a casual deck with a commander`, !sixty && table === smith.title && (await title()) === smith.title, { sixty, table });
+  const take = async name => {
+    const row = page.locator('#results .erow').filter({ has: page.getByText(name, { exact: true }) });
+    if (await row.locator('.drop').isVisible()) await row.locator('.drop').click();
+    else await row.locator('select').selectOption({ label: 'Remove' });
+  };
+  await take('Check Smith, the Elder');
+  check(`${label}: without its commander, a deck is offered commanders again`, same([await title(), await rows()], [first.title, LEADERS]), await title());
+
+  // On a deck: add, look at a card, see more.
+  await go('#decks/ideas-0/edit');
+  check(`${label}: another deck starts with what fits best`, (await page.locator('.ideas [aria-pressed=true]').innerText()) === 'Best fit' && same(await rows(), LIFE), await rows());
+  await shot('31-suggestions');
+  await page.getByRole('button', { name: 'Add Check Nurse' }).click();
+  const without = LIFE.filter(([name]) => name !== 'Check Nurse');
+  const added = { deck: await inDeck(), rows: await rows(), focus: await focus(), hint: await text('.addrow + .hint') };
+  check(`${label}: a suggestion goes into the main deck, and the next one takes its place and the focus`, same(added, { deck: ['Check Abbot', 'Check Nurse', 'Check Study'], rows: without, focus: 'Add Check Cat', hint: 'Added Check Nurse to the main deck.' }), added);
+  await page.getByRole('button', { name: 'Add Check Acolyte' }).click();
+  check(`${label}: after the last one, the focus stays on the last`, (await focus()) === 'Add Check Shifter', await focus());
+  await take('Check Nurse');
+  await take('Check Acolyte');
+  check(`${label}: a card that is taken out is suggested again`, same(await rows(), LIFE), await rows());
+  await take('Check Study'); // this deck's own card, which no other deck has
+  await show('Often played');
+  const often = IDEA_DECKS[0][4]['Often played'].toSpliced(2, 0, ['Check Study', 'Enchantment · Top 100']);
+  const part = { rows: await rows(), focus: await focus(), more: await text('.ideas .btn') };
+  check(`${label}: a long list starts short`, same(part, { rows: often.slice(0, few), focus: 'Often played', more: `Show ${often.length - few} more` }), part);
+  await more.click();
+  const rest = { rows: await rows(), focus: await focus(), more: await more.count() };
+  check(`${label}: and goes on, with the focus on the first new card`, same(rest, { rows: often, focus: `Add ${often[few][0]}`, more: 0 }), rest);
+  await page.locator('.idea').nth(1).getByRole('button', { name: 'Check Doom', exact: true }).click();
+  const panel = [await page.isVisible('dialog#card[open]'), (await text('#card-name')).toLowerCase()];
+  await page.keyboard.press('ArrowRight');
+  check(`${label}: its name opens a card, and the arrow keys go through the suggestions`, same([...panel, (await text('#card-name')).toLowerCase()], [true, 'check doom', 'check study']), [...panel, await text('#card-name')]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  if (phone) {
+    const line = page.locator('.idea').nth(1);
+    await line.evaluate(li => li.scrollIntoView({ block: 'center' }));
+    const at = await line.locator('.thumb').boundingBox();
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    check(`${label}: with a finger, the whole line opens the card`, await until(() => (document.querySelector('dialog#card[open] #card-name') || {}).textContent === 'Check Doom'), await text('#card-name'));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+  }
+  check(`${label}: and the editor is still there`, !(await page.isVisible('dialog#card[open]')) && (await hash()) === '#decks/ideas-0/edit' && (await rows()).length === often.length);
+  const link = await page.locator('.ideas .hint a').evaluateAll(all => all.map(a => [a.textContent, a.href, a.target, a.rel]));
+  check(`${label}: a link leads to what others play, and the page asks EDHREC nothing itself`, same(link, [['Check Abbot', 'https://edhrec.com/route/?cc=Check%20Abbot', '_blank', 'noopener']]) && !asked.length, { link, asked });
+  check(`${label}: the suggestions fit the screen`, !(await wide()));
+  await page.getByRole('button', { name: 'As a list' }).click();
+  check(`${label}: the deck as a list goes without them`, !(await page.isVisible('.ideas')));
 }
 
 // Updates a made-up collection: with a newer export in place of the older one, with a small one beside
@@ -1351,6 +1524,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
 const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
+  ideas: { check: checkIdeas, made: ideasCollection },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -1359,7 +1533,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
