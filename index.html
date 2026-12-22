@@ -86,6 +86,9 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
   --W:#f6ecc9;--U:#4a97dd;--B:#0f0a07;--R:#cb4632;--G:#6cc092;--M:#dc9c1c;--C:#a9b6c2;--L:#8a6645}
 .overview{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.9fr);gap:28px 56px;padding-block:24px 32px}
 .figures{display:flex;flex-wrap:wrap;gap:12px 34px;margin:18px 0 0}
+.summary{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 34px;margin-top:18px}
+.summary .figures{margin:0}
+@media(max-width:560px){.summary{gap:14px 18px}.summary .figures{gap:12px 24px}}
 .figures div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .figures dt{color:var(--band-muted);font-size:14px}
 .figures dd{margin:0;font-size:22px;font-weight:700;line-height:1.3}
@@ -316,8 +319,8 @@ main{padding-block:0 56px;min-height:55vh}
 .deckhero .verdict{margin-top:6px;font-weight:600;color-scheme:dark}
 .deckhero .figures{margin-top:14px}
 .deckhero .acts{margin-top:20px}
-.deckhero .btn{border-color:rgba(255,255,255,.4);background:rgba(20,12,7,.45);color:var(--band-ink)}
-.deckhero .btn:hover{border-color:#fff;background:rgba(20,12,7,.7)}
+.band .btn{border-color:rgba(255,255,255,.4);background:rgba(20,12,7,.45);color:var(--band-ink)}
+.band .btn:hover{border-color:#fff;background:rgba(20,12,7,.7)}
 .deckhero .btn.primary{border-color:var(--gold);background:var(--gold);color:#22160c}
 .deckhero .btn.primary:hover{background:#f3d298}
 .heroart{position:absolute;inset:0 0 0 auto;width:min(760px,64%)}
@@ -530,7 +533,7 @@ main{padding-block:0 56px;min-height:55vh}
 .bringin textarea{display:block;width:100%;min-height:min(360px,38vh);padding:12px 14px;line-height:1.5;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px}
 .bringin .acts{margin-bottom:12px}
 .bringin .field select{width:100%;max-width:420px}
-.bringin .estatus{margin:18px 0 0}
+.bringin .estatus{margin:18px 0 0;background:var(--panel)}
 .bringin .primary{margin-top:0}
 .bringin>div>.btn.primary{margin-top:20px;min-width:160px}
 .help{padding:22px 24px;border-radius:16px;background:var(--panel)}
@@ -539,6 +542,50 @@ main{padding-block:0 56px;min-height:55vh}
 .help dt{font-weight:600}
 .help dd{margin:0;color:var(--muted);font-size:15px}
 @media(min-width:900px){.bringin{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+
+/* Updating the collection: the file to choose, what is there, and what changes */
+.update .estatus{margin:0 0 18px}
+.dropbox{display:grid;justify-items:center;gap:14px;padding:34px 20px;border:2px dashed var(--edge);border-radius:16px;text-align:center}
+.dropbox p{margin:0;color:var(--muted)}
+@media(hover:none){.dropbox{justify-items:start;padding:0;border:0}.dropbox p,.update .mouse{display:none}}
+.update h2{margin:32px 0 10px;font-size:17px;line-height:1.3}
+.update .help h2{margin-top:0}
+.files{margin:0;padding:0;list-style:none}
+.files li,div.files,.prices{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:var(--panel)}
+.files li+li{margin-top:8px}
+.files .i{flex:none;color:var(--muted)}
+.files li>div,div.files>div,.prices>div{flex:1 1 auto;min-width:0}
+div.files:focus{outline:none}
+.files b,.prices b{display:block;font-weight:600;overflow-wrap:anywhere}
+.files span,.prices span{color:var(--muted);font-size:15px}
+.files .btn,.prices .btn{flex:none}
+.files .btn .i{color:inherit}
+.files .linkbtn{flex:none;color:var(--accent);font-weight:600}
+.noted{margin:0;padding:0;list-style:none}
+.noted li+li{margin-top:6px}
+.noted .warn,.result .warn{display:flex;align-items:flex-start;gap:9px}
+.noted .warn .i,.result .warn .i{flex:none;margin-top:2px;color:var(--bad)}
+.update fieldset{margin:24px 0 0;padding:0;border:0}
+.update legend{margin-bottom:8px;padding:0;font-weight:600}
+.update label{display:flex;align-items:flex-start;gap:10px;padding:5px 0;cursor:pointer}
+.update label input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
+.update label b{font-weight:600;overflow-wrap:anywhere}
+.result{margin-top:24px}
+.result .sum{margin:0;font-size:19px;line-height:1.4}
+.result .sum b{white-space:nowrap}
+.result .warn{margin:10px 0 0}
+.result dl{margin:14px 0 0}
+.result dt{margin-top:12px;font-weight:600}
+.result dt small{color:var(--muted);font-size:inherit;font-weight:400}
+.result dd{margin:2px 0 0;color:var(--muted)}
+.result dd .linkbtn{color:var(--accent);font-weight:600}
+.update .acts{margin:26px 0 0}
+@media(max-width:560px){
+  div.files,.prices{flex-wrap:wrap}
+  div.files>div{flex-basis:calc(100% - 40px)}
+  .files .btn,.prices .btn{flex:1 1 100%}
+}
+[data-mode=collection].dropping::after,[data-mode=update].dropping::after{content:"Drop the export here"}
 .dropping::after{content:"Drop the list here";position:fixed;inset:14px;z-index:30;display:grid;place-items:center;border:3px dashed var(--accent);border-radius:20px;background:color-mix(in srgb,var(--bg) 88%,transparent);font:700 26px var(--title);pointer-events:none}
 
 /* Panels over the page: a card, and exporting a deck */
@@ -645,7 +692,10 @@ footer a{color:inherit}
   <section class="wrap overview" id="overview">
     <div>
       <h1 id="headline">Loading the collection…</h1>
-      <dl class="figures" id="figures"></dl>
+      <div class="summary">
+        <dl class="figures" id="figures"></dl>
+        <a class="btn" id="to-update" href="#update" hidden><svg class="i" aria-hidden="true"><use href="#i-turn"/></svg>Update</a>
+      </div>
       <button type="button" class="best" id="best" aria-haspopup="dialog" hidden></button>
     </div>
     <details id="breakdown" open hidden>
@@ -796,7 +846,7 @@ const show = D => {
     $('headline').textContent = 'No cards yet';
     return;
   }
-  $('breakdown').hidden = $('tabs').hidden = $('currency').hidden = false;
+  $('breakdown').hidden = $('tabs').hidden = $('currency').hidden = $('to-update').hidden = false;
   const cards = new Map(D.cards.map(c => [c.id, c]));
   const catOf = c => !c.colors ? '' : c.colors.length > 1 ? 'M' : c.colors.length ? c.colors[0] : /Land/.test(c.type_line || '') ? 'L' : 'C';
   for (const c of D.cards) {
@@ -1885,11 +1935,11 @@ const show = D => {
   const HEADING = {commander: 'Commander', companion: 'Companion', main: 'Deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
   const ADD_TO = {main: 'Add to the main deck', commander: 'Add as commander', sideboard: 'Add to the sideboard',
     maybeboard: 'Add to the maybeboard', companion: 'Add as companion', tokens: 'Add to the tokens'};
-  const DECKS_API = 'https://api.github.com/repos/jacagi/mtg-data/contents/data/decks/';
+  const API = 'https://api.github.com/repos/jacagi/mtg-data/';
   const SCRYFALL = 'https://api.scryfall.com';
-  // A token that can save decks: GitHub's form for a new token, filled in but for the repository.
-  const WRITE_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=Magic+collection+decks'
-    + '&description=Reads+the+Magic+collection+and+saves+decks+in+mtg-data&target_name=jacagi&expires_in=none&contents=write';
+  // A token that can save: GitHub's form for a new token, filled in but for the repository.
+  const WRITE_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=Magic+collection'
+    + '&description=Reads+the+Magic+collection,+and+saves+it+and+its+decks,+in+mtg-data&target_name=jacagi&expires_in=none&contents=write';
   const draftKey = d => 'draft.' + (d ? d.file : 'new');
   const readStored = key => { try { return JSON.parse(store.get(key)); } catch (e) { return null; } };
   const btn = (text, cls) => button('btn' + (cls ? ' ' + cls : ''), text);
@@ -2308,7 +2358,7 @@ const show = D => {
     if (count() && from) take();
     else if (from && !from.text.trim()) found.textContent = from.name ? "This file is empty, or isn't a deck list." : 'There is no text to paste.';
   };
-  const drops = () => !dialog.open && !exporter.open && ['decks', 'decks/new/import'].includes(showing);
+  const drops = () => !dialog.open && !exporter.open && ['', 'update', 'decks', 'decks/new/import'].includes(showing);
   const holdsFile = e => drops() && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   addEventListener('dragover', e => {
     if (!holdsFile(e)) return;
@@ -2320,7 +2370,9 @@ const show = D => {
     document.body.classList.remove('dropping');
     if (!holdsFile(e)) return;
     e.preventDefault();
-    if (e.dataTransfer.files[0]) bring('', e.dataTransfer.files[0]);
+    const file = e.dataTransfer.files[0];
+    if (file && (showing === '' || showing === 'update')) bringExport(file);
+    else if (file) bring('', file);
   });
   addEventListener('paste', e => {
     if (!drops() || showing !== 'decks' || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !e.clipboardData) return;
@@ -2423,28 +2475,34 @@ const show = D => {
     openPanel(exporter);
   };
 
-  // Writing to mtg-data through GitHub's API: a deck's file, with its content as base64 of UTF-8.
-  const base64 = text => {
-    const bytes = new TextEncoder().encode(text);
+  // mtg-data through GitHub's API. What is saved goes as base64, text as UTF-8.
+  const base64 = what => {
+    const bytes = typeof what === 'string' ? new TextEncoder().encode(what) : what;
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(s);
   };
-  const github = async (method, file, body) => {
+  const api = async (method, path, body, raw) => {
     let res;
     try {
-      res = await fetch(DECKS_API + encodeURIComponent(file) + (method === 'GET' ? '?ref=master' : ''), {
+      res = await fetch(API + path, {
         method, cache: 'no-store',
-        headers: {Authorization: 'Bearer ' + store.get('token'), Accept: 'application/vnd.github+json', ...(body ? {'Content-Type': 'application/json'} : {})},
-        body: body ? JSON.stringify({...body, branch: 'master'}) : undefined,
+        headers: {Authorization: 'Bearer ' + store.get('token'), Accept: `application/vnd.github${raw ? '.raw' : ''}+json`, ...(body ? {'Content-Type': 'application/json'} : {})},
+        body: body ? JSON.stringify(body) : undefined,
       });
     } catch (e) {
       throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
     }
+    if (raw && res.ok) return res.text();
     const reply = await res.json().catch(() => ({}));
     if (!res.ok) throw failure(res.status, reply.message || '');
     return reply;
   };
+  // What to say when GitHub turns something down, but for a token that may not do it.
+  const refusal = err => err.status === 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`;
+  // A deck's file.
+  const github = (method, file, body) => api(method, 'contents/data/decks/' + encodeURIComponent(file) + (method === 'GET' ? '?ref=master' : ''),
+    body && {...body, branch: 'master'});
   // The ID a deck's file has now, or '' if there is no such file.
   const shaNow = async file => {
     try {
@@ -2467,18 +2525,89 @@ const show = D => {
       }
     }
   };
+  // The files on master as they are now: its commit, that commit's tree, and each file's ID by its path.
+  const filesNow = async () => {
+    const head = (await api('GET', 'git/ref/heads/master')).object.sha, {tree} = await api('GET', 'git/commits/' + head);
+    const all = await api('GET', `git/trees/${tree.sha}?recursive=1`);
+    return {head, tree: tree.sha, files: new Map(all.tree.filter(f => f.type === 'blob').map(f => [f.path, f.sha]))};
+  };
+  // Changes files in one commit, so that the build never finds half of a change. `changes` looks at the
+  // files as they are now and gives the new ones, path -> content, or null for one to delete; or it gives
+  // nothing, to stop. When the branch moves meanwhile, as when the workflow pushes a build, GitHub turns
+  // the commit down (422), and it is made again on top. Gives the IDs of the new files, or nothing.
+  const commit = async (message, changes) => {
+    for (let n = 1; ; n++) {
+      const now = await filesNow(), list = changes(now.files), ids = {};
+      if (!list) return null;
+      try {
+        for (const [path, content] of Object.entries(list)) {
+          ids[path] = content === null ? null : (await api('POST', 'git/blobs', {content: base64(content), encoding: 'base64'})).sha;
+        }
+        const tree = await api('POST', 'git/trees', {base_tree: now.tree, tree: Object.entries(ids).map(([path, sha]) => ({path, mode: '100644', type: 'blob', sha}))});
+        const made = await api('POST', 'git/commits', {message, tree: tree.sha, parents: [now.head]});
+        await api('PATCH', 'git/refs/heads/master', {sha: made.sha});
+        return ids;
+      } catch (err) {
+        if (![409, 422].includes(err.status) || n > 3) throw err;
+        await new Promise(done => setTimeout(done, n * 1000));
+      }
+    }
+  };
+  // Says how a save goes in a box, `status`: words, or parts of the page such as buttons.
+  const teller = status => (bad, ...parts) => {
+    status.className = 'estatus' + (bad ? ' bad' : '');
+    status.dataset.brief = '';
+    status.replaceChildren(...parts.map(p => typeof p === 'string' ? el('p', '', p) : p));
+  };
+  // The token can't write, or GitHub turned it down: a new one, made on GitHub, takes its place. `tell`
+  // shows the form for it, and `retry` goes on with what was being saved.
+  const askToken = (tell, rejected, retry) => {
+    const how = el('p');
+    const make = el('a', '', 'Make a new token on GitHub');
+    linkTo(make, WRITE_TOKEN);
+    how.append(make, ': the link fills in everything but the repository, so under Repository access choose Only select repositories, then mtg-data. Then paste the token here.');
+    const field = el('input');
+    Object.assign(field, {type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'github_pat_…'});
+    field.setAttribute('aria-label', 'New access token');
+    const use = btn('Use this token', 'primary');
+    const err = el('p', 'err');
+    const useIt = async () => {
+      const token = field.value.trim();
+      if (!token) return field.focus();
+      use.disabled = true;
+      try {
+        await fetchCollection(token);
+      } catch (e) {
+        err.textContent = e.message;
+        use.disabled = false;
+        return;
+      }
+      store.set('token', token);
+      retry();
+    };
+    use.addEventListener('click', useIt);
+    field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); useIt(); } });
+    tell(true, rejected ? "GitHub didn't accept the token this browser keeps." : "The token this browser keeps can read the collection, but GitHub won't let it save: that needs Contents set to Read and write.",
+      how, row(field, use), err);
+    field.focus();
+  };
   // A file name for a new deck: its name, less what Windows, macOS or git can't have in one.
   const fileBase = name => {
     const base = [...name.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').replace(/^[.\s]+/, '').replace(/\s+/g, ' ')].slice(0, 60).join('').trim() || 'Deck';
     return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base + ' deck' : base;
   };
 
-  // Saved decks this browser waits to see, until the collection is built again with them.
-  const banner = $('saving');
+  // What this browser has saved and waits to see, until the collection is built again with it: decks
+  // (op 'save' or 'delete'), exports of the collection ('cards'), and new prices ('prices').
+  const banner = $('saving'), LONG = 5 * 60e3;  // milliseconds that no build should take
   const waiting = () => (readStored('saving') || []).filter(p => Date.now() - p.at < 30 * 60e3);
   const remember = list => list.length ? store.set('saving', JSON.stringify(list)) : store.remove('saving');
   const isIn = (p, data) => p.op === 'delete' ? !(data.decks || []).some(x => x.file === p.file)
-    : (data.decks || []).some(x => x.file === p.file && x.sha === p.sha);
+    : p.op === 'prices' ? data.pricesFetched !== p.was
+      : p.op === 'cards' ? !(data.sources || []).some(x => p.gone.includes(x.file)) && (!p.put || (data.sources || []).some(x => x.file === p.put && x.sha === p.sha))
+        : (data.decks || []).some(x => x.file === p.file && x.sha === p.sha);
+  const ofDeck = p => !['cards', 'prices'].includes(p.op);
+  const doneText = p => ({cards: 'The collection is updated.', prices: 'The prices are updated.', delete: `“${p.name}” is deleted.`})[p.op] || `“${p.name}” is saved.`;
   const reloadTo = to => {
     history.replaceState(null, '', to ? '#' + to : location.pathname + location.search);
     location.reload();
@@ -2494,16 +2623,25 @@ const show = D => {
     banner.replaceChildren(body);
     banner.hidden = !parts.length;
   };
-  let ready = null;  // a deck now built, which this page doesn't show yet: {to, from}
+  // A change now built, which this page doesn't show yet: `at` says where the page goes to show it
+  // from the part it is on, if it may go there by itself.
+  let ready = null;
   const built = (list, data) => {
     const p = list[list.length - 1];
-    const deck = p.op === 'delete' ? null : (data.decks || []).find(x => x.file === p.file);
-    ready = {to: deck ? 'decks/' + deck.id : 'decks', from: p.from ? 'decks/' + p.from : ''};
     store.set('saved', JSON.stringify({name: p.name, op: p.op}));
-    if ([ready.to, ready.from, 'decks'].filter(Boolean).includes(showing)) return reloadTo(ready.to);
+    let to = '';
+    if (ofDeck(p)) {
+      const deck = p.op === 'delete' ? null : (data.decks || []).find(x => x.file === p.file);
+      to = deck ? 'decks/' + deck.id : 'decks';
+      ready = v => [to, p.from ? 'decks/' + p.from : '', 'decks'].filter(Boolean).includes(v) ? to : null;
+    } else {  // the collection and the decks all change; only an editor or a list being imported stays
+      ready = v => v === '' || v === 'decks' || deckById.has(v.slice(6)) ? v : null;
+    }
+    const browsing = showing === '' && (dialog.open || !$('clear').hidden || scrollY > 400);  // don't take it from under the visitor
+    if (ready(showing) !== null && !browsing) return reloadTo(ready(showing));
     const look = btn('Show it');
-    look.addEventListener('click', () => reloadTo(ready.to));
-    tellBanner('ready', el('span', '', `“${p.name}” is ${p.op === 'delete' ? 'deleted' : 'saved'}.`), look);
+    look.addEventListener('click', () => reloadTo(to));
+    tellBanner('ready', el('span', '', doneText(p)), look);
   };
   let timer = null, tries = 0;
   const watch = () => {
@@ -2513,12 +2651,13 @@ const show = D => {
       if (banner.dataset.kind === 'busy') tellBanner('');
       return;
     }
-    const p = list[list.length - 1];
-    const what = list.length > 1 ? `${num.format(list.length)} decks` : `“${p.name}”`;
-    const parts = [el('span', '', list.length === 1 && p.op === 'delete'
-      ? `Deleting ${what}. It goes from the page once the collection is built again, usually within a minute.`
-      : `Saving ${what}. The page shows ${list.length > 1 ? 'them' : 'it'} once the collection is built again, usually within a minute.`)];
-    if (Date.now() - Math.min(...list.map(x => x.at)) > 5 * 60e3) {
+    const p = list[list.length - 1], once = 'once the collection is built again, usually within a minute.';
+    const parts = [el('span', '', list.length > 1 ? `Saving ${num.format(list.length)} ${list.every(ofDeck) ? 'decks' : 'changes'}. The page shows them ${once}`
+      : p.op === 'delete' ? `Deleting “${p.name}”. It goes from the page ${once}`
+        : p.op === 'cards' ? 'Updating the collection. The page shows it once it is built again, usually within a minute.'
+          : p.op === 'prices' ? 'Updating the prices. The page shows them once every card is looked up again, usually within a minute.'
+            : `Saving “${p.name}”. The page shows it ${once}`)];
+    if (Date.now() - Math.min(...list.map(x => x.at)) > LONG) {
       const runs = el('a', '', 'See what GitHub is doing');
       linkTo(runs, 'https://github.com/jacagi/mtg-data/actions');
       parts.push(el('span', '', 'This is taking longer than usual.'), runs);
@@ -2543,6 +2682,351 @@ const show = D => {
 
   // Leaves the editor: back to where it was opened from, or else to that place instead of it.
   const leave = to => history.state && history.state.from === to ? history.back() : go(to, true);
+
+  // Exports of a collection, read as mtg-data's build reads them (mtgdata/parse.py): a table (CSV), or
+  // JSON with the rows anywhere in it. Columns go by their names, in letters and digits alone.
+  const ROW = {
+    qty: COLUMNS.qty, name: ['name', 'cardname'], number: COLUMNS.number, finish: ['foil', 'finish', 'printing', 'isfoil'],
+    code: ['setcode', 'editioncode', 'expansioncode'], set: ['set', 'edition', 'expansion'], setname: ['setname', 'editionname', 'expansionname'],
+    lang: ['language', 'lang'], condition: ['condition'], id: ['scryfallid', 'scryfallcardid', 'id', 'cardid'],
+    binder: ['bindername', 'binder', 'listname', 'deckname', 'folder'], kind: ['bindertype', 'listtype'],
+  };
+  const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const squash = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const put = (row, key, value) => { if (!row.has(key)) row.set(key, value); };
+  const cellOf = (row, what) => {
+    for (const key of ROW[what]) {
+      const s = String(row.get(key) ?? '').trim();
+      if (s && (what !== 'id' || UUID.test(s))) return s;
+    }
+    return '';
+  };
+  // JSON: an object's plain values, with those of the objects in it pulled up: {"card": {"name": "X"}}
+  // has both a cardname and a name.
+  const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const flatten = o => {
+    const row = new Map(), all = Object.entries(o), plain = v => v === null || typeof v !== 'object';
+    for (const [k, v] of all) if (plain(v)) put(row, squash(k), v);
+    for (const whole of [true, false]) {
+      for (const [parent, child] of all.filter(([, v]) => isObject(v))) {
+        for (const [k, v] of Object.entries(child)) if (plain(v)) put(row, (whole ? squash(parent) : '') + squash(k), v);
+      }
+    }
+    return row;
+  };
+  const isRow = v => {
+    const row = isObject(v) && flatten(v);
+    return !!row && !!(cellOf(row, 'name') || cellOf(row, 'id')) && ['qty', 'code', 'set', 'setname', 'number', 'id', 'finish', 'condition'].some(k => cellOf(row, k));
+  };
+  const NO_ROWS = ['cardfaces', 'allparts', 'colors', 'coloridentity', 'keywords', 'tags'];  // lists in a card, not of cards
+  const gather = (node, around, rows) => {  // `around` is the binder that the rows are in
+    if (Array.isArray(node)) return node.forEach(n => gather(n, around, rows));
+    if (!isObject(node)) return;
+    const inside = Object.entries(node).filter(([k, v]) => v !== null && typeof v === 'object' && !NO_ROWS.includes(squash(k))).map(([, v]) => v);
+    if (isRow(node) && !inside.some(v => Array.isArray(v) && v.some(isRow))) return rows.push([flatten(node), around]);
+    const own = new Map(Object.entries(node).filter(([, v]) => v === null || typeof v !== 'object').map(([k, v]) => [squash(k), String(v ?? '').trim()]));
+    const first = keys => keys.map(k => own.get(k)).find(Boolean) || '', binder = first(['name', 'title', 'bindername', 'listname', 'deckname']);
+    for (const v of inside) gather(v, binder ? {binder, kind: first(['bindertype', 'type', 'kind']).toLowerCase()} : around, rows);
+  };
+  const finishOf = s => {
+    s = s.toLowerCase();
+    if (s.includes('etch')) return 'etched';
+    return !/^(non|not )/.test(s) && (s.includes('foil') || ['1', 'true', 'yes', 'y'].includes(s)) ? 'foil' : 'nonfoil';
+  };
+  // The cards of an export, with how many are on ManaBox lists and how many rows have no card or no
+  // copies, which are left out; or the problem, if it can't be read.
+  const readExport = (file, text) => {
+    const rows = [], no = problem => ({cards: [], listed: 0, empty: 0, problem});
+    if (text.includes('\0')) return no("It isn't a CSV or JSON file.");
+    if (/\.json$/i.test(file)) {
+      try { gather(JSON.parse(text), {}, rows); } catch (e) { return no("It isn't valid JSON."); }
+    } else {
+      const table = text.replace(/^\s*"?sep=[^\n]{1,3}\n/i, '').replace(/^[ \r\n]+/, '');  // some apps start with a line for Excel: sep=,
+      const top = table.split('\n', 1)[0], count = sep => top.split(sep).length;
+      const [head = [], ...lines] = cells(table, [',', ';', '\t'].reduce((a, b) => count(b) > count(a) ? b : a));
+      if (!head.some(h => [...ROW.name, ...ROW.id].includes(squash(h)))) return no('It has no column with the names of the cards.');
+      for (const line of lines) {
+        const row = new Map();
+        head.forEach((h, i) => put(row, squash(h), line[i]));
+        rows.push([row, {}]);
+      }
+    }
+    const read = rows.map(([row, around]) => {
+      const get = what => cellOf(row, what), name = get('name'), id = get('id').toLowerCase(), either = get('set').toLowerCase();
+      const qty = Math.trunc(Number((get('qty') || '1').replace(/,/g, '.')));
+      return (name || id) && qty > 0 && {name, id, qty, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
+        finish: finishOf(get('finish')), lang: get('lang'), condition: get('condition'), binder: get('binder') || around.binder || '', kind: get('kind').toLowerCase() || around.kind || ''};
+    });
+    const all = read.filter(Boolean), listed = all.filter(c => c.kind === 'list');  // a list alone is taken as cards you have
+    const found = listed.length < all.length ? all.filter(c => c.kind !== 'list') : all;
+    return found.length ? {cards: found, listed: found === all ? 0 : totalOf(listed), empty: read.length - all.length, problem: ''} : no('There are no cards in it.');
+  };
+  // What comes in, what goes, and what changes in another way, from some cards to others, by name.
+  const langKeys = {chinesesimplified: 'zhs', chinesetraditional: 'zht',
+    ...Object.fromEntries(['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht', 'he', 'la', 'ar', 'sa', 'ph'].map(c => [squash(language(c)), c]))};
+  const wear = s => /light|slight/i.test(s) ? 'light' : squash(s);  // Moxfield's "Good (Lightly Played)" is ManaBox's "light_played"
+  const nameIn = c => c.name || (cards.get(c.id) || {name: c.id}).name;  // a row can have an ID alone
+  const nameKey = c => fold(nameIn(c).split(' // ')[0]);
+  const byNames = list => list.reduce((m, c) => {
+    const key = nameKey(c), t = m.get(key) || {name: nameIn(c), qty: 0, ways: new Map()};
+    const way = [c.set, c.number, c.finish, langKeys[squash(c.lang)] || squash(c.lang), wear(c.condition)].join('|');
+    t.qty += c.qty;
+    t.ways.set(way, (t.ways.get(way) || 0) + c.qty);
+    return m.set(key, t);
+  }, new Map());
+  const changesOf = (before, after) => {
+    const a = byNames(before), b = byNames(after), none = {qty: 0, ways: new Map()}, out = {added: [], gone: [], changed: []};
+    for (const key of new Set([...a.keys(), ...b.keys()])) {
+      const was = a.get(key) || none, is = b.get(key) || none, name = is.name || was.name, by = is.qty - was.qty;
+      const other = by ? 0 : [...is.ways].reduce((n, [way, qty]) => n + Math.max(0, qty - (was.ways.get(way) || 0)), 0);
+      if (by || other) out[by > 0 ? 'added' : by < 0 ? 'gone' : 'changed'].push({name, qty: Math.abs(by) || other});
+    }
+    for (const list of Object.values(out)) list.sort((x, y) => x.name.localeCompare(y.name));
+    return out;
+  };
+
+  // Updating the collection, at #update. A new export goes to the data/raw folder of mtg-data, in place
+  // of the ones it is a newer version of, or beside those there: the build adds them up. The page first
+  // shows what changes. Saving also asks for new prices, as the button for them does: the build gets every
+  // card again if its prices are older than the day in data/refresh.txt.
+  const RAW = 'data/raw/', REFRESH = 'data/refresh.txt';
+  let bringing = null;  // an export dropped on the collection, for this view to read
+  const bringExport = file => {
+    bringing = file;
+    if (showing === 'update') renderUpdate(); else go('update');
+  };
+  const today = () => new Date().toISOString().slice(0, 10);  // GitHub's day, as the build counts them
+  const oldPrices = () => (D.pricesFetched || '') < today();
+  // With the time, so that asking again always changes the file: without a change, there is no build.
+  const wanted = () => ({[REFRESH]: `New prices wanted on ${new Date().toISOString().slice(0, 19).replace('T', ' at ')} UTC\n`});
+  // The exports that the build reads there: path and ID, in its order.
+  const exportsIn = files => [...files].filter(([path]) => path.startsWith(RAW) && /\/[^/.][^/]*\.(csv|json)$/i.test(path)).sort();
+  const renderUpdate = () => {
+    const page = el('div', 'bringin update'), left = el('div'), right = el('div', 'help'), box = el('div'), status = el('div', 'estatus');
+    status.setAttribute('role', 'status');
+    const tell = teller(status);
+    const input = el('input');
+    Object.assign(input, {type: 'file', id: 'up-file', hidden: true});
+    input.addEventListener('change', () => {
+      if (input.files[0]) read(input.files[0]);
+      input.value = '';
+    });
+    const choose = (cls, text) => {
+      const b = button('btn' + cls, icon('file'), text);
+      b.addEventListener('click', () => input.click());
+      return b;
+    };
+    // Saves something, says how it goes, and returns to the collection, where a line says that it is on its way.
+    const send = async (doing, message, changes, about) => {
+      if (LOCAL) return tell(true, "This preview can't save. The collection is updated from the page on GitHub Pages.");
+      box.inert = true;
+      tell(false, doing);
+      try {
+        const ids = await commit(message, changes);
+        if (!ids) return;
+        expect({...about(ids), at: Date.now()});
+        leave('');
+      } catch (err) {
+        if ([401, 403, 404].includes(err.status)) askToken(tell, err.status === 401, () => send(doing, message, changes, about));
+        else tell(true, refusal(err));
+      } finally {
+        box.inert = false;
+      }
+    };
+    const paths = list => list.map(o => o.path);
+    const bare = path => path.slice(RAW.length);
+
+    // What the collection is built from: its exports, its prices, and what the build noticed.
+    const start = () => {
+      const drop = el('div', 'dropbox'), sources = D.sources || [];
+      drop.append(el('p', '', 'Drop the export here, or'), choose(' primary', 'Choose the file'));
+      const now = el('section', 'now'), list = el('ul', 'files');
+      for (const s of sources) {
+        const li = el('li'), text = el('div');
+        text.append(el('b', '', s.file), el('span', '', counted(s.cards, 'card')));
+        li.append(icon('file'), text);
+        if (sources.length > 1) {
+          const out = button('linkbtn', 'Take it out');
+          out.setAttribute('aria-label', `Take it out: ${s.file}`);
+          out.addEventListener('click', () => {
+            const yes = btn('Take it out', 'primary'), no = btn('Keep it');
+            tell(false, `Take ${s.file} out? Its ${counted(s.cards, 'card')} ${s.cards === 1 ? 'goes' : 'go'} from the collection.`, row(yes, no));
+            no.addEventListener('click', () => tell(false));
+            yes.addEventListener('click', () => send('Taking it out…', `Take ${s.file} out of the collection`,
+              files => files.has(RAW + s.file) ? {[RAW + s.file]: null} : tell(true, 'It is out already. The page shows it once the collection is built again.'),
+              () => ({op: 'cards', file: ':cards', gone: [s.file]})));
+            yes.focus();
+          });
+          li.append(out);
+        }
+        list.append(li);
+      }
+      if (sources.length) now.append(el('h2', '', 'In the collection now'), list);
+      const line = el('div', 'prices'), text = el('div'), again = button('btn', icon('turn'), 'Update the prices');
+      const coming = waiting().some(p => !ofDeck(p) && Date.now() - p.at < LONG);  // later, something went wrong: this builds it again
+      text.append(el('b', '', D.pricesFetched ? `From ${day(D.pricesFetched)}` : ''), el('span', '', coming ? 'New ones are on their way.'
+        : oldPrices() ? 'Scryfall has new ones every day.' : 'Scryfall has new ones tomorrow.'));
+      again.disabled = coming || !oldPrices();
+      again.addEventListener('click', () => send('Asking for new prices…', 'Ask for new prices', wanted, () => ({op: 'prices', file: ':prices', was: D.pricesFetched})));
+      line.append(text, again);
+      now.append(el('h2', '', 'Prices and banned lists'), line);
+      const notes = [...(D.notes || [])].sort((a, b) => !!b.warning - !!a.warning);
+      if (notes.length) {
+        const all = el('ul', 'noted');
+        all.append(...notes.slice(0, 40).map(n => {
+          const li = el('li', n.warning ? 'warn' : '');
+          if (n.warning) li.append(icon('alert'));
+          li.append(el('span', '', (/\.(csv|json): /i.test(n.text) ? n.text : cap(n.text)) + '.'));  // a file's name stays as it is
+          return li;
+        }));
+        if (notes.length > 40) all.append(el('li', '', `And ${num.format(notes.length - 40)} more.`));
+        now.append(el('h2', '', 'Worth knowing'), all);
+      }
+      box.replaceChildren(drop, now);
+    };
+
+    // An export that was chosen: which of those here it replaces, and what changes then.
+    let turn = 0;
+    const read = async file => {
+      const mine = ++turn, late = () => mine !== turn || !page.isConnected;  // another file was chosen, or the view was left
+      const name = file.name.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').replace(/^[.\s]+/, '').trim() || 'export';
+      tell(false, `Reading ${name}…`);
+      let bytes, fresh, olds;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+        const text = new TextDecoder().decode(bytes);
+        fresh = readExport(name, text);
+        if (late()) return;
+        if (fresh.problem && isList(text)) {
+          const deck = btn('Import it as a deck', 'primary');
+          deck.addEventListener('click', () => bring('', file));
+          return tell(true, `${name} looks like a deck list, not like an export of a collection.`, row(deck));
+        }
+        if (fresh.problem) return tell(true, `The page can't read ${name}. ${fresh.problem}`, 'Export your collection again as CSV, and choose that file as it is.');
+        if (LOCAL) return tell(true, `${name} has ${counted(totalOf(fresh.cards), 'card')}. This preview can't compare or save it: the page on GitHub Pages does.`);
+        olds = await Promise.all(exportsIn((await filesNow()).files).map(async ([path, sha]) => {
+          const old = await api('GET', 'git/blobs/' + sha, null, true);
+          return {path, sha, same: old === text, cards: readExport(path, old).cards};
+        }));
+      } catch (err) {
+        const known = 'status' in err;
+        if (late()) return;
+        if (known && [401, 403, 404].includes(err.status)) return askToken(tell, err.status === 401, () => read(file));
+        return tell(true, known ? refusal(err) : `The page can't read ${name}. Choose it again.`);
+      }
+      if (late()) return;
+      const twin = olds.find(o => o.same);
+      if (twin) return tell(true, `This export is in the collection already, as ${bare(twin.path)}.`);
+      tell(false);
+      preview(/\.(csv|json)$/i.test(name) ? name : name + '.csv', bytes, fresh, olds);
+      return true;
+    };
+    const preview = (name, bytes, fresh, olds) => {
+      const mine = new Set(fresh.cards.map(nameKey)), total = totalOf(fresh.cards);
+      const shared = list => new Set(list.map(nameKey).filter(k => mine.has(k))).size, names = list => new Set(list.map(nameKey)).size;
+      const what = el('div', 'files'), text = el('div'), from = el('fieldset'), hint = el('p', 'hint'), result = el('div', 'result'), sum = el('p', 'sum'), rest = el('div');
+      sum.setAttribute('aria-live', 'polite');
+      result.append(sum, rest);
+      text.append(el('b', '', name), el('span', '', counted(total, 'card')));
+      what.append(icon('file'), text, choose('', 'Choose another'));
+      from.append(el('legend', '', olds.length > 1 ? 'Which exports does it replace?' : 'Does it replace the one from before?'));
+      for (const o of olds) {
+        const label = el('label'), box = el('input'), t = el('span');
+        // One that has at least half of its cards is a newer version of it.
+        Object.assign(box, {type: 'checkbox', checked: shared(o.cards) >= names(o.cards) / 2});
+        box.addEventListener('change', () => show());
+        t.append(el('b', '', bare(o.path)), ' ' + counted(totalOf(o.cards), 'card'));
+        label.append(box, t);
+        from.append(label);
+        o.box = box;
+      }
+      const save = btn('Update the collection', 'primary'), cancel = btn('Cancel'), acts = el('div', 'acts');
+      const show = () => {
+        const out = olds.filter(o => o.box.checked), stay = olds.filter(o => !o.box.checked).flatMap(o => o.cards);
+        const before = olds.flatMap(o => o.cards), after = [...stay, ...fresh.cards], was = totalOf(before), is = totalOf(after);
+        const {added, gone, changed} = changesOf(before, after), lost = totalOf(gone);
+        hint.textContent = out.length ? `Clear ${olds.length > 1 ? 'a box' : 'the box'} to keep those cards too, as for an export of only some cards.`
+          : `Its cards are added to the ones here. Check ${olds.length > 1 ? 'a box' : 'the box'} if it is a newer export of the same cards.`;
+        const list = el('dl');
+        for (const [title, cardsOf, note] of [['Added', added], ['Gone', gone], ['Changed', changed, 'in printing, finish, language or condition']]) {
+          if (!cardsOf.length) continue;
+          const dd = el('dd'), some = n => cardsOf.slice(0, n).map(c => c.name + (c.qty > 1 ? ` ×${num.format(c.qty)}` : '')).join(', ');
+          dd.append(some(12));
+          if (cardsOf.length > 12) {
+            const more = button('linkbtn', `and ${num.format(cardsOf.length - 12)} more`);
+            more.addEventListener('click', () => { dd.textContent = some(cardsOf.length); });
+            dd.append(' ', more);
+          }
+          const dt = el('dt', '', `${title}: ${counted(totalOf(cardsOf), 'card')}`);
+          if (note) dt.append(el('small', '', ', ' + note));
+          list.append(dt, dd);
+        }
+        const warnings = [
+          lost > 10 && lost > was / 5 && out.length && `${counted(lost, 'card')} of ${num.format(was)} go. If this export has only some of your cards, clear ${out.length > 1 ? 'the boxes' : 'the box'} above.`,
+          shared(stay) >= 5 && shared(stay) >= Math.min(mine.size, names(stay)) / 2 && 'Most of these cards are here already, and count as more copies. If this is a newer export of the same cards, check the box above.',
+          fresh.cards.every(c => c.kind === 'list') ? 'It is a ManaBox list, and those are for cards you may not have.'
+            : /wants|wish|deseo/i.test(name) && 'Its name says that it has cards you want, not cards you have.',
+        ].filter(Boolean).map(t => {
+          const p = el('p', 'warn');
+          p.append(icon('alert'), el('span', '', t));
+          return p;
+        });
+        const quiet = [
+          fresh.listed && `${counted(fresh.listed, 'card')} on ManaBox lists ${fresh.listed === 1 ? 'is' : 'are'} left out, as lists are for cards you may not have.`,
+          fresh.empty && `${counted(fresh.empty, 'row')} without a card or without copies ${fresh.empty === 1 ? 'is' : 'are'} left out.`,
+          !added.length && !gone.length && !changed.length && 'The cards are the same as now.',
+        ].filter(Boolean).map(t => el('p', 'hint', t));
+        if (was === is) sum.replaceChildren('The collection has ', el('b', '', counted(is, 'card')), ', as before.');
+        else sum.replaceChildren('The collection goes from ', el('b', '', num.format(was)), ' to ', el('b', '', counted(is, 'card')), '.');
+        rest.replaceChildren(...warnings, list, ...quiet);
+        save.onclick = () => send('Saving…', `Update the collection from ${name}`, files => {
+          // The exports there now have to be the ones this shows.
+          if (JSON.stringify(exportsIn(files)) !== JSON.stringify(olds.map(o => [o.path, o.sha]))) {
+            read(new File([bytes], name)).then(ok => ok && tell(true, 'The exports on GitHub changed meanwhile. Look at this again before you save it.'));
+            return null;
+          }
+          // One that stays keeps its file: this one gets another name then.
+          const [, base, end] = /^(.*)(\.[^.]+)$/.exec(name), taken = new Set(olds.filter(o => !out.includes(o)).map(o => o.path.toLowerCase()));
+          let to = RAW + name;
+          for (let n = 2; taken.has(to.toLowerCase()); n++) to = `${RAW}${base} ${n}${end}`;
+          return {...Object.fromEntries(paths(out).map(path => [path, null])), [to]: bytes, ...(oldPrices() ? wanted() : {})};
+        }, ids => {
+          const to = Object.keys(ids).find(path => path.startsWith(RAW) && ids[path]);
+          return {op: 'cards', file: ':cards', put: bare(to), sha: ids[to], gone: paths(out).filter(path => path !== to).map(bare)};
+        });
+      };
+      cancel.addEventListener('click', () => {
+        tell(false);
+        start();
+        box.querySelector('button').focus();
+      });
+      acts.append(save, cancel);
+      if (olds.length) from.append(hint);
+      box.replaceChildren(what, ...(olds.length ? [from] : []), result, acts);
+      show();
+      what.tabIndex = -1;  // the button that opened it is gone: go on from here
+      what.focus({preventScroll: true});
+    };
+
+    right.append(el('h2', '', 'Where to get the export'));
+    const apps = el('dl');
+    for (const [app, how] of [['Moxfield', 'Open Collection, choose More, then Export CSV.'],
+      ['ManaBox', 'In the Collection tab, open the menu at the top right, and export a CSV. Its lists are left out, as they are for cards you may not have.'],
+      ['Only the cards you add', 'Scan them with ManaBox into a binder of their own, and export that binder. The page adds them to the ones here.'],
+      ['Another app', 'A CSV works if it has a column with the names of the cards. Columns with the copies, the set code and the collector number find the right printing.']]) {
+      const item = el('div');
+      item.append(el('dt', '', app), el('dd', '', how));
+      apps.append(item);
+    }
+    right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
+    left.append(status, box, input);
+    page.append(left, right);
+    $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.'), page);
+    start();
+    const file = bringing;
+    bringing = null;
+    if (file) read(file);
+  };
 
   const renderEditor = id => {
     const d = id ? deckById.get(id) : null;
@@ -3064,11 +3548,7 @@ const show = D => {
     buttons.append(save, cancel);
     foot.append(status, buttons);
     side.append(sum, foot);
-    const tell = (bad, ...parts) => {
-      status.className = 'estatus' + (bad ? ' bad' : '');
-      status.dataset.brief = '';
-      status.replaceChildren(...parts.map(p => typeof p === 'string' ? el('p', '', p) : p));
-    };
+    const tell = teller(status);
     const tellBriefly = (bad, text) => {  // until the next change
       tell(bad, text);
       status.dataset.brief = 'yes';
@@ -3083,37 +3563,6 @@ const show = D => {
     };
     const home = () => d ? 'decks/' + d.id : 'decks';
     const deckName = () => (ed.name.trim() || (ed.mode === 'paste' ? readList(ed.text).name : '')).replace(/\s+/g, ' ');
-    // The token can't write, or GitHub turned it down: a new one, made on GitHub, takes its place.
-    const askToken = (rejected, retry) => {
-      const how = el('p');
-      const make = el('a', '', 'Make a new token on GitHub');
-      linkTo(make, WRITE_TOKEN);
-      how.append(make, ': the link fills in everything but the repository, so under Repository access choose Only select repositories, then mtg-data. Then paste the token here.');
-      const field = el('input');
-      Object.assign(field, {type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'github_pat_…'});
-      field.setAttribute('aria-label', 'New access token');
-      const use = btn('Use this token', 'primary');
-      const err = el('p', 'err');
-      const useIt = async () => {
-        const token = field.value.trim();
-        if (!token) return field.focus();
-        use.disabled = true;
-        try {
-          await fetchCollection(token);
-        } catch (e) {
-          err.textContent = e.message;
-          use.disabled = false;
-          return;
-        }
-        store.set('token', token);
-        retry();
-      };
-      use.addEventListener('click', useIt);
-      field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); useIt(); } });
-      tell(true, rejected ? "GitHub didn't accept the token this browser keeps." : "The token this browser keeps can read the collection, but GitHub won't let it save decks: that needs Contents set to Read and write.",
-        how, row(field, use), err);
-      field.focus();
-    };
     // The deck changed somewhere else since the editor opened it: its file has another ID, or is gone ('').
     const conflict = (now, retry) => {
       const deleting = retry === deleteDeck;
@@ -3142,8 +3591,8 @@ const show = D => {
         try { now = await shaNow(d.file); } catch (e) { err = e; }
       }
       if (now !== ed.base) return conflict(now, retry);
-      if ([401, 403, 404].includes(err.status)) return askToken(err.status === 401, retry);
-      tell(true, err.status === 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`);
+      if ([401, 403, 404].includes(err.status)) return askToken(tell, err.status === 401, retry);
+      tell(true, refusal(err));
     };
     const write = async (deckname, text) => {
       if (d) {
@@ -3270,45 +3719,46 @@ const show = D => {
     if ($('bar').getBoundingClientRect().top < innerHeight * .7) return;
     to.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   };
-  // Where the page is: the collection (no address), the decks (#decks), a deck (#decks/<id>), the
-  // editor (#decks/new, #decks/<id>/edit), or importing a list (#decks/new/import). Going from one
-  // to another adds a step to the browser's history, so back returns; the step remembers where it
-  // came from.
+  // Where the page is: the collection (no address), updating it (#update), the decks (#decks), a deck
+  // (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list (#decks/new/import).
+  // Going from one to another adds a step to the browser's history, so back returns; the step
+  // remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return h === 'decks' || h.startsWith('decks/') ? h : '';
+    return h === 'update' || h === 'decks' || h.startsWith('decks/') ? h : '';
   };
   let showing = null;
   const paint = () => {
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : v === 'decks' ? 'decks' : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : v === 'update' || v === 'decks' ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
     $('band').hidden = $('bar').hidden = mode !== 'collection' && mode !== 'deck';
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
-    for (const [id, on] of [['tab-collection', mode === 'collection'], ['tab-decks', mode !== 'collection']]) {
+    const mine = mode === 'collection' || mode === 'update';
+    for (const [id, on] of [['tab-collection', mine], ['tab-decks', !mine]]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
     const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
     document.title = (mode === 'edit' ? (deck ? `Edit ${deck.name} · ` : 'New deck · ') : mode === 'import' ? 'Import a list · '
-      : deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
+      : mode === 'update' ? 'Update · ' : deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
     hidePeek();
     if (mode !== 'deck') picked = null;
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
-    if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
+    if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
   };
   const route = () => {
     if (viewOf() === showing) return;
     if (showing !== null && banner.dataset.kind === 'note') tellBanner('');
     showing = viewOf();
-    // A saved deck that is built by now: the page loads again to show it.
-    if (ready && [ready.to, ready.from, 'decks'].filter(Boolean).includes(showing)) return reloadTo(showing === 'decks' ? 'decks' : ready.to);
+    // A change that is built by now: the page loads again to show it.
+    if (ready && ready(showing) !== null) return reloadTo(showing === 'decks' ? 'decks' : ready(showing));
     paint();
   };
   const go = (to, replace) => {
@@ -3337,6 +3787,7 @@ const show = D => {
     });
   };
   navTo($('brand'), '');
+  navTo($('to-update'), 'update');
   navTo($('tab-collection'), '');
   navTo($('tab-decks'), 'decks');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
@@ -3406,7 +3857,7 @@ const show = D => {
       store.set('currency', c);
       pressed();
       renderOverview();
-      paint();
+      if (!['update', 'decks/new/import'].includes(showing)) paint();  // these show no prices, and would lose what was chosen
     });
   }
   for (const v of ['grid', 'table']) {
@@ -3431,7 +3882,15 @@ const show = D => {
   remember(waiting().filter(p => !isIn(p, D)));
   const saved = readStored('saved');
   store.remove('saved');
-  if (saved) tellBanner('note', el('span', '', `“${saved.name}” is ${saved.op === 'delete' ? 'deleted' : 'saved'}.`));
+  if (saved) {
+    const parts = [el('span', '', doneText(saved))];
+    if (saved.op === 'cards' && (D.notes || []).some(n => n.warning)) {
+      const more = el('a', '', 'See what came up');
+      navTo(more, 'update');
+      parts.push(more);
+    }
+    tellBanner('note', ...parts);
+  }
   watch();
   pressed();
   renderOverview();
@@ -3470,7 +3929,7 @@ const fetchCollection = async token => {
 };
 // Empty cards, while the collection is on its way.
 const wait = () => {
-  if (location.hash.startsWith('#decks')) return;
+  if (/^#(decks|update)/.test(location.hash)) return;
   const box = el('div', 'grid skel');
   for (let n = 0; n < 12; n++) {
     const tile = el('div', 'tile');

@@ -1,6 +1,9 @@
 // Checks the page in a browser before a merge:
 //
-//   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots]
+//   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
+//
+// The parts are `look`, `rules`, `mana`, `editor` and `update`: all of them, unless some are named,
+// as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -15,7 +18,8 @@
 // while it changes somewhere else too, and deletes it. That happens in a copy of the
 // checkout in a temporary folder: the stand-ins for GitHub's and Scryfall's APIs save there,
 // and run mtg-data's build after each save, as its workflow does. It also compares how the
-// page and the build read a deck list. Nothing is saved on GitHub, and no real token is needed.
+// page and the build read a deck list. In the same way, it updates a made-up collection with new
+// exports and asks for new prices. Nothing is saved on GitHub, and no real token is needed.
 //
 // It fails on script errors, Content Security Policy reports, missing files and pages wider
 // than the screen, and keeps a screenshot of each step. The screenshots show the collection,
@@ -25,7 +29,7 @@
 // Needs Playwright with Chromium, as in Claude Code's cloud sessions, and python3 for the build.
 'use strict';
 const { chromium } = require('playwright');
-const { execFile } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -33,9 +37,9 @@ const path = require('path');
 const python = require('util').promisify(execFile).bind(null, 'python3');
 
 const ROOT = path.resolve(__dirname, '..');
-const [sourceArg, outArg] = process.argv.slice(2);
+const [sourceArg, outArg, ...only] = process.argv.slice(2);
 if (!sourceArg || !fs.existsSync(sourceArg)) {
-  console.error('Usage: node tools/check-page.js <jacagi/mtg-data folder, or its docs/collection.js> [folder for the screenshots]');
+  console.error('Usage: node tools/check-page.js <jacagi/mtg-data folder, or its docs/collection.js> [folder for the screenshots] [parts to check]');
   process.exit(2);
 }
 const SOURCE = path.resolve(sourceArg);
@@ -229,6 +233,18 @@ const collectionOf = (made, decks, prefix) => {
     }))),
   };
 };
+// Made-up exports, for updating a collection: as Moxfield and as ManaBox write them, of the cards above by
+// their numbers. A row is: copies, number, finish, condition, language, and for ManaBox, a binder and its kind.
+const NAMES = MANA_CARDS.map(([name]) => name).concat(Array(99).fill('Check Mystery'));
+const moxfield = rows => ['Count', 'Tradelist Count', 'Name', 'Edition', 'Condition', 'Language', 'Foil', 'Tags', 'Last Modified', 'Collector Number', 'Alter', 'Proxy', 'Purchase Price']
+  .map(h => `"${h}"`).join(',') + '\r\n' + rows.map(([qty, n, finish = '', condition = 'Near Mint', lang = 'English']) =>
+  [qty, qty, NAMES[n - 1], 'tst', condition, lang, finish, '', '2026-01-02 03:04:05.678000', n, 'False', 'False', '0.10'].map(v => `"${v}"`).join(',') + '\r\n').join('');
+const manabox = rows => 'Binder Name,Binder Type,Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency\n'
+  + rows.map(([qty, n, finish = 'normal', condition = 'near_mint', lang = 'en', binder = 'Scans', kind = 'binder']) =>
+    `${binder},${kind},${NAMES[n - 1]},TST,Check Set,${n},${finish},common,${qty},${n},,0.10,false,false,${condition},${lang},EUR\n`).join('');
+const OLD = [[4, 2], [3, 3], [4, 4], [1, 5], [1, 6], [2, 7], [1, 8], [1, 9], [1, 10, 'foil'], [20, 12], [20, 13], [2, 14]]; // 60 cards
+const EXPORTS = { 'moxfield_haves_2026-01-02-0304Z.csv': moxfield(OLD), 'ManaBox_Collection.csv': manabox([[1, 15], [2, 16], [4, 1, 'normal', 'near_mint', 'en', 'Wishes', 'list']]) };
+
 // A card as Scryfall's API gives it, from the way mtg-data's build keeps it.
 const asScryfall = c => ({
   ...c, image: undefined, faces: undefined, fetched: undefined, object: 'card',
@@ -240,12 +256,29 @@ const asScryfall = c => ({
 // What the page is given in one run: a copy of mtg-data that saves change, or one collection.js,
 // which can be made up.
 class Data {
-  constructor(label, made) {
+  constructor(label, made, exports) {
     this.label = label;
     this.writes = [];
     this.builds = [];
     this.moves = 0; // how many saves to turn down as if the branch had moved meanwhile
+    this.takes = 1500; // how long the workflow takes to start building, in milliseconds
+    this.objects = new Map(); // what git has by its ID: a file's bytes, a tree's files, or a commit
     this.building = Promise.resolve();
+    if (exports) { // a repository with made-up exports, built once
+      this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtg-data-check-'));
+      this.collection = path.join(this.dir, 'docs', 'collection.js');
+      this.cards = made.cards;
+      fs.cpSync(path.join(SOURCE, 'mtgdata'), path.join(this.dir, 'mtgdata'), { recursive: true });
+      fs.mkdirSync(path.join(this.dir, 'data', 'raw'), { recursive: true });
+      for (const [name, body] of Object.entries(exports)) fs.writeFileSync(path.join(this.dir, 'data', 'raw', name), body);
+      const known = made.cards.filter(c => c.type_line);
+      fs.writeFileSync(path.join(this.dir, 'data', 'cards.json'), JSON.stringify({
+        cards: Object.fromEntries(known.map(c => [c.id, { ...c, fetched: '2026-01-02' }])),
+        lookups: Object.fromEntries(known.map(c => [`set:tst:${c.collector_number}`, c.id])),
+      }));
+      execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
+      return;
+    }
     if (made) {
       this.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'made-up-check-'));
       this.collection = path.join(this.tmp, 'collection.js');
@@ -267,10 +300,30 @@ class Data {
 
   deck(name) { return path.join(this.dir, 'data', 'decks', name); }
 
-  // What mtg-data's workflow does once a deck list changes: the build. It asks Scryfall
-  // nothing; the answers the stand-in would give go into the build's own record of them.
+  // The files as git has them now: a commit, its tree, and each file's ID by its path.
+  now() {
+    const files = new Map();
+    for (const part of ['data', 'docs']) {
+      for (const rel of fs.readdirSync(path.join(this.dir, part), { recursive: true })) {
+        const at = path.join(this.dir, part, rel);
+        if (fs.statSync(at).isFile()) files.set(`${part}/${rel.split(path.sep).join('/')}`, this.keep(fs.readFileSync(at)));
+      }
+    }
+    const tree = this.keep(files);
+    return { head: this.keep({ tree }), tree, files };
+  }
+
+  keep(what) {
+    const id = blobSha(Buffer.isBuffer(what) ? what : Buffer.from(JSON.stringify(what instanceof Map ? [...what].sort() : what)));
+    this.objects.set(id, what);
+    return id;
+  }
+
+  // What mtg-data's workflow does once a deck list or an export changes: the build. It asks
+  // Scryfall nothing; the answers the stand-in would give go into the build's own record of them,
+  // with the day of the prices when new ones were asked for.
   workflow() {
-    const answers = `import json, sys
+    const answers = `import json, re, sys
 from pathlib import Path
 from mtgdata.scryfall import fold
 path = Path('data/cards.json')
@@ -280,9 +333,14 @@ data['cards'][golem['id']] = {**golem, 'fetched': '2026-01-01'}
 for cid, card in data['cards'].items():
     if card.get('lang') == 'en':
         data['lookups'].setdefault('name:' + fold(card['name'].split('//')[0]), cid)
+wanted = Path('data/refresh.txt')
+if wanted.exists():
+    day = re.search('[0-9]{4}-[0-9]{2}-[0-9]{2}', wanted.read_text('utf-8')).group(0)
+    for card in data['cards'].values():
+        card['fetched'] = max(card['fetched'], day)
 path.write_text(json.dumps(data), 'utf-8')`;
     this.building = this.building.then(async () => {
-      await sleep(1500);
+      await sleep(this.takes);
       await python(['-c', answers, JSON.stringify(GOLEM)], { cwd: this.dir });
       this.builds.push((await python(['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir })).stdout);
     }).catch(e => check(`${this.label}: mtg-data builds after a save`, false, String(e.stderr || e).slice(0, 500)));
@@ -296,6 +354,29 @@ decks = [parse_deck(text, '.txt')[0] for text in json.loads(sys.argv[1])]
 print(json.dumps([{'name': d.name, 'format': d.format, 'cards': sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
                                                                       for c in d.cards)} for d in decks]))`;
     return JSON.parse((await python(['-c', reader, JSON.stringify(lists)], { cwd: this.dir })).stdout);
+  }
+
+  // Makes the prices old again, as if days had gone by.
+  async age() {
+    await this.building;
+    const file = path.join(this.dir, 'data', 'cards.json');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("fetched": ?")[0-9-]+/g, '$12026-01-02'));
+    await python(['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
+  }
+
+  // Exports as mtg-data's build reads them: the cards by name, with their copies.
+  async readExports(files) {
+    const reader = `import json, sys
+from collections import Counter
+from mtgdata.parse import parse_export
+out = []
+for name, text in json.loads(sys.argv[1]):
+    cards = Counter()
+    for h in parse_export(name, text.encode('utf-8'))[0]:
+        cards[h.name] += h.quantity
+    out.append(cards)
+print(json.dumps(out))`;
+    return JSON.parse((await python(['-c', reader, JSON.stringify(files)], { cwd: this.dir })).stdout);
   }
 
   // A card from Scryfall as mtg-data's build keeps it.
@@ -316,14 +397,56 @@ print(json.dumps([{'name': d.name, 'format': d.format, 'cards': sorted([c.board,
 // answers 401 to a token it doesn't know, 403 to a save with one that may only read, 422 to a
 // new file where there is one, and 409 to a change of a file that has changed since, or when the
 // branch moves during the save. For a file that is gone, its documentation doesn't say: 404 here.
+// A change of several files at once goes through its Git database: new files, a tree with them, a
+// commit, and the branch, which it doesn't move (422) if the commit isn't on top of it.
 function github(route, data) {
   const request = route.request();
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE' };
   if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
   const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(body) });
   const token = (request.headers()['authorization'] || '').replace(/^Bearer /, '');
   if (token !== READER && token !== WRITER) return json(401, { message: 'Bad credentials' });
   const url = new URL(request.url());
+  const [, kind, id] = /^\/repos\/jacagi\/mtg-data\/git\/(ref|refs|commits|trees|blobs)(?:\/(.+))?$/.exec(url.pathname) || [];
+  if (kind && data.dir) {
+    const now = data.now(), asked = data.objects.get(id), body = JSON.parse(request.postData() || '{}'), no = () => json(404, { message: 'Not Found' });
+    if (request.method() === 'GET') {
+      if (kind === 'ref') return id === 'heads/master' ? json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: now.head } }) : no();
+      if (!asked) return no();
+      if (kind === 'commits') return json(200, { sha: id, tree: { sha: asked.tree } });
+      if (kind === 'trees') {
+        return json(200, { sha: id, truncated: false, tree: [{ path: 'data', mode: '040000', type: 'tree', sha: '0' }, ...[...asked].map(([path, sha]) => ({ path, mode: '100644', type: 'blob', sha }))]
+          .filter(f => url.searchParams.get('recursive') || !f.path.includes('/')) });
+      }
+      if ((request.headers()['accept'] || '').includes('raw')) return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/vnd.github.raw+json; charset=utf-8' }, body: asked });
+      return json(200, { sha: id, encoding: 'base64', content: asked.toString('base64') });
+    }
+    if (token !== WRITER) return json(403, { message: 'Resource not accessible by personal access token' });
+    if (request.method() === 'POST' && kind === 'blobs') return json(201, { sha: data.keep(Buffer.from(body.content, body.encoding === 'base64' ? 'base64' : 'utf8')) });
+    if (request.method() === 'POST' && kind === 'trees') {
+      const files = new Map(data.objects.get(body.base_tree));
+      for (const f of body.tree) {
+        if (f.sha === null ? !files.delete(f.path) : !Buffer.isBuffer(data.objects.get(f.sha))) return json(422, { message: 'GitRPC::BadObjectState' });
+        if (f.sha !== null) files.set(f.path, f.sha);
+      }
+      return json(201, { sha: data.keep(files) });
+    }
+    if (request.method() === 'POST' && kind === 'commits') return json(201, { sha: data.keep({ tree: body.tree, parents: body.parents, message: body.message }) });
+    if (request.method() !== 'PATCH' || kind !== 'refs' || id !== 'heads/master') return no();
+    const made = data.objects.get(body.sha);
+    if (!made || !made.message || made.parents.length !== 1) return json(422, { message: 'Object does not exist' });
+    if (made.parents[0] !== now.head || (data.moves && data.moves--)) return json(422, { message: 'Update is not a fast forward' });
+    const next = data.objects.get(made.tree), changed = {};
+    for (const path_ of new Set([...now.files.keys(), ...next.keys()])) {
+      if (now.files.get(path_) === next.get(path_)) continue;
+      changed[path_] = next.get(path_) || null;
+      const at = path.join(data.dir, ...path_.split('/'));
+      if (next.has(path_)) fs.writeFileSync(at, data.objects.get(next.get(path_))); else fs.unlinkSync(at);
+    }
+    data.writes.push({ method: 'COMMIT', message: made.message, changed });
+    if (Object.keys(changed).some(f => /^data\/(decks|raw)\/|^data\/refresh\.txt$/.test(f))) data.workflow(); // its `paths`
+    return json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: body.sha } });
+  }
   const [, file] = /^\/repos\/jacagi\/mtg-data\/contents\/(.+)$/.exec(url.pathname) || [];
   const [, deck] = /^data\/decks\/([^/]+)$/.exec(decodeURIComponent(file || '')) || [];
   const at = file === 'docs/collection.js' ? data.collection : deck && data.dir ? data.deck(deck) : '';
@@ -385,7 +508,7 @@ function scryfall(route, data) {
 // deck to deleting it; or the rules, on made-up decks. They have a browser window and data of
 // their own each, so they run at once.
 async function run(browser, label, options, part) {
-  const data = new Data(label, part && PARTS[part].made && PARTS[part].made());
+  const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
   // The page as GitHub Pages serves it: only the files the workflow publishes.
@@ -402,6 +525,7 @@ async function run(browser, label, options, part) {
   await ctx.route('https://api.scryfall.com/**', route => scryfall(route, data));
 
   const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
   const errors = [], csp = [];
   page.on('console', m => {
     if (m.type() !== 'error') return;
@@ -434,94 +558,97 @@ async function run(browser, label, options, part) {
     data.remove();
   };
 
-  // The token form, then the collection.
-  await page.goto('https://jacagi.github.io/mtg/');
-  await page.waitForSelector('#unlock:not([hidden])', { timeout: 15000 }).catch(() => {});
-  check(`${label}: without a token, only the token form shows`, await page.isVisible('#unlock') && !(await page.isVisible('#tabs')));
-  await shot('01-token');
-  await page.fill('#token', READER);
-  await page.press('#token', 'Enter');
-  const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
-  check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
-  if (loaded && part) {
-    await page.click('#tab-decks');
-    await PARTS[part].check(page, label, data, { shot, wide, hash });
-    return finish();
-  }
-  check(`${label}: the collection fits the screen`, !(await wide()));
-  await shot('02-collection');
-
-  if (loaded) {
-    // A card's panel.
-    await page.locator('#list .tile').first().click();
-    const open = await page.waitForSelector('dialog#card[open]', { timeout: 5000 }).then(() => true, () => false);
-    const text = open ? await page.locator('dialog#card').innerText() : '';
-    check(`${label}: a click on a card opens its panel, with its copies`, open && /In your collection/.test(text));
-    await shot('03-panel');
-    const names = await page.locator('#list .tile .name').evaluateAll(all => all.slice(0, 2).map(n => n.textContent));
-    await page.keyboard.press('ArrowRight');
-    check(`${label}: the arrow keys go on to the next card`, (await page.locator('#card-name').innerText()).toLowerCase() === names[1].toLowerCase(), names);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(400);
-    check(`${label}: Escape closes the panel`, !(await page.isVisible('dialog#card[open]')));
-
-    // The filters: by color, from the overview or the chips, then all off again.
-    const all = await page.locator('#count').innerText();
-    if (await page.isVisible('#show-filters')) await page.click('#show-filters');
-    await page.locator('#colors .chip').first().click();
-    const some = await page.locator('#count').innerText();
-    check(`${label}: a color filters the cards, and shows as chosen`, some !== all && /worth/.test(some)
-      && (await page.getAttribute('#colors .chip', 'aria-pressed')) === 'true' && (await page.getAttribute('#legend button', 'aria-pressed')) === 'true', { all, some });
-    check(`${label}: the filters fit the screen`, !(await wide()));
-    await page.click('#clear');
-    check(`${label}: Clear filters shows every card again`, (await page.locator('#count').innerText()) === all && !(await page.isVisible('#clear')));
-    await page.click('#view-table');
-    check(`${label}: the cards show as a list that fits the screen`, (await page.locator('table#list tbody tr').count()) > 1 && !(await wide()));
-    await shot('03-table');
-    await page.locator('table#list tbody tr .thumb').nth(1).click();
-    check(`${label}: a click anywhere on a row of the list opens its card`, await page.isVisible('dialog#card[open]')
-      && (await page.locator('#card-name').innerText()).toLowerCase() === names[1].toLowerCase());
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(400);
-    await page.click('#view-grid');
-
-    // The decks.
-    await page.click('#tab-decks');
-    await page.waitForTimeout(500);
-    check(`${label}: the Decks tab opens #decks`, (await hash()) === '#decks');
-    check(`${label}: the Decks tab has buttons to make a deck and to import one`, await page.isVisible('#results a[href="#decks/new"]')
-      && await page.isVisible('#results a[href="#decks/new/import"]'));
-    if (deckCount) {
-      const boxes = page.locator('#results a.deck');
-      check(`${label}: the Decks tab shows every deck`, (await boxes.count()) === deckCount, `${await boxes.count()} of ${deckCount}`);
-      check(`${label}: the deck list fits the screen`, !(await wide()));
-      await shot('04-decks');
-      const name = (await boxes.first().locator('h2').innerText()).trim();
-      await boxes.first().click();
-      await page.waitForSelector('#deckhero h1', { timeout: 5000 }).catch(() => {});
-      const title = (await page.locator('#deckhero h1').innerText().catch(() => '')).trim();
-      check(`${label}: a deck opens at its own address, with its name`,
-        (await hash()).startsWith('#decks/') && title.toLowerCase() === name.toLowerCase(), `${await hash()} "${title}"`);
-      check(`${label}: the deck shows its cards in sections`, (await page.locator('#results .dsec').count()) > 0);
-      check(`${label}: the deck fits the screen`, !(await wide()));
-      await shot('05-deck');
-      await page.goBack();
-      await page.waitForTimeout(500);
-      check(`${label}: Back returns to the deck list`, (await hash()) === '#decks');
-    } else {
-      check(`${label}: with no decks, the Decks tab says so`, /No decks yet/.test(await page.locator('#results').innerText()));
-      await shot('04-decks');
+  // What to check once the page is open. If it stops halfway, such as at a button that isn't there, that
+  // is a failure too, and the other checks still say how they went.
+  const steps = async () => {
+    // The token form, then the collection.
+    await page.goto('https://jacagi.github.io/mtg/');
+    await page.waitForSelector('#unlock:not([hidden])', { timeout: 15000 }).catch(() => {});
+    check(`${label}: without a token, only the token form shows`, await page.isVisible('#unlock') && !(await page.isVisible('#tabs')));
+    await shot('01-token');
+    await page.fill('#token', READER);
+    await page.press('#token', 'Enter');
+    const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
+    check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
+    if (loaded && part) {
+      if (part !== 'update') await page.click('#tab-decks');
+      return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
+    check(`${label}: the collection fits the screen`, !(await wide()));
+    await shot('02-collection');
 
-    if (REPO) await importLists(page, label, data, { shot, wide, hash });
+    if (loaded) {
+      // A card's panel.
+      await page.locator('#list .tile').first().click();
+      const open = await page.waitForSelector('dialog#card[open]', { timeout: 5000 }).then(() => true, () => false);
+      const text = open ? await page.locator('dialog#card').innerText() : '';
+      check(`${label}: a click on a card opens its panel, with its copies`, open && /In your collection/.test(text));
+      await shot('03-panel');
+      const names = await page.locator('#list .tile .name').evaluateAll(all => all.slice(0, 2).map(n => n.textContent));
+      await page.keyboard.press('ArrowRight');
+      check(`${label}: the arrow keys go on to the next card`, (await page.locator('#card-name').innerText()).toLowerCase() === names[1].toLowerCase(), names);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      check(`${label}: Escape closes the panel`, !(await page.isVisible('dialog#card[open]')));
 
-    // Back to the collection.
-    await page.click('#tab-collection');
-    await page.waitForTimeout(500);
-    check(`${label}: the Collection tab shows the collection again`,
-      (await hash()) === '' && (await page.locator('#list .tile').count()) > 0);
-  }
+      // The filters: by color, from the overview or the chips, then all off again.
+      const all = await page.locator('#count').innerText();
+      if (await page.isVisible('#show-filters')) await page.click('#show-filters');
+      await page.locator('#colors .chip').first().click();
+      const some = await page.locator('#count').innerText();
+      check(`${label}: a color filters the cards, and shows as chosen`, some !== all && /worth/.test(some)
+        && (await page.getAttribute('#colors .chip', 'aria-pressed')) === 'true' && (await page.getAttribute('#legend button', 'aria-pressed')) === 'true', { all, some });
+      check(`${label}: the filters fit the screen`, !(await wide()));
+      await page.click('#clear');
+      check(`${label}: Clear filters shows every card again`, (await page.locator('#count').innerText()) === all && !(await page.isVisible('#clear')));
+      await page.click('#view-table');
+      check(`${label}: the cards show as a list that fits the screen`, (await page.locator('table#list tbody tr').count()) > 1 && !(await wide()));
+      await shot('03-table');
+      await page.locator('table#list tbody tr .thumb').nth(1).click();
+      check(`${label}: a click anywhere on a row of the list opens its card`, await page.isVisible('dialog#card[open]')
+        && (await page.locator('#card-name').innerText()).toLowerCase() === names[1].toLowerCase());
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      await page.click('#view-grid');
 
+      // The decks.
+      await page.click('#tab-decks');
+      await page.waitForTimeout(500);
+      check(`${label}: the Decks tab opens #decks`, (await hash()) === '#decks');
+      check(`${label}: the Decks tab has buttons to make a deck and to import one`, await page.isVisible('#results a[href="#decks/new"]')
+        && await page.isVisible('#results a[href="#decks/new/import"]'));
+      if (deckCount) {
+        const boxes = page.locator('#results a.deck');
+        check(`${label}: the Decks tab shows every deck`, (await boxes.count()) === deckCount, `${await boxes.count()} of ${deckCount}`);
+        check(`${label}: the deck list fits the screen`, !(await wide()));
+        await shot('04-decks');
+        const name = (await boxes.first().locator('h2').innerText()).trim();
+        await boxes.first().click();
+        await page.waitForSelector('#deckhero h1', { timeout: 5000 }).catch(() => {});
+        const title = (await page.locator('#deckhero h1').innerText().catch(() => '')).trim();
+        check(`${label}: a deck opens at its own address, with its name`,
+          (await hash()).startsWith('#decks/') && title.toLowerCase() === name.toLowerCase(), `${await hash()} "${title}"`);
+        check(`${label}: the deck shows its cards in sections`, (await page.locator('#results .dsec').count()) > 0);
+        check(`${label}: the deck fits the screen`, !(await wide()));
+        await shot('05-deck');
+        await page.goBack();
+        await page.waitForTimeout(500);
+        check(`${label}: Back returns to the deck list`, (await hash()) === '#decks');
+      } else {
+        check(`${label}: with no decks, the Decks tab says so`, /No decks yet/.test(await page.locator('#results').innerText()));
+        await shot('04-decks');
+      }
+
+      if (REPO) await importLists(page, label, data, { shot, wide, hash });
+
+      // Back to the collection.
+      await page.click('#tab-collection');
+      await page.waitForTimeout(500);
+      check(`${label}: the Collection tab shows the collection again`,
+        (await hash()) === '' && (await page.locator('#list .tile').count()) > 0);
+    }
+  };
+  await steps().catch(e => check(`${label}: the check gets to its end`, false, String(e.stack || e).replace(/\x1b\[\d+m/g, '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 5).join(' ')));
   await finish();
 }
 
@@ -1034,19 +1161,176 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
   check(`${label}: the deck as a list goes without them`, !(await page.locator('#results .curve').count()));
 }
 
+// Updates a made-up collection: with a newer export in place of the older one, with a small one beside
+// it, which it takes out again, and with new prices.
+async function checkUpdate(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 15000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).first().innerText().then(t => t.replace(/\s+/g, ' ').trim(), () => '');
+  const button = (name, exact = true) => page.getByRole('button', { name, exact }).click();
+  const give = (name, body) => page.setInputFiles('#up-file', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+  const has = (selector, words) => until(([s, w]) => [...document.querySelectorAll(s)].some(n => n.textContent.replace(/\s+/g, ' ').includes(w)), [selector, words]);
+  const shows = words => until(w => document.getElementById('headline').textContent.replace(/\s+/g, ' ').trim().startsWith(w), words, 30000);
+  const raw = name => path.join(data.dir, 'data', 'raw', name);
+  const files = () => fs.readdirSync(raw('')).sort().join(', ');
+  const boxes = () => page.locator('.update fieldset label').evaluateAll(all => all.map(l => `${l.querySelector('input').checked ? '✓' : '–'} ${l.textContent}`).join(', '));
+  const changes = () => page.locator('.update .result dl').evaluateAll(all => all.map(dl => [...dl.children].map(c => c.textContent).join(' | ')).join(''));
+  const previewed = () => until(() => !!document.querySelector('.update .result .sum'));
+  const last = () => data.writes[data.writes.length - 1] || { changed: {} };
+  const changed = () => Object.entries(last().changed).sort().map(([f, sha]) => `${sha ? 'saves' : 'deletes'} ${f}`).join(', ');
+  const today = new Date().toISOString().slice(0, 10);
+  const [older, scans] = Object.keys(EXPORTS);
+
+  check(`${label}: the collection adds up its exports, without the cards on ManaBox lists`, await shows('63 cards'), await text('#headline'));
+  await page.click('#to-update');
+  check(`${label}: Update opens a view of its own`, (await hash()) === '#update' && (await page.isVisible('#results .dropbox button')) && !(await page.isVisible('#headline'))
+    && (await page.getAttribute('#tab-collection', 'aria-current')) === 'page');
+  check(`${label}: it says what the collection is built from`, (await text('.update .files')) === `${scans} 3 cards Take it out ${older} 60 cards Take it out`, await text('.update .files'));
+  check(`${label}: and what the build noticed`, /left out the 4 cards on ManaBox lists \(Wishes\)/.test(await text('.update .noted .warn')), await text('.update .noted'));
+  check(`${label}: updating the collection fits the screen`, !(await wide()));
+  await shot('21-update');
+
+  // Files that hold no collection, and the export that is here already.
+  for (const [what, name, body, says] of [
+    ['a picture', 'photo.png', [137, 80, 78, 71, 0, 0, 0, 13], "It isn't a CSV or JSON file."],
+    ['a deck list', 'deck.txt', '1 Check Elf\n4 Check Cat\n', 'deck.txt looks like a deck list'],
+    ['a table of other things', 'prices.csv', 'Date,Price\n2026-01-02,1\n', 'no column with the names'],
+    ['half a file', 'half.json', '[{"name": "Check Elf"', "It isn't valid JSON."],
+    ['an empty export', 'empty.csv', moxfield([]), 'There are no cards in it.'],
+    ['the same export', 'again.csv', EXPORTS[older], `This export is in the collection already, as ${older}.`],
+  ]) {
+    await give(name, body);
+    check(`${label}: ${what} is not taken, and the page says why`, (await has('.estatus.bad', says)) && !(await page.isVisible('.update .result')), await text('.estatus'));
+  }
+
+  await give('deck.txt', '1 Check Elf\n4 Check Cat\n');
+  await button('Import it as a deck');
+  check(`${label}: and a deck list goes to where decks are imported`, (await until(() => location.hash === '#decks/new')) && (await has('#results .erow', 'Check Cat')), await hash());
+  await page.goBack();
+  await until(() => !!document.querySelector('.update .dropbox'));
+
+  // Odd exports, which the page and mtg-data's build must read as the same cards. Without a check mark,
+  // what the page says is added is all that it read.
+  const odd = [
+    ['odd.csv', '\ufeffsep=;\r\n\r\nCard Name;Qty;Edition;Number;Printing;Binder Type;Notes\r\n"Check Elf";2;TST;2;foil;binder;"two\r\nlines; and ""quotes"""\r\n Check Cat ;;tst;3;;LIST;\r\n'
+      + 'Check Half // Check Other Half; "1,0";tst;6;Etched;;\r\nCheck Rock;0;tst;7;;;\r\n;3;tst;7;;;\r\nCheck Plains;x;tst;12;;;\r\n\r\nCheck Elf;1;Check Set;2;normal'],
+    ['odd.json', JSON.stringify({ version: 3, binders: [
+      { name: 'Trades', type: 'binder', cards: [{ quantity: 2, foil: true, card: { name: 'Check Elf', set: 'tst', collector_number: 2 } }, { count: 0, name: 'Check Rock', set: 'tst' }, { name: 'Check Cat', setCode: 'TST', colors: ['G'] }] },
+      { name: 'Wishes', type: 'list', cards: [{ quantity: 4, name: 'Check Titan', set: 'tst' }] }, { name: 'Notes', entries: [{ name: 'Not a card' }] }] })],
+    ['later.csv', manabox([[2, 2, 'foil', 'near_mint', 'en', 'Later', 'list']])],
+    ['moxfield_wants.csv', moxfield([[1, 21]])],
+  ];
+  const meant = await data.readExports(odd), read = [];
+  for (const [name, body] of odd) {
+    await give(name, body);
+    await has('.update div.files', name);
+    await previewed();
+    for (const box of await page.locator('.update fieldset input').all()) await box.uncheck();
+    const [title, list = ''] = (await changes()).split(' | ');
+    read.push(Object.fromEntries(title.startsWith('Added') ? list.split(', ').map(c => { const [n, qty = '1'] = c.split(' ×'); return [n, +qty]; }) : []));
+    const doubt = { 'later.csv': 'It is a ManaBox list', 'moxfield_wants.csv': 'cards you want' }[name];
+    if (doubt) check(`${label}: ${name} has cards you may not have, and the page says so`, await has('.update .result .warn', doubt), await text('.update .result'));
+  }
+  check(`${label}: the page reads exports as mtg-data's build does`, meant.length === odd.length && meant.every((m, i) => Object.keys(m).length > 0 && JSON.stringify(Object.entries(m).sort()) === JSON.stringify(Object.entries(read[i]).sort())), { meant, read });
+
+  // A newer export, in place of the older one: two cards more, two gone, and three in another way.
+  const newer = 'moxfield_haves_2026-02-03-0405Z.csv', body = '\ufeff' + moxfield([[4, 2], [3, 3], [3, 4], [1, 5], [1, 6], [2, 7, 'foil'], [1, 9], [1, 10, 'foil', 'Played'], [20, 12], [20, 13], [2, 14], [1, 1], [3, 17]]);
+  await give(newer, body);
+  await has('.update div.files', newer);
+  await previewed();
+  check(`${label}: a newer export replaces the older one of the same cards, and no other`, (await boxes()) === `– ${scans} 3 cards, ✓ ${older} 60 cards`, await boxes());
+  check(`${label}: before saving, the page shows what changes`, (await text('.update .sum')) === 'The collection goes from 63 to 65 cards.'
+    && (await changes()) === 'Added: 4 cards | Check Chief, Check Foothills ×3 | Gone: 2 cards | Check Rite, Check Titan | Changed: 3 cards, in printing, finish, language or condition | Check Rock ×2, Check Shock',
+  [await text('.update .sum'), await changes()]);
+  await page.click('#cur-USD');
+  await page.click('#cur-EUR');
+  check(`${label}: the preview fits the screen, and stays when the currency changes`, !(await wide()) && (await page.isVisible('.update .sum')));
+  await shot('22-update-preview');
+  await page.locator('.update fieldset label').nth(1).click();
+  check(`${label}: with both kept, it says that most cards would count twice`, (await text('.update .sum')) === 'The collection goes from 63 to 125 cards.' && (await has('.update .result .warn', 'Most of these cards are here already')), await text('.update .result'));
+  await page.locator('.update fieldset label').nth(1).click();
+
+  // Saving it: first with a token that can only read, then with one that can write, while the branch moves.
+  await button('Update the collection');
+  check(`${label}: a token that can only read asks for one that can save`, (await has('.estatus.bad', "GitHub won't let it save")) && !data.writes.length, await text('.estatus'));
+  data.moves = 1;
+  data.takes = 5000; // so that the page looks once before the build is there
+  await page.fill('.estatus input', WRITER);
+  await button('Use this token');
+  check(`${label}: saving goes back to the collection, which says that it is on its way`, (await until(() => location.hash === '')) && (await has('#saving', 'Updating the collection.')), await text('#saving'));
+  await shot('23-update-saving');
+  check(`${label}: one commit puts the new export in place of the older one, and asks for new prices`, data.writes.length === 1 && !data.moves
+    && last().message === `Update the collection from ${newer}` && changed() === `deletes data/raw/${older}, saves data/raw/${newer}, saves data/refresh.txt`, data.writes);
+  check(`${label}: the export is saved as it is`, fs.readFileSync(raw(newer), 'utf8') === body && fs.readFileSync(path.join(data.dir, 'data', 'refresh.txt'), 'utf8').startsWith(`New prices wanted on ${today} at `));
+  check(`${label}: once it is built, the page shows it by itself, and says so`, (await shows('65 cards')) && (await has('#saving', 'The collection is updated.')), await text('#saving'));
+  data.takes = 1500;
+  await page.click('#saving a');
+  check(`${label}: with a way to what the build noticed, and prices that are of today`, (await hash()) === '#update' && (await text('.update .files')).includes(newer)
+    && (await page.locator('.update .prices button').isDisabled()) && /new ones tomorrow/.test(await text('.update .prices')), await text('.update .prices'));
+
+  // Exports that change on GitHub before it is saved.
+  await give('Few.csv', manabox([[1, 2], [1, 3]]));
+  await previewed();
+  fs.writeFileSync(raw('Elsewhere.csv'), manabox([[1, 18]]));
+  await button('Update the collection');
+  check(`${label}: exports that changed meanwhile are shown before anything is saved`, (await has('.estatus.bad', 'changed meanwhile')) && data.writes.length === 1
+    && (await boxes()) === `– Elsewhere.csv 1 card, – ${scans} 3 cards, – ${newer} 62 cards`, [await text('.estatus'), await boxes()]);
+  fs.unlinkSync(raw('Elsewhere.csv'));
+  await button('Cancel');
+  check(`${label}: Cancel leaves everything as it was`, (await page.isVisible('.update .dropbox')) && !(await text('.estatus')) && data.writes.length === 1);
+
+  // An export of a few cards, with the name of one that stays, dropped on the collection.
+  await page.click('#tab-collection');
+  const drop = await page.evaluateHandle(([name, text]) => {
+    const files = new DataTransfer();
+    files.items.add(new File([text], name));
+    return files;
+  }, [scans, manabox([[2, 20], [1, 21, 'foil']])]);
+  await page.dispatchEvent('#results', 'dragover', { dataTransfer: drop });
+  const invited = await page.evaluate(() => getComputedStyle(document.body, '::after').content);
+  await page.dispatchEvent('#results', 'drop', { dataTransfer: drop });
+  await previewed();
+  check(`${label}: a file dropped on the collection opens there, and is added beside the others`, invited.includes('Drop the export here') && (await hash()) === '#update'
+    && (await boxes()) === `– ${scans} 3 cards, – ${newer} 62 cards` && (await text('.update .sum')) === 'The collection goes from 65 to 68 cards.', { invited, boxes: await boxes(), sum: await text('.update .sum') });
+  await page.locator('.update fieldset label').nth(1).click();
+  check(`${label}: it warns when most cards would go`, await has('.update .result .warn', '62 cards of 65 go.'), await text('.update .result'));
+  await page.locator('.update fieldset label').nth(1).click();
+  await button('Update the collection');
+  check(`${label}: it is saved under a name of its own`, (await shows('68 cards')) && changed() === 'saves data/raw/ManaBox_Collection 2.csv', [changed(), files()]);
+  await page.click('#to-update');
+  await button('Take it out: ManaBox_Collection 2.csv');
+  await button('Keep it');
+  check(`${label}: an export is only taken out after a yes`, !(await text('.estatus')) && data.writes.length === 2);
+  await button('Take it out: ManaBox_Collection 2.csv');
+  await shot('24-update-take-out');
+  await page.locator('.estatus').getByRole('button', { name: 'Take it out' }).click();
+  check(`${label}: and then its cards go`, (await shows('65 cards')) && changed() === 'deletes data/raw/ManaBox_Collection 2.csv' && files() === `${scans}, ${newer}`, [changed(), files()]);
+
+  // New prices alone, once these are old, on a page that opens at this view.
+  await page.click('#to-update');
+  await data.age();
+  await page.reload();
+  await until(() => !!document.querySelector('.update .prices'));
+  const price = await text('#pricedate');
+  await button('Update the prices');
+  check(`${label}: new prices are asked for, and the page says that they are on their way`, (await has('#saving', 'Updating the prices.')) && changed() === 'saves data/refresh.txt', [await text('#saving'), changed()]);
+  check(`${label}: and shows them once they are here`, (await until(old => document.getElementById('pricedate').textContent !== old, price, 30000)) && (await has('#saving', 'The prices are updated.')), [price, await text('#pricedate'), await text('#saving')]);
+  await data.building;
+}
+
 // The parts of the check that run on their own, and the made-up collection they open.
 const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
   editor: { check: editDecks },
+  update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
 
 (async () => {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    await Promise.all(screens.flatMap(([label, options]) => [run(browser, label, options), run(browser, `${label} rules`, options, 'rules'), run(browser, `${label} statistics`, options, 'mana'),
-      ...(REPO ? [run(browser, `${label} editor`, options, 'editor')] : [])]));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
   }

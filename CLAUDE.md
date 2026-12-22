@@ -13,15 +13,15 @@ built yet. Read them before you start.
 
 The page fetches `docs/collection.js` from that repository's `master` through GitHub's
 API, in the browser, with an access token the owner enters once per browser. The token is
-for that repository only, with Contents set to "Read and write" so that the deck editor
-can save, or to "Read-only" in a browser that only looks. The page keeps it in
+for that repository only, with Contents set to "Read and write" so that the page can save
+decks and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
 where the deck editor looks cards up, and nowhere else. localStorage also keeps the
 visitor's choice of sort, view, currency and app to export for (`mtg-collection.sort`,
 `.view`, `.currency` and `.export`), and whether a deck's statistics are open (`.stats`). On
 localhost the page reads `collection.js` beside it
-instead, for previews (`.gitignore` keeps that copy out of git), and can't save decks.
+instead, for previews (`.gitignore` keeps that copy out of git), and can't save anything.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
 that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
@@ -29,9 +29,9 @@ the arrow keys and a swipe go through the cards that were listed (`openCard(g, l
 Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a step to the
 browser's history, so the back button, or a phone's back gesture, closes it.
 
-The page has two parts, each with its own address: the collection (no `#`) and the
-decks, `#decks` for the list and `#decks/<id>` for one deck, where `<id>` is the deck's
-`id` in collection.js. Going from one to another adds a step to the history
+The page has two parts, each with its own address: the collection (no `#`), with `#update`
+to update it, and the decks, `#decks` for the list and `#decks/<id>` for one deck, where
+`<id>` is the deck's `id` in collection.js. Going from one to another adds a step to the history
 (`pushState`), and `popstate` draws the part the address names, so the back button
 works there too. The decks come from `decks` and `deckCards` in collection.js; a deck
 counts a card as in the collection if the collection has it in any printing or language
@@ -58,6 +58,34 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
   if it doesn't, a drawn card in its colors shows its name (`art`).
 - **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
   allows no `data:` pictures.
+
+## Updating the collection
+
+The owner asked for it on December 22, 2026. `#update` (`renderUpdate`) takes a new export,
+shows what changes, and saves it in `data/raw/` of jacagi/mtg-data, whose README.md says how
+it works for the owner ("Updating the collection").
+
+- **Reading.** `readExport` repeats mtg-data's `mtgdata/parse.py` in JavaScript, so change
+  both sides together. The build stops at an export that it can't read, so the page has to
+  turn it down first.
+- **Comparing.** The page compares with the exports that are on GitHub at that moment, read by
+  their IDs (`filesNow`), and not with collection.js, which may be older. It compares by name,
+  and then by printing, finish, language and condition (`changesOf`), whose names differ
+  between the apps (`langKeys`, `wear`). An export here is checked to be replaced if the new
+  one has at least half of its cards. The visitor can change that.
+- **Saving.** `commit` puts all the changes in one commit, through GitHub's Git database API:
+  the new files, a tree with them, the commit, and the branch moved to it. If the branch moved
+  meanwhile, GitHub turns that down (422), and `commit` starts again on top, four times at
+  most. The export is saved byte for byte. If the exports there are no longer the ones that
+  the page showed, it shows the changes again instead of saving.
+- **Prices.** `data/refresh.txt` asks mtg-data's build to get every card again. The page writes
+  it with each export, or alone from "Update the prices", but only when the prices are from
+  before today, in UTC. It has the time too, because the workflow only starts if the file
+  changes.
+- **Waiting** goes as for a deck (see "The deck editor"). Once it is built, the page loads
+  again, unless the visitor is in the middle of something, and links back here if the build
+  has a warning (`notes` in collection.js).
+- A file dropped on the collection comes here, and one dropped on the decks is a deck list.
 
 ## The rules of the formats
 
@@ -145,8 +173,9 @@ in `index.html`). The collection's figures and filters are hidden there.
   the save, and the page tries again. When the token can't write, it asks for a new one
   (`WRITE_TOKEN` is the link that fills in GitHub's form; README.md has the same link).
 - **Waiting.** A save starts the workflow `.github/workflows/build.yml` in mtg-data, which
-  builds the collection again in some 15 seconds. `mtg-collection.saving` lists the decks
-  this browser waits for, for up to 30 minutes. The page fetches collection.js every few
+  builds the collection again in some 15 seconds. `mtg-collection.saving` lists what this
+  browser waits for, for up to 30 minutes: decks, exports and prices (`isIn` says when each
+  is there). The page fetches collection.js every few
   seconds until it has them, then loads again to show the deck, or offers to, if the
   visitor has gone to another part of the page. `mtg-collection.saved` carries the
   message over that. A deck can't be edited again while its last save is being built.
@@ -162,21 +191,24 @@ The owner wants every step done for them: never ask them to run a command, move 
 or merge.
 
 - Before merging a change to `index.html`, check it in a browser with
-  `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as
-  Claude Code's cloud sessions have, and Python. It opens the page as if it were online,
-  stands in for GitHub's and Scryfall's APIs, and goes through the token form, the
-  collection, a card's panel, the filters, the decks and one deck, on a computer screen and
-  on a phone screen. It also imports lists as other apps write them (`FOREIGN`: add one for
-  each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
-  copy of mtg-data that it builds after each save, as the workflow there does. And it checks
-  the formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
-  rule), and the statistics on others (`MANA_DECKS`). The eight runs go at once, so it takes
-  some 35 seconds. It fails on script errors, Content Security Policy reports (a new host for
-  pictures, fonts or data must be added to the policy), missing files and pages wider than the
-  screen. Look at the screenshots it keeps, then check what your change does.
+  `node tools/check-page.js <path to mtg-data>`. It needs Playwright with Chromium, as Claude
+  Code's cloud sessions have, and Python. It opens the page as if it were online, stands in
+  for GitHub's and Scryfall's APIs, and goes through the token form, the collection, a
+  card's panel, the filters, the decks and one deck, on a computer screen and on a phone
+  screen. It also imports lists as other apps write them (`FOREIGN`: add one for each new
+  format), and makes, saves, exports, changes and deletes a deck, in a temporary copy of
+  mtg-data that it builds after each save, as the workflow there does. It checks the
+  formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
+  rule), and the statistics on others (`MANA_DECKS`). And it updates a made-up collection
+  with new exports, and asks for new prices (`checkUpdate`). The ten runs go at once, so it
+  takes some 35 seconds. While you work on one part, name it after the folder for the
+  screenshots, such as `update`, and run them all before merging. It fails on script errors,
+  Content Security Policy reports (a new host for pictures, fonts or data must be added to
+  the policy), missing files and pages wider than the screen. Look at the screenshots it
+  keeps, then check what your change does.
 - It can't show that GitHub takes a save: only the owner's token can, on the page itself.
-  After changing how the page saves, ask the owner to save a deck and tell you what the
-  page says.
+  After changing how the page saves, ask the owner to save a deck, or to update the prices,
+  and tell you what the page says.
 - Its screenshots show the collection, so it keeps them outside this repository. Never
   commit them or a copy of the collection.
 - To test with other decks, use a copy of mtg-data outside both repositories: add deck
