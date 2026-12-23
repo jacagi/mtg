@@ -2,8 +2,8 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `editor` and `update`: all of them, unless some are
-// named, as while working on one.
+// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `editor` and `update`: all of them, unless some
+// are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -12,7 +12,7 @@
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
 // checks what the page says of decks that keep or break their format's rules, and how the editor
 // marks them, a deck's statistics, there and in the editor, and what the editor suggests from the
-// collection: all of made-up cards.
+// collection: all of made-up cards. And the curve of what the collection was worth, for made-up days.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -299,6 +299,24 @@ const ideasCollection = () => {
   D.items = D.items.filter(i => i.card !== D.cards.find(c => c.name === 'Check Dream').id);
   return D;
 };
+// What a made-up collection was worth: the day, its cards, their value in euros and in dollars, and how much
+// of what changed since the day before came from prices. There is no line for March 4.
+const DAYS = [['2026-03-01', 100, 50, 60, 0, 0], ['2026-03-02', 100, 52.5, 61, 2.5, 1], ['2026-03-03', 100, 52.5, 61, 0, 0],
+  ['2026-03-05', 130, 61, 72, -1.5, 0], ['2026-03-06', 120, 58, 70, 0, 1]];
+const daysOf = rows => rows.map(([day, cards, eur, usd, eur_from_prices, usd_from_prices]) => ({ day, cards, eur, usd, eur_from_prices, usd_from_prices }));
+// So many days up to March 6, with a value that goes up and down around one, and a card more every tenth day.
+const manyDays = (count, around = 100) => {
+  const at = i => Math.round(around * (100 + 20 * Math.sin(i / 9) + 5 * Math.sin(i))) / 100, came = i => i % 10 === 9;
+  return daysOf(Array.from({ length: count }, (_, i) => {
+    const moved = i && !came(i) ? +(at(i) - at(i - 1)).toFixed(2) : 0;
+    return [new Date(Date.UTC(2026, 2, 6 - (count - 1 - i))).toISOString().slice(0, 10), 100 + Math.floor((i + 1) / 10), at(i), at(i), moved, moved];
+  }));
+};
+const valueCollection = () => {
+  const D = collectionOf([['Check Dear', { eur: 46.1, usd: 58.1 }], ['Check Cheap', { eur: .1, usd: .1 }]].map(([name, prices]) => ({ name, prices, type_line: 'Creature — Elf', colors: ['G'], color_identity: ['G'], cmc: 1 })), [], 'value');
+  D.items[1].qty = 119;
+  return { ...D, value: daysOf(DAYS) };
+};
 const collectionOf = (made, decks, prefix) => {
   const id = i => `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`;
   const all = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
@@ -360,7 +378,10 @@ class Data {
         cards: Object.fromEntries(known.map(c => [c.id, { ...c, fetched: '2026-01-02' }])),
         lookups: Object.fromEntries(known.map(c => [`set:tst:${c.collector_number}`, c.id])),
       }));
-      execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
+      const build = () => execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir }), days = path.join(this.dir, 'data', 'value.csv');
+      build();
+      fs.writeFileSync(days, fs.readFileSync(days, 'utf8').replace(/^2.{9}/m, '2026-01-02')); // as if it had been built that day
+      build();
       return;
     }
     if (made) {
@@ -655,7 +676,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (part !== 'update') await page.click('#tab-decks');
+      if (part !== 'update' && part !== 'value') await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -694,6 +715,22 @@ async function run(browser, label, options, part) {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(400);
       await page.click('#view-grid');
+
+      // What it was worth: the build adds up the last day as the page does the cards.
+      const days = readCollection(data.collection).value || [], said = {};
+      for (const currency of ['USD', 'EUR']) {
+        await page.click(`#cur-${currency}`);
+        said[currency] = +(await page.locator('#headline').innerText()).split(/worth about/i)[1].replace(/\D/g, '');
+      }
+      check(`${label}: the last day is worth what the headline says, in euros and in dollars`, days.length > 0
+        && Object.entries(said).every(([currency, worth]) => Math.abs(days[days.length - 1][currency.toLowerCase()] - worth) < .51), { said, last: days[days.length - 1] });
+      if (days.length > 1) {
+        await page.click('#trend');
+        await page.waitForSelector('.plot path', { timeout: 5000 }).catch(() => {});
+        check(`${label}: the line under the headline opens the value over time`, (await hash()) === '#value' && await page.isVisible('.plot path') && !(await wide()));
+        await shot('26-value-here');
+        await page.click('#results .back');
+      }
 
       // The decks.
       await page.click('#tab-decks');
@@ -1364,6 +1401,148 @@ async function checkIdeas(page, label, data, { shot, wide, hash }) {
   check(`${label}: the deck as a list goes without them`, !(await page.isVisible('.ideas')));
 }
 
+// What a made-up collection was worth: the line under the headline, the figures, the curve with its box, the
+// periods and the table, for the days above and for many more, or none.
+async function checkValue(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).first().innerText({ timeout: 2000 }).then(t => t.replace(/\s+/g, ' ').trim(), () => '');
+  const phone = label.startsWith('phone'), D = readCollection(data.collection), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const open = async value => { // the page again, with other days
+    fs.writeFileSync(data.collection, `window.COLLECTION = ${JSON.stringify({ ...D, value })};\n`);
+    await page.reload();
+    await until(() => !!document.querySelector('#list .tile, .worth'));
+  };
+  const line = () => page.locator('#trend').textContent();
+  const figures = () => page.locator('.worth .figures > div').evaluateAll(all => all.map(d => [...d.children].map(c => c.textContent).join(' ')));
+  const box = () => page.evaluate(() => getComputedStyle(document.querySelector('.tip')).display === 'none' ? null : [...document.querySelector('.tip').children].map(n => n.textContent));
+  const rows = () => page.locator('.daily tr').evaluateAll(all => all.map(tr => [...tr.children].map(c => c.textContent).join(' | ')));
+  // The curve as it is drawn: its points, and what stands beside it and under it.
+  const drawn = () => page.evaluate(() => {
+    const plot = document.querySelector('.plot'), at = plot.getBoundingClientRect(), num = (n, k) => +n.getAttribute(k);
+    const words = [...plot.querySelectorAll('svg text')].map(t => { const r = t.getBoundingClientRect(); return { says: t.textContent, left: r.left - at.left, right: r.right - at.left, y: num(t, 'y') - 4.5, up: t.getAttribute('text-anchor') === 'end' }; });
+    return { width: at.width, points: plot.querySelector('path').getAttribute('d').slice(1).split('L').map(p => p.split(' ').map(Number)), amounts: words.filter(w => w.up), dates: words.filter(w => !w.up),
+      came: [...plot.querySelectorAll('.came')].map(c => num(c, 'cx')), last: num(plot.querySelector('.last'), 'cx'), caption: plot.nextSibling.hidden ? '' : plot.nextSibling.textContent };
+  });
+  const near = (a, b, by = .2) => Math.abs(a - b) <= by;
+
+  check(`${label}: a line under the headline says what changed since the day before, by its date`, /worth about €58$/i.test(await text('#headline')) && (await line()) === 'Value over time: −€3.00 since Mar 5', [await text('#headline'), await line()]);
+  await page.click('#trend');
+  await until(() => !!document.querySelector('.plot path'));
+  check(`${label}: it opens a view of its own`, (await hash()) === '#value' && !(await page.isVisible('#headline')) && (await page.getAttribute('#tab-collection', 'aria-current')) === 'page' && (await page.title()).startsWith('Value over time · '), await page.title());
+  check(`${label}: with what the cards are worth, and what came from prices and what from cards`, same(await figures(), ['On Mar 6, 2026 €58.00', 'Since Mar 1, 2026 +€8.00', 'From prices +€1.00', 'From cards (20 more) +€7.00']), await figures());
+  const curve = await drawn(), values = DAYS.map(d => d[2]), times = DAYS.map(d => Date.parse(d[0]) / 864e5 - Date.parse(DAYS[0][0]) / 864e5), [first, last] = [curve.points[0], curve.points[4]];
+  check(`${label}: the curve has each day at its place in time, with a gap where there is none`, curve.points.length === 5 && curve.points.every(([x], i) => near(x, first[0] + (last[0] - first[0]) * times[i] / 5)) && near(curve.last, last[0]), curve.points);
+  const [low, high] = [curve.amounts[0], curve.amounts[curve.amounts.length - 1]].map(a => [+a.says.replace('€', ''), a.y]);
+  check(`${label}: and at its value on the scale beside it`, curve.points.every(([, y], i) => near(y, low[1] + (high[1] - low[1]) * (values[i] - low[0]) / (high[0] - low[0]))) && low[0] <= 50 && high[0] >= 61, { points: curve.points, low, high });
+  check(`${label}: with a dot on the days when cards came or went`, same(curve.came.map(x => Math.round(x)), [3, 4].map(i => Math.round(curve.points[i][0]))) && curve.caption === 'Cards came or went that day', curve);
+  check(`${label}: with a week or less, there are no periods to choose from`, !(await page.locator('.worth .seg').count()));
+  check(`${label}: the value over time fits the screen`, !(await wide()));
+  await shot('27-value');
+
+  // The box of a day, by the mouse or a finger, and by the keys.
+  const boxes = [['€50.00', 'Mar 1, 2026', '100 cards'], ['€52.50', 'Mar 2, 2026', '+€2.50 from prices', '100 cards'], ['€52.50', 'Mar 3, 2026', '€0.00 from prices', '100 cards'],
+    ['€61.00', 'Mar 5, 2026', '−€1.50 from prices', '+€10.00 from cards', '130 cards (30 more)'], ['€58.00', 'Mar 6, 2026', '€0.00 from prices', '−€3.00 from cards', '120 cards (10 fewer)']];
+  const size = page.viewportSize(), drawnFor = width => page.setViewportSize({ width, height: size.height }).then(() =>
+    until(w => innerWidth === w && Math.abs(document.querySelector('.plot svg').getAttribute('width') - document.querySelector('.plot').clientWidth) < 1, width));
+  if (phone) await drawnFor(320);
+  // Points at a place in the curve, and says where the line and the box are then.
+  const point = async x => {
+    const place = await page.locator('.plot').boundingBox(), at = [place.x + x, place.y + 90];
+    if (phone) await page.touchscreen.tap(...at); else await page.mouse.move(...at);
+    return page.evaluate(() => {
+      const [tip, plot] = ['.tip', '.plot'].map(s => document.querySelector(s).getBoundingClientRect());
+      return { hair: +document.querySelector('.cross line').getAttribute('x1'), left: tip.left - plot.left, right: tip.right - plot.left, inside: tip.width > 0 && tip.left >= plot.left - .5 && tip.right <= plot.right + .5 };
+    });
+  };
+  const says = [];
+  for (const [x] of (await drawn()).points) {
+    const at = await point(x + 5);
+    says.push(await box());
+    if (!near(at.hair, x) || !at.inside || !phone && at.left < x + 8 && at.right > x - 8) says.push(['at another day, over it, or outside', x, at]);
+  }
+  check(`${label}: a day's box says what it was worth, and what came from prices and cards`, same(says, boxes), says);
+  await shot('28-value-day');
+  if (phone) await drawnFor(size.width);
+  else {
+    await page.mouse.move(400, 100);
+    check(`${label}: and goes when the pointer leaves`, (await box()) === null);
+  }
+  await page.locator('.worth .back').focus();
+  await page.keyboard.press('Tab');
+  const keyed = [await box()];
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'Home', 'ArrowLeft', 'ArrowRight', 'End', 'ArrowRight']) {
+    await page.keyboard.press(key);
+    keyed.push(await box());
+  }
+  const spoken = await page.locator('.plot').evaluate(p => ['role', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].map(a => p.getAttribute(a)));
+  await page.keyboard.press('Escape');
+  keyed.push(await box());
+  await page.keyboard.press('ArrowLeft');
+  keyed.push(await box());
+  check(`${label}: the arrow keys, Home and End go from day to day, and Escape puts the box away`, same(keyed, [4, 3, 2, 0, 0, 1, 4, 4, -1, 3].map(i => boxes[i] || null)), keyed);
+  check(`${label}: and a screen reader hears the same`, same(spoken, ['slider', '0', '4', '4', boxes[4].join(', ')]), spoken);
+
+  // The table, which stays open in the other currency.
+  await page.click('.worth summary');
+  const table = ['Day | Worth | From prices | From cards | Cards', 'Mar 6 | €58.00 | €0.00 | −€3.00 | 120', 'Mar 5 | €61.00 | −€1.50 | +€10.00 | 130', 'Mar 3 | €52.50 | €0.00 |  | 100', 'Mar 2 | €52.50 | +€2.50 |  | 100', 'Mar 1 | €50.00 | — | — | 100'];
+  check(`${label}: a table has every day, the newest first`, same(await rows(), table) && !(await wide()), await rows());
+  await page.click('#cur-USD');
+  check(`${label}: dollars have a history of their own`, same(await figures(), ['On Mar 6, 2026 $70.00', 'Since Mar 1, 2026 +$10.00', 'From prices +$2.00', 'From cards (20 more) +$8.00'])
+    && (await page.isVisible('.daily')) && (await rows())[2] === 'Mar 5 | $72.00 | $0.00 | +$11.00 | 130', [await figures(), await rows()]);
+  await page.click('.worth .back');
+  check(`${label}: the way back leads to the collection, with its line in dollars`, (await hash()) === '' && (await line()) === 'Value over time: −$2.00 since Mar 5', await line());
+  await page.click('#cur-EUR');
+
+  // Other histories: none, as before the build kept it, one day, and days on which nothing changed.
+  await open(undefined);
+  const bare = await page.isVisible('#trend');
+  await page.evaluate(() => { location.hash = '#value'; });
+  check(`${label}: without days, there is no line, and the view says so`, !bare && (await until(() => /There are no days to show yet/.test(document.querySelector('.worth').textContent))) && !(await page.locator('.plot').count()));
+  await open(daysOf(DAYS.slice(0, 1)));
+  check(`${label}: the first day has its value, and no curve yet`, same(await figures(), ['On Mar 1, 2026 €50.00']) && /The curve starts with the prices of the next day/.test(await text('.worth')) && !(await page.locator('.plot').count()), await text('.worth'));
+  await open(daysOf([1, 2].map(i => DAYS[i])));
+  const flat = await drawn(), scale = flat.amounts.map(a => +a.says.replace('€', ''));
+  check(`${label}: a value that stays the same is a level line, on a scale of a tenth of it at least`, flat.points.length === 2 && flat.points[0][1] === flat.points[1][1] && Math.max(...scale) - Math.min(...scale) >= 5.2 && same((await figures()).slice(1), ['Since Mar 2, 2026 €0.00', 'From prices €0.00']), { flat, figures: await figures() });
+  await page.click('.worth .back');
+  check(`${label}: and the line says that it is the same`, (await line()) === 'Value over time: The same as on Mar 2', await line());
+
+  // The periods, over more than a year. The day 30 days before the last has no line, so a month starts a day earlier.
+  const year = manyDays(400).filter(d => d.day !== '2026-02-04');
+  await open(year);
+  check(`${label}: the small curve beside the line has the last 30 days`, (await page.locator('.spark polyline').getAttribute('points')).split(' ').length === 30);
+  await page.click('#trend');
+  const periods = () => page.locator('.worth .seg button').evaluateAll(all => all.map(b => (b.getAttribute('aria-pressed') === 'true' ? '✓' : '') + b.textContent).join(', '));
+  const whole = [await periods(), (await figures())[1]];
+  await page.click('.worth .seg button:nth-child(2)');
+  await until(() => document.querySelector('.plot path'));
+  const month = await figures(), part = year.slice(-31), total = key => part.slice(1).reduce((n, d) => n + d[key], 0), sum = part[part.length - 1].eur - part[0].eur;
+  const amount = v => (v < 0 ? '−' : v > 0 ? '+' : '') + '€' + Math.abs(v).toFixed(2);
+  check(`${label}: with more days, there are periods to choose from, and all of them at first`, whole[0] === '1 week, 1 month, 3 months, 1 year, ✓All' && whole[1].startsWith('Since Jan 31, 2025 '), whole);
+  check(`${label}: a period changes the figures, the curve and the table`, (await periods()) === '1 week, ✓1 month, 3 months, 1 year, All' && part[0].day === '2026-02-03'
+    && same(month.slice(1), [`Since Feb 3, 2026 ${amount(sum)}`, `From prices ${amount(total('eur_from_prices'))}`, `From cards (${part[part.length - 1].cards - part[0].cards} more) ${amount(sum - total('eur_from_prices'))}`]) && (await drawn()).points.length === 31 && (await page.locator('.daily tbody tr').count()) === 31, month);
+  await shot('29-value-month');
+  await page.reload();
+  await until(() => !!document.querySelector('.plot path'));
+  check(`${label}: and is remembered`, (await periods()) === '1 week, ✓1 month, 3 months, 1 year, All' && same(await figures(), month), await periods());
+  await page.click('.worth .seg button:last-child');
+
+  // The dates and the amounts beside the curve have room, however many days there are, and on narrower screens.
+  const crowded = [];
+  for (const [count, around] of [[2, .05], [4, 12], [13, 100], [45, 480], [100, 1234], [200, 9876], [400, 100], [1300, 123456], [3000, 100]]) {
+    await open(manyDays(count, around));
+    for (const width of phone ? [390, 320] : [1280, 640]) {
+      await drawnFor(width);
+      const { dates, amounts, came, width: room, caption } = await drawn(), order = dates.sort((a, b) => a.left - b.left);
+      const close = order.some((d, i) => i && d.left - order[i - 1].right < 6) || order.some(d => d.left < 0 || d.right > room) || amounts.some(a => a.left < 0) || new Set(amounts.map(a => a.says)).size < amounts.length;
+      const at = await point(room / 2);
+      if (close || !at.inside || dates.length < 2 || amounts.length < 3 || came.length * 14 > room || !!came.length !== !!caption || await wide()) crowded.push([count, width, at, amounts.map(a => `${a.says} ${a.left.toFixed(1)}`).join(' '), order.map(d => `${d.says} ${d.left.toFixed()}-${d.right.toFixed()}`).join(' ')]);
+    }
+    if (count === 400) await shot('30-value-year');
+  }
+  await page.setViewportSize(size);
+  check(`${label}: what stands beside the curve has room, for any number of days`, !crowded.length, crowded);
+}
+
 // Updates a made-up collection: with a newer export in place of the older one, with a small one beside
 // it, which it takes out again, and with new prices.
 async function checkUpdate(page, label, data, { shot, wide, hash }) {
@@ -1380,7 +1559,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   const previewed = () => until(() => !!document.querySelector('.update .result .sum'));
   const last = () => data.writes[data.writes.length - 1] || { changed: {} };
   const changed = () => Object.entries(last().changed).sort().map(([f, sha]) => `${sha ? 'saves' : 'deletes'} ${f}`).join(', ');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const [older, scans] = Object.keys(EXPORTS);
 
   check(`${label}: the collection adds up its exports, without the cards on ManaBox lists`, await shows('63 cards'), await text('#headline'));
@@ -1499,6 +1678,10 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await page.locator('.update fieldset label').nth(1).click();
   await button('Update the collection');
   check(`${label}: it is saved under a name of its own`, (await shows('68 cards')) && changed() === 'saves data/raw/ManaBox_Collection 2.csv', [changed(), files()]);
+  // Every card costs €0.10, but foils and the cards that are new here have no price: this build can't ask for one.
+  const worth = readCollection(data.collection).value.map(d => [d.day, d.cards, d.eur, d.eur_from_prices].join(' '));
+  check(`${label}: a build adds up what the collection is worth that day, and the page says what changed`, same(worth, ['2026-01-02 63 6.2 0', `${today} 68 5.8 0`])
+    && (await page.locator('#trend').textContent()) === 'Value over time: −€0.40 since Jan 2', [worth, await page.locator('#trend').textContent()]);
   await page.click('#to-update');
   await button('Take it out: ManaBox_Collection 2.csv');
   await button('Keep it');
@@ -1528,6 +1711,7 @@ const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
   ideas: { check: checkIdeas, made: ideasCollection },
+  value: { check: checkValue, made: valueCollection },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -1536,7 +1720,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
