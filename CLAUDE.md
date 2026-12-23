@@ -13,7 +13,7 @@ built yet. Read them before you start.
 
 The page fetches `docs/collection.js` from that repository's `master` through GitHub's API,
 in the browser, with an access token the owner enters once per browser. It fetches
-`data/prices.json` too, once it shows the price changes. The token is for
+`data/prices.json` too, once it shows the price changes or a card's price over time. The token is for
 that repository only, with Contents set to "Read and write" so that the page can save decks
 and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
@@ -26,8 +26,9 @@ localhost the page reads `collection.js` and `prices.json` beside it instead, fo
 (`.gitignore` keeps those copies out of git), and can't save anything.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
-that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
-the arrow keys and a swipe go through the cards that were listed (`openCard(g, list)`).
+that mtg-data's build keeps from Scryfall, its price over time, and the copies in the
+collection. Its arrows, the arrow keys and a swipe go through the cards that were listed
+(`openCard(g, list)`).
 Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a step to the
 browser's history, so the back button, or a phone's back gesture, closes it.
 
@@ -106,21 +107,32 @@ The README.md of jacagi/mtg-data says what they show ("The value over time").
   `value`, or with a single day, has no line under the headline.
 - **The last day has to be what the headline says**, in both currencies, so the build and the page
   must add up the same prices. `tools/check-page.js` compares them.
-- **The curve** (`curveOf`) is drawn at the size it has (`ResizeObserver`), with the days at their
-  place in time. Its scale covers a tenth of the value at least (`boundsOf`), so that a small change
-  looks small. The dots, for days when cards came or went, are left out when there is no room for
-  them. The pointer, a finger or the arrow keys pick a day. To a screen reader it is a slider, whose
-  text says what the box does. The table has every day too.
+- **The curve** (`curveOf`, which draws with `plotOf`) is drawn at the size it has
+  (`ResizeObserver`), with the days at their place in time. Its scale covers a tenth of the value
+  at least (`boundsOf`), so that a small change looks small. The dots, for days when cards came or
+  went, are left out when there is no room for them. The pointer, a finger or the arrow keys pick
+  a day, and a touch anywhere else puts it away (`unpick`), because on some phones the curve keeps
+  the focus then. To a screen reader it is a slider, whose text says what the box does. The table
+  has every day too.
 - Only what came from prices is green or red (`--good`, `--bad`), with its sign: adding cards is
   neither good nor bad.
 - The periods (`SPANS`) are there once the days go back further than they do.
 - **The price changes** (`movesOf`) are the cards whose prices rose or fell the most in the period, by
   what that made with all their copies. They need `data/prices.json`, with the copies and the prices
-  of each card on each day, which the page gets once, when it first shows this view (`getDaily`).
+  of each card on each day, which the page gets once, for this view or a card's panel (`getDaily`).
   `movesIn` adds up each card as mtg-data's build does (`price_made` in `mtgdata/value.py`): on each
   day, the copies of the day before at the difference. So the lists have to add up to "From prices",
   to the cent. Change both sides together. A card that is gone has only its name there, and opens no
   panel. If the file is newer than the page, its last days wait until the page loads again.
+- **One card's price** (`priceOver`) is in its panel, under the market price, if the collection
+  has the card. The owner asked for it on December 23, 2026 too. It comes from the same file,
+  which the page gets when the first card is opened (`withDaily`). It shows what one copy cost on
+  every day since it came: that printing and finish, or else, for a deck's card, the first copy
+  that the panel lists, and then the title says which. A price that never changed, or a single
+  one, gets a line and no curve. The curve is small, so the line above it says what the day that
+  is chosen cost (`tell`): a box would cover it. On the curve, the arrow keys and a finger go from
+  day to day, and elsewhere in the panel to the next card. Until the prices are there, `.wait`
+  keeps the room of the curve, so its height in the styles goes with `height` in `priceOver`.
 
 ## The rules of the formats
 
@@ -296,9 +308,10 @@ or merge.
   rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), and the suggestions on others
   (`IDEA_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`), and the
   price changes with made-up cards, one for each way that a price and its copies can go (`MOVED`),
-  and with the real ones, which have to add up to what the build says. And it
+  and with the real ones, which have to add up to what the build says. It checks the price over time
+  of each of those cards too (`COSTS`), and what the panel of every real card says of it. And it
   updates a made-up collection with new exports, and asks for new prices (`checkUpdate`). The
-  sixteen runs go at once, so it takes some 40 seconds. While you work on
+  eighteen runs go at once, so it takes some 40 seconds. While you work on
   one part, name it after the folder for the screenshots, such as `update`, and run them all
   before merging. It fails on script errors, Content Security Policy reports (a new host for
   pictures, fonts or data must be added to the policy), missing files and pages wider than the

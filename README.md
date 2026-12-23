@@ -4,8 +4,9 @@ My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
 Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
 name, set or date, and see them as cards or as a list. The figures at the top filter them
-too: tap a color or a set there. Tap a card to read what it does, to see your copies of it,
-with their prices, and the decks it is in; the arrows, or a swipe, go on to the next card.
+too: tap a color or a set there. Tap a card to read what it does, to see how its price changed
+since you have it, your copies of it, with their prices, and the decks it is in; the arrows, or a
+swipe, go on to the next card.
 Card details, images, market prices and banned lists come from
 [Scryfall](https://scryfall.com): the euros from Cardmarket, the dollars from TCGplayer.
 
