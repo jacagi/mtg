@@ -427,7 +427,10 @@ main{padding-block:0 56px;min-height:55vh}
 .lay .mark.also{width:22px;height:22px}
 .lay.missing .art>*{filter:grayscale(.7) brightness(.86)}
 .lay:focus-visible{z-index:3}
-@media(max-width:560px){.stacks{columns:2;column-gap:20px;padding-left:6px}}
+@media(max-width:560px){
+  .stacks{columns:2;column-gap:24px;padding-left:6px}
+  .lay .mark.also{width:20px;height:20px;margin-right:-4px}  /* further out, to leave the mana cost free */
+}
 /* Or as a plain list. */
 .lines{columns:320px;column-gap:44px}
 .lines li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto 4.6em;gap:0 8px;align-items:center;min-height:33px;border-top:1px solid var(--line);font-size:15px}
