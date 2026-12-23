@@ -2995,7 +2995,7 @@ const show = D => {
   // Updating the collection, at #update. A new export goes to the data/raw folder of mtg-data, in place
   // of the ones it is a newer version of, or beside those there: the build adds them up. The page first
   // shows what changes. Saving also asks for new prices, as the button for them does: the build gets every
-  // card again if its prices are older than the day in data/refresh.txt.
+  // card again if its prices are older than the day in data/refresh.txt. It also does that by itself each day.
   const RAW = 'data/raw/', REFRESH = 'data/refresh.txt';
   let bringing = null;  // an export dropped on the collection, for this view to read
   const bringExport = file => {
@@ -3072,7 +3072,7 @@ const show = D => {
       const line = el('div', 'prices'), text = el('div'), again = button('btn', icon('turn'), 'Update the prices');
       const coming = waiting().some(p => !ofDeck(p) && Date.now() - p.at < LONG);  // later, something went wrong: this builds it again
       text.append(el('b', '', D.pricesFetched ? `From ${day(D.pricesFetched)}` : ''), el('span', '', coming ? 'New ones are on their way.'
-        : oldPrices() ? 'Scryfall has new ones every day.' : 'Scryfall has new ones tomorrow.'));
+        : 'New ones come by themselves ' + (oldPrices() ? 'every day.' : 'tomorrow.')));
       again.disabled = coming || !oldPrices();
       again.addEventListener('click', () => send('Asking for new prices…', 'Ask for new prices', wanted, () => ({op: 'prices', file: ':prices', was: D.pricesFetched})));
       line.append(text, again);

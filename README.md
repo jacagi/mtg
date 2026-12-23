@@ -11,7 +11,8 @@ Card details, images, market prices and banned lists come from
 
 **Update**, under the figures, brings the collection up to date. It takes a new export from
 Moxfield or ManaBox, shows which cards it adds and which are gone, and saves it once you say
-so. New prices and banned lists come with it, or by themselves.
+so. New prices and banned lists come by themselves every day, or at once with an export or the
+button for them.
 
 The Decks tab shows each deck's cards by type, with the ones not in the collection marked.
 It also makes, changes and deletes decks:
