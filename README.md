@@ -9,6 +9,10 @@ with their prices, and the decks it is in; the arrows, or a swipe, go on to the 
 Card details, images, market prices and banned lists come from
 [Scryfall](https://scryfall.com): the euros from Cardmarket, the dollars from TCGplayer.
 
+The line under the headline says what the collection gained or lost since the day before. It opens
+**Value over time**: a curve of what it was worth each day, which tells apart what came from prices
+and what from cards that were added or taken out.
+
 **Update**, under the figures, brings the collection up to date. It takes a new export from
 Moxfield or ManaBox, shows which cards it adds and which are gone, and saves it once you say
 so. New prices and banned lists come by themselves every day, or at once with an export or the

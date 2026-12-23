@@ -92,6 +92,12 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 .figures div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .figures dt{color:var(--band-muted);font-size:14px}
 .figures dd{margin:0;font-size:22px;font-weight:700;line-height:1.3}
+.trend{display:inline-flex;align-items:center;gap:0 10px;min-height:var(--ctl);margin:4px 0 -10px;color:var(--band-muted);font-size:15px;text-decoration:none}
+.trend b{color:var(--band-ink);font-weight:600}
+.trend .i{width:16px;height:16px;margin-left:-5px}
+.trend:hover span{text-decoration:underline;text-underline-offset:3px}
+.spark{flex:none;width:64px;height:24px;overflow:visible;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spark circle{fill:var(--gold);stroke:none}
 .best{display:flex;align-items:center;gap:14px;margin:20px 0 0;padding:0;border:0;background:none;color:inherit;text-align:left;line-height:1.35;cursor:pointer}
 .best .mini{flex:none;width:46px;aspect-ratio:488/680;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.12);box-shadow:0 2px 8px rgba(0,0,0,.45);transition:transform .15s}
 .best:hover .mini{transform:rotate(-3deg) scale(1.06)}
@@ -129,6 +135,46 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
   .charts{padding:8px 0 14px}
 }
 @media(max-width:600px){.charts{grid-template-columns:minmax(0,1fr)}}
+
+/* What the collection was worth: a curve of the days, and a table of them */
+.worth .figures{gap:14px 40px;margin:0 0 22px}
+.worth .figures dt{color:var(--muted)}
+.worth .figures dd{font-size:clamp(20px,2.4vw,26px)}
+.up{color:var(--good)}.down{color:var(--bad)}
+.worth figure{margin:0}
+.plot{position:relative;border-radius:var(--r);cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.plot svg{display:block;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.plot line{stroke:var(--line);stroke-linecap:butt}
+.plot text{fill:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.plot path{stroke:var(--accent);stroke-width:2}
+.plot .came,figcaption circle{fill:var(--bg);stroke:var(--accent);stroke-width:2}
+.plot .last,.plot .cross circle{fill:var(--accent);stroke:var(--bg);stroke-width:2}
+.plot .cross line{stroke:var(--edge)}
+.plot .cross{visibility:hidden}.plot.on .cross{visibility:visible}
+.tip{position:absolute;top:6px;display:none;padding:9px 13px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--raised);box-shadow:0 6px 20px var(--shade);color:var(--muted);font-size:13px;line-height:1.45;white-space:nowrap;pointer-events:none}
+.plot.on .tip{display:block}
+.tip b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.tip>b{display:block;font-size:17px;font-weight:700}
+.tip span{display:block}
+.worth figcaption:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:14px}
+.worth figcaption svg{flex:none;width:12px;height:12px}
+.worth details{margin-top:24px}
+.worth summary{display:inline-flex;align-items:center;gap:8px;min-height:var(--ctl);font-weight:600;list-style:none;cursor:pointer}
+.worth summary::-webkit-details-marker{display:none}
+.worth summary .i{width:16px;height:16px;transition:transform .15s}
+.worth details[open] summary .i{transform:rotate(90deg)}
+.scroll{max-width:780px;max-height:435px;overflow:auto;overscroll-behavior:contain}
+.daily{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.daily th{position:sticky;top:0;padding:0 0 8px 14px;background:var(--bg);color:var(--muted);font-size:13px;font-weight:600;text-align:right;vertical-align:bottom}
+.daily td{padding:8px 0 8px 14px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.daily th:first-child,.daily td:first-child{padding-left:0;text-align:left}
+@media(max-width:560px){
+  .worth .figures{gap:12px 26px}
+  .worth .phead .acts,.worth .seg{width:100%}
+  .worth .seg button{flex:1 1 auto;min-width:0;padding:0 4px;white-space:nowrap}
+  .daily{font-size:14px}
+  .daily th,.daily td{padding-left:8px}
+}
 
 /* The collection's search and filters */
 .controls{position:sticky;top:56px;z-index:4;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -714,6 +760,7 @@ footer a{color:inherit}
   <section class="wrap overview" id="overview">
     <div>
       <h1 id="headline">Loading the collection…</h1>
+      <a class="trend" id="trend" href="#value" hidden></a>
       <div class="summary">
         <dl class="figures" id="figures"></dl>
         <a class="btn" id="to-update" href="#update" hidden><svg class="i" aria-hidden="true"><use href="#i-turn"/></svg>Update</a>
@@ -837,15 +884,18 @@ const button = (cls, ...parts) => {
   b.append(...parts);
   return b;
 };
-// An icon drawn in the page: a symbol there, i-<name>.
-const icon = name => {
-  const [s, u] = ['svg', 'use'].map(t => document.createElementNS('http://www.w3.org/2000/svg', t));
-  s.setAttribute('class', 'i');
-  s.setAttribute('aria-hidden', 'true');
-  u.setAttribute('href', '#i-' + name);
-  s.append(u);
-  return s;
+const attrs = (n, list) => {
+  for (const [k, v] of Object.entries(list)) n.setAttribute(k, v);
+  return n;
 };
+// A drawing, or a part of one.
+const svg = (tag, list, ...parts) => {
+  const n = attrs(document.createElementNS('http://www.w3.org/2000/svg', tag), list);
+  n.append(...parts);
+  return n;
+};
+// An icon drawn in the page: a symbol there, i-<name>.
+const icon = name => svg('svg', {class: 'i', 'aria-hidden': 'true'}, svg('use', {href: '#i-' + name}));
 const PAGE = 120;
 const FILTERS = ['set', 'rarity', 'finish', 'binder', 'deck'];  // the lists to filter with; the colors are apart
 const COLORS = {W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', M: 'Multicolor', C: 'Colorless', L: 'Land'};
@@ -1005,6 +1055,7 @@ const show = D => {
       if (g.price != null && (!top || g.price > top.price)) top = g;
     }
     $('headline').textContent = `${num.format(copies)} cards, worth about ${money(value, true)}`;
+    renderTrend();
     $('figures').replaceChildren(
       figure('Different cards', num.format(unique.size)),
       figure('Foils', num.format(foils)),
@@ -1070,6 +1121,188 @@ const show = D => {
       rows.push(li);
     }
     $('setbars').replaceChildren(...rows);
+  };
+
+  // What the collection was worth on each day (data/value.csv in mtg-data): under the headline since the
+  // day before, and at #value as a curve, with how much of a change came from prices, and as a table.
+  const days = D.value || [], DAY = 864e5, timeOf = d => Date.parse(d.day);  // days as GitHub counts them, in UTC
+  const dateOf = (time, parts) => new Date(time).toLocaleDateString(undefined, {timeZone: 'UTC', ...parts});
+  const shortDay = time => dateOf(time, {day: 'numeric', month: 'short'});
+  const cents = v => Math.round(v * 100) / 100 || 0;  // and never -0
+  const signed = v => {  // an amount that came or went: +€1.20
+    const key = state.currency + '+';
+    formats[key] = formats[key] || new Intl.NumberFormat(undefined, {style: 'currency', currency: state.currency, signDisplay: 'exceptZero'});
+    return formats[key].format(cents(v)).replace('-', '−');  // a minus sign, which screen readers say
+  };
+  const worthOn = d => d[state.currency.toLowerCase()];
+  // What changed from the first of some days to the last. What didn't come from prices came from cards.
+  const changeOver = list => {
+    const [a, b] = [list[0], list[list.length - 1]], all = cents(worthOn(b) - worthOn(a));
+    const prices = cents(list.slice(1).reduce((n, d) => n + d[state.currency.toLowerCase() + '_from_prices'], 0));
+    return {all, prices, cards: cents(all - prices), more: b.cards - a.cards};
+  };
+  const moreOrFewer = n => `${num.format(Math.abs(n))} ${n > 0 ? 'more' : 'fewer'}`;
+  // What a curve's height stands for: all that changed, and a tenth of the value at least, so that a small
+  // change looks small.
+  const boundsOf = values => {
+    const lo = Math.min(...values), hi = Math.max(...values), air = Math.max(0, hi * .1 - (hi - lo)) / 2;
+    return [Math.max(0, lo - air), hi + air || 1];
+  };
+  const renderTrend = () => {
+    $('trend').hidden = days.length < 2;
+    if (days.length < 2) return;
+    const list = days.slice(-30), [from, to] = boundsOf(list.map(worthOn)), [t0, t1] = [timeOf(list[0]), timeOf(list[list.length - 1])];
+    const points = list.map(d => [3 + 58 * (timeOf(d) - t0) / (t1 - t0), 3 + 18 * (to - worthOn(d)) / (to - from)]), [cx, cy] = points[points.length - 1];
+    const {all} = changeOver(days.slice(-2)), text = el('span');
+    text.append(el('span', 'sr', 'Value over time: '));
+    if (all) text.append(el('b', '', signed(all)), ' since ');
+    else text.append('The same as on ');
+    text.append(shortDay(timeOf(days[days.length - 2])));
+    $('trend').replaceChildren(svg('svg', {class: 'spark', viewBox: '0 0 64 24', 'aria-hidden': 'true'}, svg('polyline', {points: points.join(' ')}), svg('circle', {cx, cy, r: 3})), text, icon('right'));
+  };
+  // Round steps from a number to another, so many at most.
+  const stepOf = (size, most) => {
+    const ten = 10 ** Math.floor(Math.log10(size / most));
+    return [1, 2, 2.5, 5, 10].map(n => n * ten).find(n => size / n <= most + 1e-9);
+  };
+  // The dates to name under a curve that is so wide: some days apart, back from the last, or the first days
+  // of months or years.
+  const datesUnder = (t0, t1, width) => {
+    const span = (t1 - t0) / DAY, fits = (step, room) => span / step * room <= width;
+    const every = [1, 2, 7, 14, ...(span < 62 ? [28] : [])].find(n => fits(n, 70));
+    if (every) return Array.from({length: Math.floor(span / every) + 1}, (_, i) => t1 - i * every * DAY).map(t => [t, shortDay(t)]);
+    const months = [1, 2, 3, 6, 12].find(n => fits(n * 30.4, 56)) || 24, first = new Date(t0).getUTCFullYear(), out = [];
+    for (let m = 0, t; (t = Date.UTC(first, m, 1)) <= t1; m += months) if (t >= t0) out.push(t);
+    const january = t => !new Date(t).getUTCMonth(), dated = out.find(january) || out[0];  // these say the year too
+    return out.map(t => [t, dateOf(t, {...(months < 12 ? {month: 'short'} : {}), ...(t === dated || january(t) ? {year: 'numeric'} : {})})]);
+  };
+  // The curve of some days, with a dot where cards came or went, if there is room for the dots. The pointer,
+  // a finger or the arrow keys go from day to day, and a box says what each was worth. It is a slider for a
+  // screen reader, which says the same.
+  const curveOf = (list, came) => {
+    const figure = el('figure'), plot = el('div', 'plot'), tip = el('div', 'tip'), caption = el('figcaption');
+    const times = list.map(timeOf), values = list.map(worthOn), end = list.length - 1, marked = list.filter(came).length;
+    caption.append(svg('svg', {viewBox: '0 0 12 12', 'aria-hidden': 'true'}, svg('circle', {cx: 6, cy: 6, r: 4})), 'Cards came or went that day');
+    figure.append(plot, caption);
+    const cross = svg('g', {class: 'cross'}), hair = svg('line', {}), dot = svg('circle', {r: 6});
+    cross.append(hair, dot);
+    let points = [], shown = -1, width = 0;
+    const said = i => {
+      const d = list[i], before = days[days.indexOf(d) - 1], c = before && changeOver([before, d]);
+      return [money(worthOn(d)), day(d.day), ...(c ? [[signed(c.prices), 'from prices'], ...(came(d) ? [[signed(c.cards), 'from cards']] : [])] : []),
+        counted(d.cards, 'card') + (c && c.more ? ` (${moreOrFewer(c.more)})` : '')];
+    };
+    const choose = i => {
+      shown = i;
+      plot.classList.toggle('on', i >= 0);
+      const [worth, ...rest] = said(i < 0 ? end : i);
+      attrs(plot, {'aria-valuenow': i < 0 ? end : i, 'aria-valuetext': [worth, ...rest.map(r => [r].flat().join(' '))].join(', ')});
+      if (i < 0) return;
+      const [x, y] = points[i];
+      attrs(hair, {x1: x, x2: x});
+      attrs(dot, {cx: x, cy: y});
+      tip.replaceChildren(el('b', '', worth), ...rest.map(r => {
+        const line = el('span');
+        line.append(...(Array.isArray(r) ? [el('b', '', r[0]), ' ' + r[1]] : [r]));
+        return line;
+      }));
+      const room = width - tip.offsetWidth, side = x + 14 <= room ? x + 14 : x - 14 - tip.offsetWidth;
+      tip.style.left = `${Math.max(0, Math.min(room, side))}px`;
+    };
+    const draw = () => {
+      width = plot.clientWidth;
+      const height = width < 560 ? 230 : 330, [lo, hi] = boundsOf(values), step = Math.max(.01, stepOf(hi - lo, 4));
+      const from = Math.floor(lo / step + 1e-9) * step, to = Math.ceil(hi / step - 1e-9) * step;
+      const rows = Array.from({length: Math.round((to - from) / step) + 1}, (_, i) => from + i * step);
+      const amounts = rows.map(v => svg('text', {'text-anchor': 'end'}, money(v, Number.isInteger(step))));
+      const drawing = svg('svg', {width, height, 'aria-hidden': 'true'}, ...amounts);
+      plot.replaceChildren(drawing, tip);  // the amounts first, to see how wide they are
+      const left = 12 + Math.ceil(Math.max(...amounts.map(t => t.getComputedTextLength()))), right = width - 28, top = 10, bottom = height - 30;
+      const x = t => left + (right - left) * (t - times[0]) / (times[end] - times[0]), y = v => top + (bottom - top) * (to - v) / (to - from);
+      points = list.map((d, i) => [x(times[i]), y(values[i])]);
+      const dots = marked * 14 <= right - left ? points.filter((_, i) => came(list[i])) : [];
+      caption.hidden = !dots.length;
+      attrs(hair, {y1: top, y2: bottom});
+      drawing.append(
+        ...rows.flatMap((v, i) => [svg('line', {x1: left, x2: right, y1: y(v), y2: y(v)}), attrs(amounts[i], {x: left - 12, y: y(v) + 4.5})]),
+        ...datesUnder(times[0], times[end], right - left).map(([t, name]) => svg('text', {x: x(t), y: height - 8, 'text-anchor': 'middle'}, name)),
+        svg('path', {d: 'M' + points.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}),
+        svg('circle', {class: 'last', cx: points[end][0], cy: points[end][1], r: 6}),
+        ...dots.map(([cx, cy]) => svg('circle', {class: 'came', cx, cy, r: 4})), cross);
+      choose(shown);
+    };
+    const nearest = e => {
+      const at = e.clientX - plot.getBoundingClientRect().left;
+      choose(points.reduce((best, p, i) => Math.abs(p[0] - at) < Math.abs(points[best][0] - at) ? i : best, 0));
+    };
+    attrs(plot, {tabindex: 0, role: 'slider', 'aria-label': 'What the collection was worth, by day', 'aria-valuemin': 0, 'aria-valuemax': end});
+    plot.addEventListener('pointermove', nearest);
+    plot.addEventListener('pointerdown', nearest);
+    plot.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') choose(-1); });  // a finger leaves it there to read,
+    plot.addEventListener('pointercancel', () => choose(-1));  // unless it scrolls the page
+    plot.addEventListener('focus', () => { if (shown < 0 && plot.matches(':focus-visible')) choose(end); });
+    plot.addEventListener('blur', () => choose(-1));
+    plot.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7, Home: -end, End: end}[e.key];
+      if (e.key === 'Escape' && shown >= 0) return choose(-1);
+      if (!by) return;
+      e.preventDefault();
+      choose(Math.max(0, Math.min(end, (shown < 0 ? end : shown) + by)));
+    });
+    new ResizeObserver(() => { if (plot.clientWidth && plot.clientWidth !== width) draw(); }).observe(plot);
+    return figure;
+  };
+  const SPANS = [[7, '1 week'], [30, '1 month'], [91, '3 months'], [365, '1 year'], [0, 'All']];  // in days
+  let dayByDay = false;  // whether the table of the days is open
+  const renderValue = () => {
+    const page = el('div', 'worth'), body = el('div'), last = days[days.length - 1];
+    const spans = days.length > 1 ? SPANS.filter(([n]) => n < (timeOf(last) - timeOf(days[0])) / DAY) : [];
+    const changed = new Map(days.slice(1).map((d, i) => [d, changeOver([days[i], d])]));
+    const came = d => changed.has(d) && !!(changed.get(d).cards || changed.get(d).more);  // cards came or went
+    let span = +store.get('span');
+    if (!spans.some(([n]) => n === span)) span = 0;
+    const fill = () => {
+      // From the last day that is as far back as asked, so that all of it is there.
+      const list = span ? days.slice(Math.max(0, days.filter(d => timeOf(d) <= timeOf(last) - span * DAY).length - 1)) : days, c = changeOver(list);
+      const figures = el('dl', 'figures'), prices = figure('From prices', signed(c.prices));
+      prices.lastChild.className = c.prices > 0 ? 'up' : c.prices < 0 ? 'down' : '';
+      figures.append(figure('On ' + day(last.day), money(worthOn(last))));
+      if (list.length > 1) figures.append(figure('Since ' + day(list[0].day), signed(c.all)), prices);
+      if (c.cards || c.more) figures.append(figure('From cards' + (c.more ? ` (${moreOrFewer(c.more)})` : ''), signed(c.cards)));
+      body.replaceChildren(figures);
+      if (list.length < 2) return body.append(el('p', 'hint', 'The curve starts with the prices of the next day.'));
+      const box = el('details'), head = el('summary'), table = el('table', 'daily'), thead = el('thead'), top = el('tr'), rows = el('tbody');
+      const scroll = attrs(el('div', 'scroll'), {tabindex: 0, role: 'region', 'aria-label': 'Day by day'});  // so that keys can scroll it
+      head.append(icon('right'), 'Day by day');
+      box.open = dayByDay;
+      box.addEventListener('toggle', () => { dayByDay = box.open; });
+      top.append(...['Day', 'Worth', 'From prices', 'From cards', 'Cards'].map(t => attrs(el('th', '', t), {scope: 'col'})));
+      thead.append(top);
+      rows.append(...[...list].reverse().map(d => {
+        const tr = el('tr'), by = changed.get(d);
+        tr.append(...[d.day.slice(0, 4) === last.day.slice(0, 4) ? shortDay(timeOf(d)) : day(d.day), money(worthOn(d)), by ? signed(by.prices) : '—', by ? came(d) ? signed(by.cards) : '' : '—', num.format(d.cards)].map(t => el('td', '', t)));
+        return tr;
+      }));
+      table.append(thead, rows);
+      scroll.append(table);
+      box.append(head, scroll);
+      body.append(curveOf(list, came), box);
+    };
+    const pick = attrs(el('div', 'seg'), {role: 'group', 'aria-label': 'Time'});
+    pick.append(...spans.map(([n, name]) => {
+      const b = attrs(button('', name), {'aria-pressed': n === span});
+      b.addEventListener('click', () => {
+        span = n;
+        store.set('span', n);
+        for (const other of pick.children) attrs(other, {'aria-pressed': other === b});
+        fill();
+      });
+      return b;
+    }));
+    page.append(pageHead('Value over time', backTo('Collection', ''), 'What your cards were worth each day, at the prices of that day.', ...(spans.length > 1 ? [pick] : [])), body);
+    if (last) fill(); else body.append(el('p', 'hint', 'There are no days to show yet. The next prices bring the first.'));
+    $('results').replaceChildren(page);
   };
 
   const cost = text => {
@@ -2842,7 +3075,7 @@ const show = D => {
       to = deck ? 'decks/' + deck.id : 'decks';
       ready = v => [to, p.from ? 'decks/' + p.from : '', 'decks'].filter(Boolean).includes(v) ? to : null;
     } else {  // the collection and the decks all change; only an editor or a list being imported stays
-      ready = v => v === '' || v === 'decks' || deckById.has(v.slice(6)) ? v : null;
+      ready = v => ['', 'value', 'decks'].includes(v) || deckById.has(v.slice(6)) ? v : null;
     }
     const browsing = showing === '' && (dialog.open || !$('clear').hidden || scrollY > 400);  // don't take it from under the visitor
     if (ready(showing) !== null && !browsing) return reloadTo(ready(showing));
@@ -4020,39 +4253,40 @@ const show = D => {
     if ($('bar').getBoundingClientRect().top < innerHeight * .7) return;
     to.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   };
-  // Where the page is: the collection (no address), updating it (#update), the decks (#decks), a deck
-  // (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list (#decks/new/import).
+  // Where the page is: the collection (no address), what it was worth (#value), updating it (#update), the
+  // decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
+  // (#decks/new/import).
   // Going from one to another adds a step to the browser's history, so back returns; the step
   // remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return h === 'update' || h === 'decks' || h.startsWith('decks/') ? h : '';
+    return ['value', 'update', 'decks'].includes(h) || h.startsWith('decks/') ? h : '';
   };
   let showing = null;
   const paint = () => {
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : v === 'update' || v === 'decks' ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : ['value', 'update', 'decks'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
     $('band').hidden = $('bar').hidden = mode !== 'collection' && mode !== 'deck';
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
-    const mine = mode === 'collection' || mode === 'update';
+    const mine = ['collection', 'value', 'update'].includes(mode);
     for (const [id, on] of [['tab-collection', mine], ['tab-decks', !mine]]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
     const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
     document.title = (mode === 'edit' ? (deck ? `Edit ${deck.name} · ` : 'New deck · ') : mode === 'import' ? 'Import a list · '
-      : mode === 'update' ? 'Update · ' : deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
+      : mode === 'value' ? 'Value over time · ' : mode === 'update' ? 'Update · ' : deck ? deck.name + ' · ' : mode === 'decks' ? 'Decks · ' : '') + 'Magic collection';
     hidePeek();
     if (mode !== 'deck') picked = null;
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
-    if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
+    if (mode === 'value') renderValue(); else if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
   };
   const route = () => {
     if (viewOf() === showing) return;
@@ -4089,6 +4323,7 @@ const show = D => {
   };
   navTo($('brand'), '');
   navTo($('to-update'), 'update');
+  navTo($('trend'), 'value');
   navTo($('tab-collection'), '');
   navTo($('tab-decks'), 'decks');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
@@ -4230,7 +4465,7 @@ const fetchCollection = async token => {
 };
 // Empty cards, while the collection is on its way.
 const wait = () => {
-  if (/^#(decks|update)/.test(location.hash)) return;
+  if (/^#(decks|update|value)/.test(location.hash)) return;
   const box = el('div', 'grid skel');
   for (let n = 0; n < 12; n++) {
     const tile = el('div', 'tile');

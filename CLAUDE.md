@@ -11,18 +11,18 @@ describes each update. Its README.md, HISTORY.md and IDEAS.md hold the whole pro
 documentation: how everything works, what the owner decided and why, and the ideas not
 built yet. Read them before you start.
 
-The page fetches `docs/collection.js` from that repository's `master` through GitHub's
-API, in the browser, with an access token the owner enters once per browser. The token is
-for that repository only, with Contents set to "Read and write" so that the page can save
-decks and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
+The page fetches `docs/collection.js` from that repository's `master` through GitHub's API,
+in the browser, with an access token the owner enters once per browser. The token is for
+that repository only, with Contents set to "Read and write" so that the page can save decks
+and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
 where the deck editor looks cards up, and nowhere else. localStorage also keeps the
-visitor's choice of sort, view, currency and app to export for (`mtg-collection.sort`,
-`.view`, `.currency` and `.export`), and whether a deck's statistics and the editor's
-suggestions are open (`.stats` and `.ideas`). On localhost the page reads `collection.js`
-beside it instead, for previews (`.gitignore` keeps that copy out of git), and can't save
-anything.
+visitor's choice of sort, view, currency, app to export for and period of the value over
+time (`mtg-collection.sort`, `.view`, `.currency`, `.export` and `.span`), and whether a
+deck's statistics and the editor's suggestions are open (`.stats` and `.ideas`). On
+localhost the page reads `collection.js` beside it instead, for previews (`.gitignore` keeps
+that copy out of git), and can't save anything.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
 that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
@@ -31,12 +31,13 @@ Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a st
 browser's history, so the back button, or a phone's back gesture, closes it.
 
 The page has two parts, each with its own address: the collection (no `#`), with `#update`
-to update it, and the decks, `#decks` for the list and `#decks/<id>` for one deck, where
-`<id>` is the deck's `id` in collection.js. Going from one to another adds a step to the history
-(`pushState`), and `popstate` draws the part the address names, so the back button
-works there too. The decks come from `decks` and `deckCards` in collection.js; a deck
-counts a card as in the collection if the collection has it in any printing or language
-(the same `oracle_id`), and a card can be in several decks.
+to update it and `#value` for what it was worth, and the decks, `#decks` for the list and
+`#decks/<id>` for one deck, where `<id>` is the deck's `id` in collection.js. Going from one
+to another adds a step to the history (`pushState`), and `popstate` draws the part the
+address names, so the back button works there too. The decks come from `decks` and
+`deckCards` in collection.js; a deck counts a card as in the collection if the collection
+has it in any printing or language (the same `oracle_id`), and a card can be in several
+decks.
 
 ## The design
 
@@ -46,7 +47,7 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
 - **Colors** are the variables at the top of the styles, each with its light and dark value
   (`light-dark()`). Use those, not new ones. `--accent` marks links, the focus and what is
   chosen, and `--gold` does on the brown band. Red (`--bad`, `--red`) only means missing, a
-  broken rule, an error or deleting.
+  broken rule, an error, deleting, or cards that are worth less at new prices.
 - **The brown band** at the top holds the collection's figures, or a deck's name over its
   commander's art. Magic's colors have steps of their own there (`.band` sets them again):
   they were checked for color-blind readers against the band's brown, so check them again if
@@ -89,6 +90,28 @@ it works for the owner ("Updating the collection").
   again, unless the visitor is in the middle of something, and links back here if the build
   has a warning (`notes` in collection.js).
 - A file dropped on the collection comes here, and one dropped on the decks is a deck list.
+
+## The value over time
+
+The owner asked for it on December 23, 2026. `#value` (`renderValue`) shows what the collection was
+worth each day, and the line under the headline (`renderTrend`) what changed since the day before.
+The README.md of jacagi/mtg-data says what they show ("The value over time").
+
+- **The days** are `value` in collection.js: `day`, `cards`, the value in `eur` and `usd`, and how
+  much of the change since the day before came from prices (`eur_from_prices`, `usd_from_prices`).
+  mtg-data's build adds a line a day (its `mtgdata/value.py`). The rest of a change came from cards
+  that were added or taken out (`changeOver`). A day can be missing. A collection.js without
+  `value`, or with a single day, has no line under the headline.
+- **The last day has to be what the headline says**, in both currencies, so the build and the page
+  must add up the same prices. `tools/check-page.js` compares them.
+- **The curve** (`curveOf`) is drawn at the size it has (`ResizeObserver`), with the days at their
+  place in time. Its scale covers a tenth of the value at least (`boundsOf`), so that a small change
+  looks small. The dots, for days when cards came or went, are left out when there is no room for
+  them. The pointer, a finger or the arrow keys pick a day. To a screen reader it is a slider, whose
+  text says what the box does. The table has every day too.
+- Only what came from prices is green or red (`--good`, `--bad`), with its sign: adding cards is
+  neither good nor bad.
+- The periods (`SPANS`) are there once the days go back further than they do.
 
 ## The rules of the formats
 
@@ -262,8 +285,9 @@ or merge.
   copy of mtg-data that it builds after each save, as the workflow there does. It checks the
   formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
   rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), and the suggestions on others
-  (`IDEA_DECKS`). And it updates a made-up collection with new exports, and asks for new prices
-  (`checkUpdate`). The twelve runs go at once, so it takes some 35 seconds. While you work on
+  (`IDEA_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`). And it
+  updates a made-up collection with new exports, and asks for new prices (`checkUpdate`). The
+  fourteen runs go at once, so it takes some 40 seconds. While you work on
   one part, name it after the folder for the screenshots, such as `update`, and run them all
   before merging. It fails on script errors, Content Security Policy reports (a new host for
   pictures, fonts or data must be added to the policy), missing files and pages wider than the
