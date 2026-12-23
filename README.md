@@ -20,8 +20,9 @@ Moxfield or ManaBox, shows which cards it adds and which are gone, and saves it 
 so. New prices and banned lists come by themselves every day, or at once with an export or the
 button for them.
 
-The Decks tab shows each deck's cards by type, with the ones not in the collection marked.
-It also makes, changes and deletes decks:
+The Decks tab shows each deck's cards by type. It marks the ones that aren't in the collection,
+and those that other decks need too, if there are too few copies for all of them. It also makes,
+changes and deletes decks:
 
 - **New deck** makes one by picking cards by name, your own first and then any that
   Scryfall has.
@@ -40,9 +41,12 @@ It also makes, changes and deletes decks:
   beside how many such decks usually have, and how much its cards need each color beside how
   many of its lands make it. Tap a bar or a color to see its cards. The editor shows them too,
   while you pick cards.
+- **Shared cards**: when several decks need more copies of a card than there are, each of them
+  marks it and says which others need it, on the deck, in the card's panel and in the editor. A
+  deck that you mark as "Only a plan" takes no cards from the others.
 - **Export**, on a deck, writes its list as the app you choose reads it, to copy, download
   or share. "List what is missing" does the same with only the cards you lack, such as for
-  a Cardmarket wants list.
+  a Cardmarket wants list. It can also have those that you share with other decks.
 
 The collection itself is private. It is built from my Moxfield and ManaBox exports in
 the private repository `jacagi/mtg-data`. The page fetches it from there, and saves exports

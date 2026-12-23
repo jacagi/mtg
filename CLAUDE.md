@@ -39,7 +39,7 @@ to another adds a step to the history (`pushState`), and `popstate` draws the pa
 address names, so the back button works there too. The decks come from `decks` and
 `deckCards` in collection.js; a deck counts a card as in the collection if the collection
 has it in any printing or language (the same `oracle_id`), and a card can be in several
-decks.
+decks (see "Shared cards").
 
 ## The design
 
@@ -204,6 +204,29 @@ show and how they count ("A deck's statistics").
     Vintage have a single row, because the average says little about their lands.
   - His formula was tried and dropped: it is far off for some decks, such as red ones in Modern.
 
+## Shared cards
+
+The owner asked for them on December 23, 2026: a card can be in several decks, so the page marks
+those that several need when there are too few copies. The README.md of jacagi/mtg-data says what it
+shows ("Cards that several decks need").
+
+- **What a deck shares** (`sharing`) are copies: those that it needs and the collection has, but that
+  it couldn't have if the other decks had theirs. `othersWith` gives the other decks that need a card,
+  and `freeOf` the copies that they leave. `sharingIn` says it for each card of a deck, on its page and
+  in the editor, and `sharedBy` for the whole deck, as "Missing" does: without its sideboard.
+- **What a deck needs** is what it takes to play it (`DECK`): the sideboard counts, and the maybeboard
+  and tokens don't. A deck's own copies go to its main deck first. Basic lands count like other cards.
+- **A plan** (`plan` in collection.js, `Plan yes` in the list's "About" block, "Only a plan" in the
+  editor) takes nothing from the other decks. It marks what they need itself.
+- **Where it shows**: two arrows (`alsoMark`) on the cards, with what they mean above them and a button
+  that shows only these (`picked`, with the key `also`); a line and the hatched part of the bar on the
+  list of decks; a line in a card's panel; the editor's rows, search, suggestions, sum and what it says
+  of a card just added (`alsoFact`, `oneMore`); and a choice in the export (`exportRows`, with `also`).
+  As a list, the cards name the other decks, unless there is only one, which stands above them.
+- The arrows aren't red: a shared card isn't missing. A card that the collection lacks is only missing.
+- A new way for decks to share a card goes into the made-up ones of `tools/check-page.js`
+  (`SHARED_CARDS`, `SHARED_DECKS`).
+
 ## Suggestions
 
 The owner asked for them on December 22, 2026. While a deck is made, the editor suggests cards
@@ -272,12 +295,13 @@ in `index.html`). The collection's figures and filters are hidden there.
   `mtg-collection.draft.new`, or `.draft.<file>` for a deck that exists.
 - **Saving.** The page writes the list to `data/decks/<name>.txt` on mtg-data's `master`
   with GitHub's contents API (`github`, `change` and `write`), under an "About" block with
-  the deck's name and format. A deck keeps its file when it is renamed. GitHub wants the
-  `sha` of the file being replaced, which collection.js gives for each deck, and refuses the
-  save when the file has another by now. The page then looks at the file. If it changed or
-  was deleted somewhere else, it asks what to do; if it didn't, the branch only moved during
-  the save, and the page tries again. When the token can't write, it asks for a new one
-  (`WRITE_TOKEN` is the link that fills in GitHub's form; README.md has the same link).
+  the deck's name and format, and `Plan yes` if it is only a plan. A deck keeps its file
+  when it is renamed. GitHub wants the `sha` of the file being replaced, which
+  collection.js gives for each deck, and refuses the save when the file has another by
+  now. The page then looks at the file. If it changed or was deleted somewhere else, it
+  asks what to do; if it didn't, the branch only moved during the save, and the page tries
+  again. When the token can't write, it asks for a new one (`WRITE_TOKEN` is the link that
+  fills in GitHub's form; README.md has the same link).
 - **Waiting.** A save starts the workflow `.github/workflows/build.yml` in mtg-data, which
   builds the collection again in some 15 seconds. `mtg-collection.saving` lists what this
   browser waits for, for up to 30 minutes: decks, exports and prices (`isIn` says when each
@@ -305,13 +329,13 @@ or merge.
   each new format), and makes, saves, exports, changes and deletes a deck, in a temporary
   copy of mtg-data that it builds after each save, as the workflow there does. It checks the
   formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
-  rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), and the suggestions on others
-  (`IDEA_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`), and the
+  rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), the suggestions on others
+  (`IDEA_DECKS`), and the shared cards on others (`SHARED_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`), and the
   price changes with made-up cards, one for each way that a price and its copies can go (`MOVED`),
   and with the real ones, which have to add up to what the build says. It checks the price over time
   of each of those cards too (`COSTS`), and what the panel of every real card says of it. And it
   updates a made-up collection with new exports, and asks for new prices (`checkUpdate`). The
-  eighteen runs go at once, so it takes some 40 seconds. While you work on
+  twenty runs go at once, so it takes some 40 seconds. While you work on
   one part, name it after the folder for the screenshots, such as `update`, and run them all
   before merging. It fails on script errors, Content Security Policy reports (a new host for
   pictures, fonts or data must be added to the policy), missing files and pages wider than the

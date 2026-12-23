@@ -232,9 +232,13 @@ main{padding-block:0 56px;min-height:55vh}
 #bar{scroll-margin-top:56px}
 [data-mode=deck] .bar{flex-wrap:nowrap}  /* the switch of views stays put, however long the line */
 [data-mode=deck] .bar .count{flex:1 1 0}
+[data-mode=deck] .bar .count>span{display:block}
+[data-mode=deck] .bar .count>span+span{margin-top:3px}
 .bar .count{flex:1 1 auto;margin:0;color:var(--muted);font-size:15px}
 .bar .linkbtn{color:var(--ink);font-weight:600}
 .bar .count .mark{margin-right:6px}
+.bar .count .also{position:relative;top:-1px;vertical-align:middle}
+.bar .count a{color:var(--ink);font-weight:600}
 .bar label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
 .bar label select{color:var(--ink)}
 @media(max-width:560px){
@@ -361,14 +365,17 @@ main{padding-block:0 56px;min-height:55vh}
 .cover h2{position:absolute;z-index:1;left:16px;right:16px;bottom:12px;margin:0;font:700 21px/1.2 var(--title);text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .ci{display:inline-flex;gap:3px;white-space:nowrap}
 .ci .sym{width:20px;height:20px;margin:0;vertical-align:0}
-.cover .ci{position:absolute;z-index:1;top:10px;right:10px;padding:4px;border-radius:999px;background:rgba(20,12,7,.62)}
+.cover .ci,.cover .tag{position:absolute;z-index:1;top:10px;right:10px;padding:4px;border-radius:999px;background:rgba(20,12,7,.62)}
+.cover .tag{right:auto;left:10px;padding:3px 11px;font-size:13px;font-weight:600}
 .deck .body{display:grid;gap:8px;padding:13px 16px 15px;font-size:14px}
 .deck .body p{display:flex;justify-content:space-between;gap:12px;margin:0;font-variant-numeric:tabular-nums}
 .deck .body b{font-size:15px}
 .deck .lack{color:var(--muted)}
-.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.meter i{display:block;height:100%;border-radius:3px;background:var(--accent)}
-.meter.full i{background:var(--good)}
+.deck .body .with{justify-content:flex-start;gap:5px;margin-left:-1px}
+.meter{display:flex;height:6px;border-radius:3px;background:var(--line);overflow:hidden;color:var(--accent)}
+.meter i{height:100%;background:currentColor}
+.meter .also{background:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 5px)}  /* what other decks need too */
+.meter.full{color:var(--good)}
 .deck .body .verdict{justify-content:flex-start;gap:7px}
 .deck .verdict:not(.ok,.bad){color:var(--muted)}
 .verdict{display:flex;align-items:center;gap:7px;margin:0}
@@ -408,11 +415,16 @@ main{padding-block:0 56px;min-height:55vh}
 .lay{position:relative;display:block;color:inherit;text-decoration:none}
 .lay .art{box-shadow:0 -1px 5px rgba(0,0,0,.38)}
 .lay .q{position:absolute;z-index:1;top:5px;left:-9px;min-width:26px;padding:4px 7px;border-radius:999px;background:var(--gold);box-shadow:0 1px 4px rgba(0,0,0,.5);color:#22160c;font-size:13px;font-weight:700;line-height:1.2;text-align:center}
-/* What the collection lacks: a red dot, or how many copies of those it takes are there. */
+/* What the collection lacks: a red dot, or how many copies of those it takes are there. And two arrows for what
+   other decks need too. */
 .mark{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--red)}
 .mark.some{width:auto;height:auto;padding:2px 7px;border-radius:999px;color:#fff;font-size:12px;font-weight:700;line-height:1.35;white-space:nowrap}
-.lay .mark{position:absolute;z-index:1;top:10px;right:-6px;width:14px;height:14px;box-shadow:0 0 0 2px var(--bg)}
-.lay .mark.some{top:6px;right:-9px;width:auto;height:auto}
+.mark.also{display:inline-grid;place-items:center;width:20px;height:20px;background:var(--band);color:var(--gold)}
+.mark .i{width:13px;height:13px;stroke-width:2.4}
+.lay .marks{position:absolute;z-index:1;top:6px;right:-9px;display:flex;align-items:center;gap:5px;min-height:22px}
+.lay .mark{width:14px;height:14px;margin-right:3px;box-shadow:0 0 0 2px var(--bg)}
+.lay .mark.some,.lay .mark.also{width:auto;height:auto;margin:0}
+.lay .mark.also{width:22px;height:22px}
 .lay.missing .art>*{filter:grayscale(.7) brightness(.86)}
 .lay:focus-visible{z-index:3}
 @media(max-width:560px){.stacks{columns:2;column-gap:20px;padding-left:6px}}
@@ -426,6 +438,10 @@ main{padding-block:0 56px;min-height:55vh}
 .lines .who a{overflow:hidden;text-overflow:ellipsis}
 .lines .fin{flex:none;color:var(--muted);font-size:13px}
 .lines .mark{align-self:center}
+.lines .long{flex-wrap:wrap;gap:0 8px;padding-block:4px}
+.with{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.lines .with{align-self:center;font-size:13px}
+.with>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .lines a{color:inherit;text-decoration:none}
 .lines a:hover{text-decoration:underline;text-underline-offset:3px}
 @media(pointer:coarse){.lines li{min-height:44px}}
@@ -504,6 +520,9 @@ main{padding-block:0 56px;min-height:55vh}
 .named{display:grid;grid-template-columns:minmax(0,1fr) 212px;gap:0 10px}
 .named select,.addrow select{width:100%}
 @media(max-width:560px){.named{grid-template-columns:minmax(0,1fr) 142px}}
+.tick{display:flex;align-items:flex-start;gap:10px;margin-top:14px;color:var(--muted);font-size:14px;cursor:pointer}
+.tick b{color:var(--ink);font-size:15px}
+.tick input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent)}
 .emode{margin-top:18px}
 .addrow{display:grid;grid-template-columns:minmax(0,1fr) 212px;gap:8px 10px}
 @media(max-width:560px){.addrow{grid-template-columns:minmax(0,1fr)}}
@@ -516,10 +535,13 @@ main{padding-block:0 56px;min-height:55vh}
 .opt .about-it{grid-column:2/-1}
 .about-it{color:var(--muted);font-size:13px}
 .about-it .none{color:var(--bad)}
+.about-it .also,.esum .also{color:var(--accent)}
+.about-it .also .i{width:14px;height:14px;margin-right:4px;vertical-align:-2.5px}
 .fact{display:inline-block}
 .hint{margin:8px 0 0;color:var(--muted);font-size:14px}
 .hint:empty{display:none}
 .hint .none{color:var(--bad);font-weight:400}
+.hint .also{color:var(--accent);font-weight:400}
 .note{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:var(--panel);color:var(--ink);font-size:15px}
 .eboard{margin-top:26px}
 .eboard h2{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:17px}
@@ -576,7 +598,8 @@ main{padding-block:0 56px;min-height:55vh}
 .esum>b{color:var(--ink);font-size:16px}
 .esum b{color:var(--ink)}
 .esum .none{color:var(--bad)}
-.esum .fine .i{width:16px;height:16px;margin-right:5px;vertical-align:-3px;color:var(--good)}
+.esum .fine .i,.esum .also .i{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
+.esum .fine .i{color:var(--good)}
 .why summary{display:flex;align-items:center;gap:6px;color:var(--bad);font-weight:600;list-style:none;cursor:pointer}
 .why summary::-webkit-details-marker{display:none}
 .why .i{width:16px;height:16px}
@@ -762,6 +785,8 @@ footer a{color:inherit}
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6V3ZM14 3v5h5"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2H9Z"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18.5 3v4h-4M5.5 21v-4h4"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" stroke-dasharray="3.4 2.9"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
   <symbol id="i-land" viewBox="0 0 24 24"><path d="m3 18.5 6-9 3.5 5 2.5-3.5 6 7.5H3Z"/></symbol>
 </svg>
@@ -958,7 +983,7 @@ const show = D => {
     const c = cards.get(it.card);
     if (c) owned.set(keyOf(c), (owned.get(keyOf(c)) || 0) + it.qty);
   }
-  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, file: d.file || '', sha: d.sha || '', format: d.format || '', cards: []}));
+  const decks = (D.decks || []).map(d => ({id: d.id, name: d.name, file: d.file || '', sha: d.sha || '', format: d.format || '', plan: !!d.plan, cards: []}));
   const deckById = new Map(decks.map(d => [d.id, d]));
   const decksOf = new Map();  // card key -> the decks it is in: [{deck, boards: Map(board -> copies)}]
   for (const e of D.deckCards || []) {
@@ -1680,11 +1705,16 @@ const show = D => {
         for (const u of uses) {
           const a = el('a', '', u.deck.name);
           navTo(a, 'decks/' + u.deck.id);
-          const li = el('li');
-          li.append(a, el('b', '', [...u.boards].map(([board, n]) => inBoard(board, n)).join(', ')));
+          const li = el('li'), who = el('span');
+          who.append(a, u.deck.plan ? ' (plan)' : '');
+          li.append(who, el('b', '', [...u.boards].map(([board, n]) => inBoard(board, n)).join(', ')));
           list.append(li);
         }
         about.append(list);
+        const have = owned.get(keyOf(c)) || 0, takers = othersWith(keyOf(c)), need = takers.reduce((n, u) => n + heldIn(u), 0);
+        if (have && have < need && takers.length > 1) {
+          about.append(el('p', 'facts', `You have ${inBoard('main', have)}, and these decks need ${num.format(need)}${uses.some(u => u.deck.plan) ? ', not counting plans' : ''}`));
+        }
       }
     }
     if (c.scryfall_uri) {
@@ -1861,6 +1891,7 @@ const show = D => {
   // The decks: the list of them, and each one's cards by part and by type, with the ones the
   // collection has in no printing marked.
   const PLAYED = ['commander', 'companion', 'main'];  // the parts that make the deck; not the sideboard
+  const DECK = [...PLAYED, 'sideboard'];  // what one takes to play it
   const BOARDS = {commander: 'Commander', companion: 'Companion', main: 'Main deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
   const inBoard = (board, n) => board === 'commander' || board === 'companion' ? BOARDS[board]
     : board === 'main' ? `${num.format(n)} ${n === 1 ? 'copy' : 'copies'}`
@@ -1870,12 +1901,34 @@ const show = D => {
   const SECTIONS = [['Creature', 'Creatures'], ['Planeswalker', 'Planeswalkers'], ['Battle', 'Battles'], ['Instant', 'Instants'],
     ['Sorcery', 'Sorceries'], ['Artifact', 'Artifacts'], ['Enchantment', 'Enchantments'], ['Land', 'Lands'], ['', 'Other cards']];
   // How many copies of each card a deck needs, over the parts that make it: card key -> copies.
-  const needsOf = entries => {
+  const needsOf = (entries, boards = PLAYED) => {
     const needs = new Map();
-    for (const e of entries) if (PLAYED.includes(e.board)) needs.set(keyOf(e.card), (needs.get(keyOf(e.card)) || 0) + e.qty);
+    for (const e of entries) if (boards.includes(e.board)) needs.set(keyOf(e.card), (needs.get(keyOf(e.card)) || 0) + e.qty);
     return needs;
   };
-  // A deck's size and worth, and the copies it needs that the collection lacks.
+  // The cards that several decks need, when there aren't copies for all of them. The other decks that need a card
+  // (one that is only a plan doesn't), and the copies that they leave for deck `d`.
+  const heldIn = u => DECK.reduce((n, board) => n + (u.boards.get(board) || 0), 0);
+  const othersWith = (key, d) => (decksOf.get(key) || []).filter(u => u.deck !== d && !u.deck.plan && heldIn(u));
+  const freeOf = (key, d) => Math.max(0, (owned.get(key) || 0) - othersWith(key, d).reduce((n, u) => n + heldIn(u), 0));
+  // Of the copies that deck `d` needs and the collection has, those that other decks need too, and these decks; or null.
+  const sharing = (key, need, d) => {
+    const copies = Math.min(need, owned.get(key) || 0) - Math.min(need, freeOf(key, d));
+    return copies > 0 ? {copies, decks: othersWith(key, d).map(u => u.deck)} : null;
+  };
+  // The same for each entry of a deck. The copies go to the deck first, and then to its sideboard.
+  const sharingIn = (entries, d) => {
+    const played = needsOf(entries), all = needsOf(entries, DECK);
+    return e => DECK.includes(e.board) ? sharing(keyOf(e.card), (e.board === 'sideboard' ? all : played).get(keyOf(e.card)), d) : null;
+  };
+  // And for a whole deck, without its sideboard.
+  const sharedBy = (entries, d) => {
+    const all = [...needsOf(entries)].map(([key, need]) => sharing(key, need, d)).filter(Boolean);
+    return {copies: all.reduce((n, x) => n + x.copies, 0), decks: decks.filter(x => all.some(y => y.decks.includes(x)))};
+  };
+  const needIt = decks => decks.length > 2 ? `${num.format(decks.length)} other decks need it too` : `${decks.map(d => d.name).join(' and ')} need${decks.length > 1 ? '' : 's'} it too`;
+  const sharedWith = x => `${num.format(x.copies)} shared with ${x.decks.length > 1 ? counted(x.decks.length, 'other deck') : x.decks[0].name}`;
+  // A deck's size and worth, the copies it needs that the collection lacks, and those that other decks need too.
   const deckStats = d => {
     const need = new Map();
     let size = 0, value = 0;
@@ -1895,7 +1948,7 @@ const show = D => {
       missing += short;
       missingValue += short * (n.price || 0);
     }
-    return {size, value, missing, missingValue};
+    return {size, value, missing, missingValue, shared: sharedBy(d.cards, d)};
   };
   // A deck's colors: those its commander allows, or else those of the cards it plays.
   const identity = d => {
@@ -2367,13 +2420,17 @@ const show = D => {
     const cover = el('div', 'cover');
     cover.style.background = ci.length > 1 ? `linear-gradient(135deg,${ci.map(x => `var(--${x})`).join(',')})` : `var(--${ci[0]})`;
     if (c) cover.append(image(sized(c, 'art_crop')));
-    cover.append(colorsOf(ci), el('h2', '', d.name));
-    const body = el('div', 'body'), line = el('p'), meter = el('div', s.missing ? 'meter' : 'meter full'), bar = el('i');
+    cover.append(colorsOf(ci), ...(d.plan ? [el('span', 'tag', 'Plan')] : []), el('h2', '', d.name));
+    const body = el('div', 'body'), line = el('p'), meter = el('div', s.missing ? 'meter' : 'meter full'), shared = el('p', 'with');
     line.append(el('span', '', counted(s.size, 'card')), el('b', '', money(s.value, true)));
-    bar.style.width = `${s.size ? 100 * (s.size - s.missing) / s.size : 0}%`;
-    meter.append(bar);
+    for (const [cls, n] of [['', s.size - s.missing - s.shared.copies], ['also', s.shared.copies]]) {
+      const bar = el('i', cls);
+      bar.style.width = `${s.size ? 100 * n / s.size : 0}%`;
+      meter.append(bar);
+    }
+    if (s.shared.copies) shared.append(alsoMark(), sharedWith(s.shared));
     body.append(line, meter, el('p', 'lack', s.missing ? `You have ${num.format(s.size - s.missing)} of its ${counted(s.size, 'card')}` : 'You have every card'),
-      ...[verdict(d, rulesOf(d))].filter(Boolean));
+      ...[s.shared.copies && shared, verdict(d, rulesOf(d))].filter(Boolean));
     a.append(cover, body);
     return a;
   };
@@ -2392,16 +2449,26 @@ const show = D => {
       : [el('p', 'empty', 'No decks yet. Pick the cards of one here, or import the list of a deck you keep in another app.')]));
   };
   // A deck's card in the shape the collection's cards have, with what the collection lacks of the
-  // copies the deck needs, in any printing.
-  const entryGroup = (e, need) => {
+  // copies the deck needs, in any printing, and the other decks that need them too.
+  const entryGroup = (e, need, also) => {
     const price = unitPrice(e.card, e.finish), have = owned.get(keyOf(e.card)) || 0;
     return {card: e.card, finish: e.finish, qty: e.qty, langs: new Set(), modified: '', price, total: price == null ? null : price * e.qty,
-      lack: have >= need ? '' : have ? `${num.format(have)} of ${num.format(need)}` : 'Missing'};
+      lack: have >= need ? '' : have ? `${num.format(have)} of ${num.format(need)}` : 'Missing', also};
   };
   // The mark of a card that the collection lacks: a red dot, or how many copies it has.
   const markOf = lack => {
     const some = lack && lack !== 'Missing', m = el('span', some ? 'mark some' : 'mark', some ? lack : '');
     if (lack) m.append(el('span', 'sr', some ? ' in your collection' : 'Not in your collection'));
+    return m;
+  };
+  // The mark of a card that other decks need too.
+  const alsoMark = also => {
+    const m = el('span', 'mark also');
+    m.append(icon('swap'));
+    if (also) {
+      m.title = needIt(also.decks);
+      m.append(el('span', 'sr', m.title));
+    }
     return m;
   };
   // The cards of a part of a deck: on top of each other, so that their names show, or as lines.
@@ -2411,16 +2478,20 @@ const show = D => {
       const a = el('a', `lay ${g.finish}${g.lack === 'Missing' ? ' missing' : ''}`), li = el('li');
       opens(a, g, all);
       peeks(a, g.card, g.finish);
-      a.setAttribute('aria-label', `${num.format(g.qty)} ${g.card.name}${g.lack ? `, ${g.lack === 'Missing' ? 'missing' : 'you have ' + g.lack}` : ''}`);
+      a.setAttribute('aria-label', `${num.format(g.qty)} ${g.card.name}${g.lack ? `, ${g.lack === 'Missing' ? 'missing' : 'you have ' + g.lack}` : ''}${g.also ? ', ' + needIt(g.also.decks) : ''}`);
       a.append(art(g.card));
       if (g.qty > 1) a.append(el('span', 'q', '×' + num.format(g.qty)));
-      if (g.lack) a.append(markOf(g.lack));
+      if (g.lack || g.also) {
+        const marks = el('span', 'marks');
+        marks.append(...[g.lack && markOf(g.lack), g.also && alsoMark(g.also)].filter(Boolean));
+        a.append(marks);
+      }
       li.append(a);
       ul.append(li);
     }
     return ul;
   };
-  const lines = (list, all) => {
+  const lines = (list, all, named) => {
     const ul = el('ul');
     for (const g of list) {
       const a = el('a', '', g.card.name), who = el('span', 'who'), li = el('li');
@@ -2430,6 +2501,13 @@ const show = D => {
       who.append(a);
       if (g.finish !== 'nonfoil') who.append(el('span', 'fin', FINISH[g.finish]));
       if (g.lack) who.append(markOf(g.lack));
+      if (g.also && named) {
+        const names = el('span', '', g.also.decks.length > 2 ? counted(g.also.decks.length, 'other deck') : g.also.decks.map(d => d.name).join(', ')), one = el('span', 'with');
+        names.setAttribute('aria-hidden', 'true');  // the mark says it
+        one.append(alsoMark(g.also), names);
+        who.classList.add('long');
+        who.append(one);
+      } else if (g.also) who.append(alsoMark(g.also));
       li.append(el('span', 'q', num.format(g.qty)), who, rich(g.card.mana_cost || '', el('span', 'mana')), el('span', 'p', money(g.total)));
       ul.append(li);
     }
@@ -2456,7 +2534,7 @@ const show = D => {
     $('breaks').replaceChildren(title, list);
     $('breaks').hidden = false;
   };
-  let picked = null;  // the bar or color of a deck's charts whose cards alone are shown: {deck, key}
+  let picked = null;  // the bar or color of a deck's charts whose cards alone are shown, or `also` for those it shares: {deck, key}
   const renderDeck = id => {
     const d = deckById.get(id);
     $('bar').hidden = $('band').hidden = !d;
@@ -2467,13 +2545,16 @@ const show = D => {
     const side = d.cards.filter(e => e.board === 'sideboard').reduce((n, e) => n + e.qty, 0);
     figures.append(...[['Cards', num.format(s.size)], side && ['Sideboard', num.format(side)], ['Worth', money(s.value)],
       ['Missing', s.missing ? num.format(s.missing) : 'None'], s.missingValue && ['To complete it', 'about ' + money(s.missingValue, true)],
+      s.shared.copies && ['Shared', num.format(s.shared.copies)],
     ].filter(Boolean).map(([label, value]) => figure(label, value)));
     if (d.file) acts.append(linkButton('primary', `decks/${d.id}/edit`, 'edit', store.get(draftKey(d)) ? 'Go on editing' : 'Edit deck'));
     const send = button('btn', icon('export'), 'Export');
     send.setAttribute('aria-haspopup', 'dialog');
     send.addEventListener('click', () => openExport(d));
     acts.append(send);
-    page.append(backTo('Decks', 'decks'), title, ...[verdict(d, rules, true)].filter(Boolean), figures, acts);
+    const plan = el('p', 'verdict');
+    plan.append(icon('plan'), 'Only a plan: its cards stay free for your other decks');
+    page.append(backTo('Decks', 'decks'), title, ...[verdict(d, rules, true), d.plan && plan].filter(Boolean), figures, acts);
     const back = el('div', 'heroart');
     if (c) back.append(image(sized(c, 'art_crop'), false));
     $('deckhero').replaceChildren(back, page);
@@ -2488,17 +2569,19 @@ const show = D => {
     for (const board of new Set(d.cards.map(e => e.board))) {
       if (!PLAYED.includes(board)) add(BOARDS[board] || cap(board), d.cards.filter(e => e.board === board));
     }
-    const need = needsOf(d.cards), groupOf = new Map(d.cards.map(e => [e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty)]));
+    const need = needsOf(d.cards), alsoOf = sharingIn(d.cards, d);
+    const groupOf = new Map(d.cards.map(e => [e, entryGroup(e, PLAYED.includes(e.board) ? need.get(keyOf(e.card)) : e.qty, alsoOf(e))]));
     const groupsOf = entries => entries.map(e => groupOf.get(e)).sort(byName);
     const mana = manaOf(d.cards, formatOf(d.format, d.cards));
+    const both = d.cards.filter(e => groupOf.get(e).also), sharers = decks.filter(x => both.some(e => groupOf.get(e).also.decks.includes(x)));
     const drawCards = () => {
-      const only = picked && mana && [...mana.curve, ...mana.colors].find(p => p.key === picked.key && p.cards.length);
+      const only = picked && [...(mana ? [...mana.curve, ...mana.colors] : []), {key: 'also', cards: both, says: 'The cards that other decks need too.'}].find(p => p.key === picked.key && p.cards.length);
       const parts = sections.map(([name, entries]) => [name, groupsOf(only ? entries.filter(e => only.cards.includes(e)) : entries)]).filter(([, list]) => list.length);
       const all = parts.flatMap(([, list]) => list), box = el('div', state.view === 'table' ? 'lines' : 'stacks');
       for (const [name, list] of parts) {
         const sec = el('section', 'dsec'), h = el('h2', '', name);
         h.append(el('span', 'n', num.format(totalOf(list))));
-        sec.append(h, state.view === 'table' ? lines(list, all) : stack(list, all));
+        sec.append(h, state.view === 'table' ? lines(list, all, sharers.length > 1) : stack(list, all));
         box.append(sec);
       }
       $('results').replaceChildren(box);
@@ -2506,20 +2589,34 @@ const show = D => {
       if (only) {
         const every = button('linkbtn', 'Show every card');
         every.addEventListener('click', () => choose(only.key));
-        $('count').replaceChildren(only.says, ' ', every);
-      } else if (all.some(g => g.lack)) {
+        return $('count').replaceChildren(only.says, ' ', every);
+      }
+      const lacks = el('span'), shares = el('span');
+      if (all.some(g => g.lack)) {
         const buy = button('linkbtn', 'List what is missing');
         buy.setAttribute('aria-haspopup', 'dialog');
-        buy.addEventListener('click', () => openExport(d, true));
-        $('count').replaceChildren(markOf(''), 'Not in your collection, in any printing. ', buy);
-      } else $('count').textContent = 'Your collection has every card.';
+        buy.addEventListener('click', () => openExport(d, 'missing'));
+        lacks.append(markOf(''), 'Not in your collection, in any printing. ', buy);
+      } else lacks.append('Your collection has every card.');
+      if (both.length) {
+        const which = button('linkbtn', 'Show only these');
+        which.dataset.pick = 'also';
+        which.addEventListener('click', () => choose('also'));
+        const names = sharers.length > 2 ? ['Other decks need'] : [...sharers.flatMap((x, i) => {
+          const a = el('a', '', x.name);
+          navTo(a, 'decks/' + x.id);
+          return i ? [' or ', a] : [a];
+        }), ' needs'];
+        shares.append(alsoMark(), ...names, ' it too, and you have too few copies. ', which);
+      }
+      $('count').replaceChildren(...[lacks, both.length && shares].filter(Boolean));
     };
     // A bar or a color of the charts shows only its cards; again, every card.
     const choose = key => {
       const again = picked && picked.key === key;
       picked = again ? null : {deck: id, key};
       drawCards();
-      if (again) $('stats').querySelector(`[data-pick=${key}]`).focus({preventScroll: true}); else showCards($('bar'));
+      if (again) document.querySelector(`main [data-pick=${key}]`).focus({preventScroll: true}); else showCards($('bar'));
     };
     if (picked && picked.deck !== id) picked = null;
     $('stats').hidden = !mana;
@@ -2582,12 +2679,12 @@ const show = D => {
     const p = /^(.+?)\s+\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?$/.exec(rest);
     return {qty, name: p ? p[1] : rest, set: p ? p[2].toLowerCase() : '', number: p && p[3] || '', finish, board};
   };
-  // The cards of a list, and the name and format that its "About" block gives the deck.
+  // The cards of a list, and what its "About" block says of the deck: its name, its format, and if it is only a plan.
   const readList = text => {
     const lines = text.split(/\r?\n/).map(s => s.trim());
     const numbered = lines.some(l => CARD_LINE.test(l));
     let board = 'main', about = false;
-    const found = [], told = {name: '', format: ''};
+    const found = [], told = {name: '', format: '', plan: ''};
     for (const line of lines) {
       if (!line) {
         about = false;
@@ -2600,7 +2697,7 @@ const show = D => {
           continue;
         }
         if (about && !HEADINGS.has(key)) {
-          const says = /^(name|format)\s*:?\s+(\S.*)$/i.exec(line);
+          const says = /^(name|format|plan)\s*:?\s+(\S.*)$/i.exec(line);
           if (says) told[says[1].toLowerCase()] = says[2].trim();
           continue;
         }
@@ -2614,9 +2711,9 @@ const show = D => {
       const card = readLine(line, board);
       if (card) found.push(card);
     }
-    return {...told, cards: found};
+    return {...told, plan: told.plan.toLowerCase() === 'yes', cards: found};
   };
-  // A list without its "About" blocks: the editor writes its own, with the name and format it shows.
+  // A list without its "About" blocks: the editor writes its own, with what it shows.
   const withoutAbout = text => {
     let about = false;
     return text.split(/\r?\n/).filter(raw => {
@@ -2924,7 +3021,7 @@ const show = D => {
       const on = () => {
         store.remove(draftKey(d));
         const lead = read.cards.find(c => c.board === 'commander');
-        arriving = {id: into.value, name: read.name || s.name || name || (lead ? lead.name : ''), format: read.format, cards: read.cards, notes: s.notes};
+        arriving = {id: into.value, name: read.name || s.name || name || (lead ? lead.name : ''), format: read.format, plan: read.plan, cards: read.cards, notes: s.notes};
         go(d ? `decks/${d.id}/edit` : 'decks/new', true);
       };
       const draft = readStored(draftKey(d));
@@ -2990,7 +3087,8 @@ const show = D => {
     if (file) bring('', file); else if (text && isList(text)) bring(text);
   });
 
-  // Exporting a deck: its list as another app reads it, all of it or what the collection lacks.
+  // Exporting a deck: its list as another app reads it, all of it, what the collection lacks (`missing`), or that
+  // and what other decks need too (`also`).
   // A line names a printing if the deck's list does or if the collection has that very one.
   const twoNames = c => !(c.faces || []).some(f => f.image) && !/Adventure|Omen/.test(c.type_line || '')
     && /^(Instant|Sorcery|Enchantment — Room)\b.* \/\/ (Instant|Sorcery|Enchantment — Room)/.test(c.type_line || '');  // a split card or a Room
@@ -3002,7 +3100,6 @@ const show = D => {
     const parts = boards.map(b => [b, rows.filter(r => r.board === b)]).filter(([, list]) => list.length);
     return parts.map(([b, list]) => [...(parts.length > 1 || b !== 'main' ? [HEADING[b]] : []), ...list.map(line)].join('\n')).join('\n\n');
   };
-  const DECK = ['commander', 'companion', 'main', 'sideboard'];
   const merged = (rows, name) => [...rows.reduce((m, r) => m.set(name(r.card), (m.get(name(r.card)) || 0) + r.qty), new Map())].map(([n, qty]) => `${qty} ${n}`);
   const csvCell = v => /[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   const EXPORTS = {
@@ -3028,30 +3125,35 @@ const show = D => {
           FINISH[r.finish], r.card.type_line || '', unitPrice(r.card, r.finish) ?? ''])].map(line => line.map(csvCell).join(',')).join('\n')},
   };
   const inHand = new Set(D.items.map(i => i.card));  // the very printings the collection has
-  const exportRows = (d, lacking) => {
+  const exportRows = (d, only) => {
     const list = ORDER.flatMap(board => d.cards.filter(e => e.board === board).sort((a, b) => a.card.name.localeCompare(b.card.name)));
-    if (!lacking) return list.map(e => ({card: e.card, qty: e.qty, board: e.board, finish: e.finish, print: e.printing || inHand.has(e.card.id)}));
+    if (!only) return list.map(e => ({card: e.card, qty: e.qty, board: e.board, finish: e.finish, print: e.printing || inHand.has(e.card.id)}));
     const left = new Map(), rows = [];  // the collection's copies, for the deck first and then for its sideboard
     for (const e of list) {
       if (!DECK.includes(e.board)) continue;
-      const k = keyOf(e.card), have = left.get(k) ?? (owned.get(k) || 0), used = Math.min(have, e.qty);
+      const k = keyOf(e.card), have = left.get(k) ?? (only === 'also' ? freeOf(k, d) : owned.get(k) || 0), used = Math.min(have, e.qty);
       left.set(k, have - used);
       if (e.qty > used) rows.push({card: e.card, qty: e.qty - used, board: e.board, finish: 'nonfoil', print: false});
     }
     return rows;
   };
-  const openExport = (d, lacking) => {
-    const all = exportRows(d), lacks = exportRows(d, true), short = lacks.reduce((n, r) => n + r.qty, 0);
-    const side = lacks.filter(r => r.board === 'sideboard').reduce((n, r) => n + r.qty, 0);
+  const openExport = (d, only = '') => {
+    const rowsOf = {'': exportRows(d), missing: exportRows(d, 'missing'), also: exportRows(d, 'also')};
+    const copies = k => rowsOf[k].reduce((n, r) => n + r.qty, 0), missing = copies('missing'), also = copies('also') > missing;
+    const howMany = k => {
+      const side = rowsOf[k].filter(r => r.board === 'sideboard').reduce((n, r) => n + r.qty, 0);
+      return `(${num.format(copies(k) - side)}${side ? ` + ${num.format(side)} in the sideboard` : ''})`;
+    };
     const app = $('ex-app'), what = $('ex-what'), text = $('ex-text'), copy = $('ex-copy');
     $('ex-name').textContent = `Export “${d.name}”`;
     app.replaceChildren(...Object.entries(EXPORTS).map(([k, x]) => new Option(x.label, k)));
     app.value = EXPORTS[store.get('export')] ? store.get('export') : 'moxfield';
-    what.replaceChildren(new Option('The whole deck', ''), new Option(`Only what you're missing (${num.format(short - side)}${side ? ` + ${num.format(side)} in the sideboard` : ''})`, 'missing'));
-    what.value = lacking && short ? 'missing' : '';
-    $('ex-cards').hidden = !short;
+    what.replaceChildren(...[new Option('The whole deck', ''), missing && new Option(`Only what you're missing ${howMany('missing')}`, 'missing'),
+      also && new Option(`Only what you${missing ? "'re missing or" : ''} share ${howMany('also')}`, 'also')].filter(Boolean));
+    what.value = copies(only) ? only : '';
+    $('ex-cards').hidden = what.length < 2;
     const write = () => {
-      const x = EXPORTS[app.value], rows = what.value ? lacks : all;
+      const x = EXPORTS[app.value], rows = rowsOf[what.value];
       text.value = x.write(rows);
       text.scrollTop = 0;
       const out = [...new Set(rows.map(r => r.board))].filter(b => !x.boards.includes(b)).map(b => b === 'tokens' ? 'tokens' : 'the ' + b);
@@ -3075,7 +3177,7 @@ const show = D => {
     $('ex-save').onclick = () => {
       const type = EXPORTS[app.value].type || 'txt', a = el('a');
       a.href = URL.createObjectURL(new Blob([(type === 'csv' ? '\ufeff' : '') + text.value + '\n'], {type: type === 'csv' ? 'text/csv' : 'text/plain'}));
-      a.download = `${fileBase(d.name)}${what.value ? ' - missing' : ''}.${type}`;
+      a.download = `${fileBase(d.name)}${{missing: ' - missing', also: ` - ${missing ? 'missing and ' : ''}shared`}[what.value] || ''}.${type}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
     };
@@ -3654,10 +3756,10 @@ const show = D => {
     let uid = 0;
     const entry = (card, board, qty, finish, set, number) => ({uid: ++uid, card, board, qty, finish: finish || 'nonfoil', set: set || '', number: number || ''});
     const ed = {
-      name: d ? d.name : '', format: d ? formatOf(d.format, d.cards) : 'commander', mode: 'pick', text: '', base: d ? d.sha : '',
+      name: d ? d.name : '', format: d ? formatOf(d.format, d.cards) : 'commander', plan: !!d && d.plan, mode: 'pick', text: '', base: d ? d.sha : '',
       rows: d ? d.cards.map(e => entry(e.card, e.board, e.qty, e.finish, e.printing ? e.card.set : '', e.printing ? e.card.collector_number : '')) : [],
     };
-    const snapshot = () => JSON.stringify([ed.name.trim(), ed.format, ed.mode === 'paste' ? ed.text : listText(ed.rows)]);
+    const snapshot = () => JSON.stringify([ed.name.trim(), ed.format, ed.plan, ed.mode === 'paste' ? ed.text : listText(ed.rows)]);
     const initial = snapshot();
     let dirty = false;
     // A draft keeps the collection's cards by ID, and others whole.
@@ -3669,9 +3771,10 @@ const show = D => {
       if (!d) ed.name = incoming.name;
       ed.rows = rowsOf(incoming.cards);
       ed.format = formatOf(incoming.format || (d ? d.format : ''), ed.rows);
+      ed.plan = ed.plan || incoming.plan;
       dirty = true;
     } else if (draft && Array.isArray(draft.rows)) {
-      Object.assign(ed, {name: draft.name || '', format: draft.format || ed.format, mode: draft.mode === 'paste' ? 'paste' : 'pick',
+      Object.assign(ed, {name: draft.name || '', format: draft.format || ed.format, plan: draft.plan ?? ed.plan, mode: draft.mode === 'paste' ? 'paste' : 'pick',
         text: draft.text || '', base: draft.base ?? ed.base});
       ed.rows = draft.rows.map(r => Object.assign(entry(thaw(r.card), r.board, r.qty, r.finish, r.set, r.number), r.unknown ? {unknown: true} : {}));
       dirty = snapshot() !== initial;
@@ -3683,7 +3786,7 @@ const show = D => {
       if (!alive()) return;
       dirty = snapshot() !== initial;
       if (dirty) {
-        store.set(key, JSON.stringify({base: ed.base, name: ed.name, format: ed.format, mode: ed.mode, text: ed.text, at: new Date().toISOString(),
+        store.set(key, JSON.stringify({base: ed.base, name: ed.name, format: ed.format, plan: ed.plan, mode: ed.mode, text: ed.text, at: new Date().toISOString(),
           rows: ed.rows.map(r => ({card: freeze(r.card), board: r.board, qty: r.qty, finish: r.finish, set: r.set, number: r.number, unknown: r.unknown}))}));
       } else store.remove(key);
       cancel.textContent = dirty ? 'Discard changes' : 'Cancel';
@@ -3734,6 +3837,15 @@ const show = D => {
       field.append(label, input);
       nameField.append(field);
     }
+    const plan = el('input'), planField = el('label', 'tick'), planText = el('span');
+    Object.assign(plan, {type: 'checkbox', id: 'ed-plan', checked: ed.plan});
+    planText.append(el('b', '', 'Only a plan'), ' Its cards stay free for your other decks.');
+    planField.append(plan, planText);
+    const setPlan = on => {
+      ed.plan = plan.checked = on;
+      keep();
+    };
+    plan.addEventListener('change', () => setPlan(plan.checked));
 
     const modes = el('div', 'seg emode');
     modes.setAttribute('role', 'group');
@@ -3778,6 +3890,13 @@ const show = D => {
       const m = /^\s*(\d{1,2})\s*[xX]?\s+(\S.*)$/.exec(q.value);
       return m ? {qty: Math.max(1, +m[1]), text: m[2].trim()} : {qty: 1, text: q.value.trim()};
     };
+    // What other decks need too: a fact about a card, and what one more copy of it in this deck would share.
+    const alsoFact = also => {
+      const s = also && el('span', 'also');
+      if (s) s.append(icon('swap'), needIt(also.decks));
+      return s;
+    };
+    const oneMore = c => DECK.includes(to.value) ? sharing(keyOf(c), 1 + totalOf(ed.rows.filter(r => DECK.includes(r.board) && keyOf(r.card) === keyOf(c))), d) : null;
     let ruled = null;  // the deck against its format's rules, as it is now
     const misfits = c => ruled ? ruled.wrong(c, to.value) : [];
     const drawOptions = () => {
@@ -3788,7 +3907,7 @@ const show = D => {
         li.setAttribute('role', 'option');
         li.append(thumb(o.card || {}), el('span', 'on', o.name), rich((o.card && o.card.mana_cost) || '', el('span', 'mana')),
           facts(el('span', 'about-it'), o.card && kindOf(o.card), el('span', o.have ? '' : 'none', haveText(o.have, 1)),
-            here && `${num.format(here)} in this deck`, ...(o.card ? misfits(o.card) : []).map(w => el('span', 'none', w))));
+            here && `${num.format(here)} in this deck`, o.card && alsoFact(oneMore(o.card)), ...(o.card ? misfits(o.card) : []).map(w => el('span', 'none', w))));
         li.addEventListener('click', () => pick(i));
         return li;
       }));
@@ -3902,9 +4021,10 @@ const show = D => {
       if (twin) twin.qty = Math.min(999, twin.qty + qty); else ed.rows.push(r);
       changed();
       const added = `Added ${qty > 1 ? num.format(qty) + ' ' : ''}${card.name} ${ADD_TO[board].slice(4)}.`;
-      const wrong = brokenBy(twin || r).map(w => ` ${w}.`).join('');
-      hint.replaceChildren(added, el('b', 'none', wrong));  // for whom the list is out of sight, as on a phone
-      say(added + wrong);
+      const wrong = brokenBy(twin || r).map(w => ` ${w}.`).join(''), also = sharingIn(ed.rows, d)(twin || r);
+      const shared = also ? ` ${needIt(also.decks)}.` : '';
+      hint.replaceChildren(added, el('b', 'also', shared), el('b', 'none', wrong));  // for whom the list is out of sight, as on a phone
+      say(added + shared + wrong);
     };
     const brokenBy = r => ruled && ruled.notes.get(r) || [];
     const control = (r, act, text, label) => {
@@ -3922,7 +4042,7 @@ const show = D => {
       say(`Removed ${r.card.name}.`);
       changed();
     };
-    const rowItem = (r, needs) => {
+    const rowItem = (r, needs, also) => {
       const li = el('li', 'erow');
       const steps = el('div', 'stepper');
       const less = control(r, 'less', '−', `One copy fewer of ${r.card.name}`);
@@ -3964,7 +4084,7 @@ const show = D => {
       const k = keyOf(r.card), have = owned.get(k) || 0, want = PLAYED.includes(r.board) ? needs.get(k) : r.qty;
       what.append(title, facts(el('div', 'about-it'), kindOf(r.card),
         el('span', !r.looking && (r.unknown || have < want) ? 'none' : '',
-          r.unknown ? "Scryfall doesn't know this card" : r.looking ? 'Looking it up…' : haveText(have, want)),
+          r.unknown ? "Scryfall doesn't know this card" : r.looking ? 'Looking it up…' : haveText(have, want)), alsoFact(also),
         (r.set.toUpperCase() + ' ' + r.number).trim(), r.finish !== 'nonfoil' && (FINISH[r.finish] || cap(r.finish)),
         ...brokenBy(r).map(w => el('span', 'none', w))));
       const part = el('span', 'part');
@@ -3999,7 +4119,7 @@ const show = D => {
       const wanted = focusNext || (at && boards.contains(at) && at.dataset.row ? [at.dataset.row, at.dataset.act] : null);
       focusNext = null;
       ruled = checkDeck(ed.format, ed.rows);
-      const needs = needsOf(ed.rows);
+      const needs = needsOf(ed.rows), alsoOf = sharingIn(ed.rows, d);
       const sections = [];
       for (const board of ORDER) {
         const list = ed.rows.filter(r => r.board === board).sort((a, b) => a.card.name.localeCompare(b.card.name));
@@ -4008,7 +4128,7 @@ const show = D => {
         const h = el('h2', '', BOARDS[board]);
         h.append(el('span', 'n', num.format(list.reduce((n, r) => n + r.qty, 0))));
         const ul = el('ul');
-        ul.append(...list.map(r => rowItem(r, needs)));
+        ul.append(...list.map(r => rowItem(r, needs, alsoOf(r))));
         sec.append(h, ul);
         sections.push(sec);
       }
@@ -4048,10 +4168,10 @@ const show = D => {
       title.append(name);
       if (c.mana_cost) title.append(rich(c.mana_cost, el('span', 'mana')));
       const top = [10, 50, 100, 250, 500, 1000].find(n => c.edhrec_rank <= n);
-      const others = (decksOf.get(k) || []).filter(u => u.deck !== d && PLAYED.some(b => u.boards.has(b))).map(u => u.deck.name);
+      const others = othersWith(k, d).map(u => u.deck.name), also = sharing(k, 1, d);
       const why = idea.why.length && el('span', 'why-it', idea.why.slice(0, 3).join(', '));
       what.append(title, facts(el('div', 'about-it'), ...(board === 'commander' ? [`${num.format(idea.score)} of your cards go${idea.score === 1 ? 'es' : ''} with it`, why] : [kindOf(c), why, top && `Top ${num.format(top)}`]),
-        others.length && `Also in ${others.length > 2 ? counted(others.length, 'deck') : others.join(' and ')}`));
+        also ? alsoFact(also) : others.length && `Also in ${others.length > 2 ? counted(others.length, 'deck') : others.join(' and ')}`));
       li.append(thumbs.get(k), what, plus);
       return li;
     };
@@ -4140,7 +4260,8 @@ const show = D => {
         return sum.replaceChildren();
       }
       const needs = [...needsOf(rows)], size = needs.reduce((n, [, qty]) => n + qty, 0);
-      const missing = needs.reduce((n, [k, qty]) => n + Math.max(0, qty - (owned.get(k) || 0)), 0);
+      const missing = needs.reduce((n, [k, qty]) => n + Math.max(0, qty - (owned.get(k) || 0)), 0), shared = sharedBy(rows, d), also = el('span', 'also');
+      if (shared.copies) also.append(icon('swap'), sharedWith(shared));
       const kinds = el('ul', 'kinds');
       for (const [type, title] of picking ? SECTIONS : []) {
         const n = rows.filter(r => PLAYED.includes(r.board) && r.card.type_line && typeOf(r.card) === type).reduce((n, r) => n + r.qty, 0), li = el('li');
@@ -4159,6 +4280,7 @@ const show = D => {
       sum.replaceChildren(el('b', r.over ? 'none' : '', r.short || r.over ? `${num.format(r.size)} of ${num.format(r.goal)} cards` : counted(size, 'card')),
         ...sizes(rows).filter(([board]) => ['sideboard', 'maybeboard'].includes(board)).map(([board, n]) => el('span', '', `${num.format(n)} in the ${board}`)),
         ...(size ? [el('span', missing ? 'none' : '', missing ? `${num.format(missing)} not in your collection` : 'All in your collection')] : []),
+        ...(shared.copies ? [also] : []),
         ...rules, ...(kinds.firstChild ? [kinds] : []), ...(mana && mana.usual ? [landHint(mana.usual, true)] : []), ...(mana ? [manaCharts(mana)] : []));
     };
 
@@ -4192,12 +4314,13 @@ const show = D => {
     const area = el('textarea');
     Object.assign(area, {id: 'ed-text', spellcheck: false, autocomplete: 'off', rows: 16});
     area.setAttribute('autocapitalize', 'off');
-    let named = '';  // the format that the text names
+    let named = '', planned = false;  // the format that the text names, and if it says that the deck is only a plan
     area.addEventListener('input', () => {
       ed.text = area.value;
-      const says = readList(ed.text).format;
-      if (says && says !== named) setFormat(formatOf(says, []));
-      named = says;
+      const says = readList(ed.text);
+      if (says.format && says.format !== named) setFormat(formatOf(says.format, []));
+      if (says.plan && !planned) setPlan(true);
+      [named, planned] = [says.format, says.plan];
       keep();
       drawSum();
     });
@@ -4261,7 +4384,7 @@ const show = D => {
     const busy = on => {
       if (on) focused = document.activeElement;
       for (const b of [save, cancel, del, ...status.querySelectorAll('button')]) b.disabled = on;
-      for (const part of [nameField, modes, pickBox, pasteBox]) part.inert = on;  // a save would miss what is typed during it
+      for (const part of [nameField, planField, modes, pickBox, pasteBox]) part.inert = on;  // a save would miss what is typed during it
       page.setAttribute('aria-busy', String(on));
       if (!on && focused && document.activeElement === document.body) focused.focus();
     };
@@ -4330,7 +4453,7 @@ const show = D => {
       busy(true);
       tell(false, 'Saving…');
       try {
-        const saved = await write(deckname, `About\nName ${deckname}\nFormat ${FORMATS[ed.format] || ed.format}\n\n${body}`);
+        const saved = await write(deckname, `About\nName ${deckname}\nFormat ${FORMATS[ed.format] || ed.format}\n${ed.plan ? 'Plan yes\n' : ''}\n${body}`);
         store.remove(key);
         expect({file: saved.file, sha: saved.sha, name: deckname, op: 'save', from: d ? d.id : '', at: Date.now()});
         closed = true;
@@ -4384,7 +4507,7 @@ const show = D => {
       no.focus();
     });
 
-    work.append(note, nameField, modes, pickBox, pasteBox, said);
+    work.append(note, nameField, planField, modes, pickBox, pasteBox, said);
     page.append(pageHead(d ? 'Edit deck' : 'New deck', back(), '', ...(d ? [del] : [])), work, side);
     $('results').replaceChildren(page);
     if (incoming) keep();
