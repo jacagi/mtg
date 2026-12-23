@@ -2,8 +2,8 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `moves`, `price`, `editor` and `update`: all of
-// them, unless some are named, as while working on one.
+// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `editor` and `update`: all
+// of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -11,9 +11,9 @@
 // a token in the form, waits for the collection, opens a card's panel, filters the cards, goes
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
 // checks what the page says of decks that keep or break their format's rules, and how the editor
-// marks them, a deck's statistics, there and in the editor, and what the editor suggests from the
-// collection: all of made-up cards. And the curve of what the collection was worth, the cards whose prices
-// rose or fell the most, and the curve of one card's price, for made-up days.
+// marks them, a deck's statistics, there and in the editor, what the editor suggests from the
+// collection, and the cards that several decks need: all of made-up cards. And the curve of what the collection
+// was worth, the cards whose prices rose or fell the most, and the curve of one card's price, for made-up days.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -229,7 +229,7 @@ const LAND_DECKS = [
   ['a deck in a format that the page does not know', 'Brawl', { commander: '1 Check Chief', main: '59 Check Cat' }],
 ];
 // Made-up cards for the suggestions: name, type line, colors, place among the most played cards, what it
-// says, and more. All of them are owned but Check Dream.
+// says, and more. There is one copy of each, but two of those in TWO, and none of Check Dream.
 const PARTNER = 'Partner (You can have two commanders if both have partner.)';
 const IDEA_CARDS = [
   ['Check Abbot', 'Legendary Creature — Human Cleric', 'WB', 4000, 'Whenever you gain life, each Cat you control gets +1/+1 until end of turn.\nWhen Check Abbot dies, destroy target artifact.'],
@@ -258,9 +258,10 @@ const IDEA_CARDS = [
   ...[1, 2, 3, 4, 5, 6].map(n => [`Check Elf ${n}`, 'Creature — Elf', 'G', 2500 + n]),
   ...[...Array(12).keys()].map(n => [`Check Hymn ${n + 1}`, 'Sorcery', 'W', 2100 + 100 * n]),
 ];
+const TWO = ['Check Elf 1', 'Check Left', 'Check Study', 'Check Abbot'];
 // Decks of them: name, format and cards, and what the editor should suggest: the title, and each list by
 // its button, with the reasons. No lists: no suggestions.
-const LIFE = [['Check Lion', 'Creature · Cat'], ['Check Nurse', 'Creature · Cat, Life gain, Cleric'], ['Check Cat', 'Creature · Cat · Also in Check table'],
+const LIFE = [['Check Lion', 'Creature · Cat'], ['Check Nurse', 'Creature · Cat, Life gain, Cleric'], ['Check Cat', 'Creature · Cat · Check table needs it too'],
   ['Check Balm', 'Instant · Life gain'], ['Check Shifter', 'Creature · Cat, Cleric'], ['Check Acolyte', 'Creature · Cleric']];
 const HYMNS = [...Array(12).keys()].map(n => [`Check Hymn ${n + 1}`, 'Sorcery']);
 const GOLEM_TOO = ['Check Golem', 'Legendary Artifact Creature'], RING = ['Check Ring', 'Artifact · Top 10'], BURGLAR = ['Check Cat Burglar', 'Creature'];
@@ -269,8 +270,8 @@ const IDEA_DECKS = [
   ['Check abbey', 'Commander', { commander: '1 Check Abbot', main: '1 Check Study' }, 'Suggestions: From your cards, for Check Abbot',
     { 'Best fit': LIFE, 'Often played': [RING, ['Check Doom', 'Instant · Top 250'], ...HYMNS, GOLEM_TOO, BURGLAR], Lands: TWO_COLORS }],
   ['Check pair', 'Commander', { commander: '1 Check Left, 1 Check Right' }, 'Suggestions: From your cards, for Check Left and Check Right',
-    { 'Best fit': [...[1, 2, 3, 4, 5].map(n => [`Check Elf ${n}`, 'Creature · Elf · Also in Check grove']), ['Check Elf 6', 'Creature · Elf'], ['Check Shifter', 'Creature · Elf']],
-      'Often played': [RING, ['Check Giant', 'Legendary Creature · Also in Check grove'], GOLEM_TOO], Lands: [TWO_COLORS[0], TWO_COLORS[2]] }],
+    { 'Best fit': [...[1, 2, 3, 4, 5].map(n => [`Check Elf ${n}`, `Creature · Elf · ${n > 1 ? 'Check grove needs it too' : 'Also in Check grove'}`]), ['Check Elf 6', 'Creature · Elf'], ['Check Shifter', 'Creature · Elf']],
+      'Often played': [RING, ['Check Giant', 'Legendary Creature · Check grove needs it too'], GOLEM_TOO], Lands: [TWO_COLORS[0], TWO_COLORS[2]] }],
   // Its commander says nothing of Elves, but its cards are; and one color needs no land that finds others.
   ['Check grove', 'Commander', { commander: '1 Check Giant', main: '1 Check Elf 1, 1 Check Elf 2, 1 Check Elf 3, 1 Check Elf 4, 1 Check Elf 5' }, 'Suggestions: From your cards, for Check Giant',
     { 'Best fit': [['Check Elf 6', 'Creature · Elf'], ['Check Left', 'Legendary Creature · Elf · Also in Check pair'], ['Check Shifter', 'Creature · Elf, Giant']], 'Often played': [RING, GOLEM_TOO], Lands: [TWO_COLORS[2]] }],
@@ -282,9 +283,35 @@ const IDEA_DECKS = [
   ['Check kitchen', 'Casual', { main: '60 Check Plains' }],
 ];
 // The commanders for a deck without one, by how many cards go with each, and then by how often they are played.
-const LEADERS = [['Check Left', '7 of your cards go with it · Elf · Also in Check pair'], ['Check Abbot', '6 of your cards go with it · Cat, Life gain, Cleric · Also in Check abbey and Check table'],
-  ['Check Smith, the Elder', '3 of your cards go with it · Artifacts, Dwarf'], ['Check Giant', '1 of your cards goes with it · Giant · Also in Check grove'],
-  ['Check Golem', '1 of your cards goes with it · Golem'], ['Check Right', '1 of your cards goes with it · Elf · Also in Check pair']];
+const LEADERS = [['Check Left', '7 of your cards go with it · Elf · Also in Check pair'], ['Check Abbot', '6 of your cards go with it · Cat, Life gain, Cleric · Check abbey and Check table need it too'],
+  ['Check Smith, the Elder', '3 of your cards go with it · Artifacts, Dwarf'], ['Check Giant', '1 of your cards goes with it · Giant · Check grove needs it too'],
+  ['Check Golem', '1 of your cards goes with it · Golem'], ['Check Right', '1 of your cards goes with it · Elf · Check pair needs it too']];
+// Made-up cards that several decks need, with their copies in the collection, and the decks. For each card in a deck,
+// what the page says of it: how many copies the collection lacks, and which other decks need those that it has. After
+// a deck's name, how many copies it shares so.
+const SHARED_CARDS = { Chief: 1, Pal: 1, Alone: 1, Enough: 2, Single: 1, Triple: 2, Many: 1, Four: 4, Lacking: 1, Absent: 0, Side: 1, Maybe: 2, Token: 1,
+  Planned: 1, Dream: 1, Forest: 10, Split: 2, Print: 1, Rock: 3, Boulder: 1, Cave: 1, Last: 1 };
+const OGRES = 'Check Ogres of a name that is longer than any line of the page has room for on a phone';
+const SHARED_DECKS = [
+  ['Check Elves', '12 shared with 3 other decks', {
+    commander: ['1 Check Chief, Check Wizards needs it too'], companion: ['1 Check Pal, Check Goblins needs it too'],
+    main: ['1 Check Alone', '1 Check Enough', '1 Check Single, Check Goblins needs it too', '1 Check Triple, Check Goblins and Check Wizards need it too', '1 Check Many, 3 other decks need it too',
+      '4 Check Four, Check Goblins needs it too', '2 Check Lacking, you have 1 of 2, Check Goblins needs it too', '1 Check Absent, missing', '1 Check Side, Check Goblins needs it too', '1 Check Maybe', '1 Check Token',
+      '1 Check Planned', '8 Check Forest, Check Goblins needs it too', '1 Check Split', '1 Check Print, Check Goblins needs it too'],
+    sideboard: ['1 Check Split, Check Goblins needs it too'] }], // of its two copies, the main deck keeps the one that is left
+  ['Check Goblins', '11 shared with 3 other decks', { companion: ['1 Check Pal, Check Elves needs it too'],
+    main: ['1 Check Enough', '1 Check Single, Check Elves needs it too', '1 Check Triple, Check Elves and Check Wizards need it too', '1 Check Many, 3 other decks need it too', '1 Check Four, Check Elves needs it too',
+      '1 Check Lacking, Check Elves needs it too', '1 Check Absent, missing', '5 Check Forest, Check Elves needs it too', '1 Check Split, Check Elves needs it too', '1 Check Print, Check Elves needs it too'],
+    sideboard: ['1 Check Side, Check Elves needs it too'], maybeboard: ['1 Check Maybe'], tokens: ['1 Check Token'] }],
+  ['Check Wizards', '3 shared with 3 other decks', { commander: ['1 Check Chief, Check Elves needs it too'],
+    main: ['1 Check Triple, Check Elves and Check Goblins need it too', '1 Check Many, 3 other decks need it too'] }],
+  ['Check Dragons', '2 shared with 4 other decks', { main: ['1 Check Many, 3 other decks need it too', '1 Check Cave, Check Giants needs it too'], maybeboard: ['1 Check Single'] }],
+  ['Check Giants', '2 shared with 2 other decks', { main: [`1 Check Boulder, ${OGRES} needs it too`, '1 Check Cave, Check Dragons needs it too'] }],
+  [OGRES, '1 shared with Check Giants', { main: ['1 Check Boulder, Check Giants needs it too', '4 Check Rock, you have 3 of 4'] }],
+  ['Check Loner', '', { main: ['1 Check Alone 2'] }],
+  ['Check Idea', '6 shared with 4 other decks', { main: ['1 Check Many, 4 other decks need it too', '1 Check Planned, Check Elves needs it too', '1 Check Dream', '4 Check Forest, Check Elves and Check Goblins need it too'] }],
+  ['Check Hermit', '', { main: ['2 Check Last, you have 1 of 2'] }],
+];
 // These make a collection, and the rules' cards and decks another, as mtg-data's build writes them.
 const manaCollection = () => collectionOf(MANA_CARDS.map(([name, type_line, mana_cost, cmc, makes, oracle_text]) => {
   const colors = [...'WUBRG'].filter(c => mana_cost.includes(c));
@@ -297,7 +324,21 @@ const ideasCollection = () => {
   const D = collectionOf(IDEA_CARDS.map(([name, type_line, colors, edhrec_rank, oracle_text, more]) => ({
     name, type_line, mana_cost: /Land/.test(type_line) ? '' : [...colors].map(c => `{${c}}`).join(''), cmc: colors.length, colors: [...colors], color_identity: [...colors], ...(edhrec_rank ? { edhrec_rank } : {}), ...(oracle_text ? { oracle_text } : {}), ...more,
   })), IDEA_DECKS, 'ideas');
-  D.items = D.items.filter(i => i.card !== D.cards.find(c => c.name === 'Check Dream').id);
+  const nameOf = Object.fromEntries(D.cards.map(c => [c.id, c.name]));
+  D.items = D.items.filter(i => nameOf[i.card] !== 'Check Dream');
+  for (const i of D.items) if (TWO.includes(nameOf[i.card])) i.qty = 2;
+  return D;
+};
+const sharedCollection = () => {
+  const names = [...Object.keys(SHARED_CARDS), 'Alone 2', 'Print'].map(n => `Check ${n}`); // the last is another printing of Check Print
+  const D = collectionOf(names.map(name => ({ name, type_line: name === 'Check Forest' ? 'Basic Land — Forest' : name === 'Check Chief' ? 'Legendary Creature — Elf' : 'Creature — Elf',
+    mana_cost: name === 'Check Forest' ? '' : '{G}', cmc: name === 'Check Forest' ? 0 : 1, colors: ['G'], color_identity: ['G'] })),
+  SHARED_DECKS.map(([name, , boards]) => [name, 'Casual', Object.fromEntries(Object.entries(boards).map(([board, list]) => [board, list.map(line => line.split(',')[0]).join(', ')]))]), 'shared');
+  const [print, other] = D.cards.filter(c => c.name === 'Check Print');
+  other.oracle_id = print.oracle_id;
+  for (const e of D.deckCards) if (e.card === other.id && e.deck === 'shared-0') e.card = print.id; // the Goblins' list names the other one
+  D.items = D.items.map((i, n) => ({ ...i, qty: SHARED_CARDS[names[n].slice(6)] ?? 1 })).filter(i => i.qty && i.card !== other.id);
+  D.decks.find(d => d.name === 'Check Idea').plan = true;
   return D;
 };
 // What a made-up collection was worth: the day, its cards, their value in euros and in dollars, and how much
@@ -490,12 +531,12 @@ path.write_text(json.dumps(data), 'utf-8')`;
     }).catch(e => check(`${this.label}: mtg-data builds after a save`, false, String(e.stderr || e).slice(0, 500)));
   }
 
-  // Deck lists as mtg-data's build reads them: their name, format and cards.
+  // Deck lists as mtg-data's build reads them: their name and format, if they are only a plan, and their cards.
   async read(...lists) {
     const reader = `import json, sys
 from mtgdata.decks import parse_deck
 decks = [parse_deck(text, '.txt')[0] for text in json.loads(sys.argv[1])]
-print(json.dumps([{'name': d.name, 'format': d.format, 'cards': sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
+print(json.dumps([{'name': d.name, 'format': d.format, 'plan': d.plan, 'cards': sorted([c.board, c.name, c.set_code, c.collector_number, c.finish, c.quantity]
                                                                       for c in d.cards)} for d in decks]))`;
     return JSON.parse((await python(['-c', reader, JSON.stringify(lists)], { cwd: this.dir })).stdout);
   }
@@ -988,7 +1029,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   const save = () => button('Save deck');
 
   // A list of odd lines, which the page and mtg-data's build must read as the same cards.
-  const odd = ['About', 'Name Odd deck (2):', 'format:  Modern', '', '4x Check Card One', '1 Check Card Two (TST) 12a *F*', '2X Check Card Two (tst) 12A *F*', '1 Check Card (With Brackets)',
+  const odd = ['About', 'Name Odd deck (2):', 'format:  Modern', 'PLAN: Yes', '', '4x Check Card One', '1 Check Card Two (TST) 12a *F*', '2X Check Card Two (tst) 12A *F*', '1 Check Card (With Brackets)',
     '10  Check   Card Three #Ramp', '0 Check Card Zero', 'Commander:', '1 Check Card Four *E* ^Have,#37d67a^', 'Creatures (3)', '1 Check Card Five // Its Other Side (TST)',
     '1 Check Card Six [Maybeboard{noDeck}{noPrice}]', '1 Check Card Seven *CMDR*', 'SIDEBOARD (2)', '1 Check Card Eight', '// Tokens', '1 Check Card Nine *Foo*', '# Considering', '3 Check Card Ten', ''].join('\n');
   await page.click('#results a[href="#decks/new"]');
@@ -996,12 +1037,12 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await page.fill('#ed-text', odd);
   await button('Pick cards');
   await until(() => document.querySelectorAll('#results .erow').length > 0 && !/Looking it up/.test(document.getElementById('results').textContent));
-  const [oddName, oddFormat] = [await page.inputValue('#ed-name'), await page.inputValue('#ed-format')];
-  check(`${label}: a pasted list can name the deck and its format`, oddName === 'Odd deck (2):' && oddFormat === 'modern', { oddName, oddFormat });
+  const [oddName, oddFormat, oddPlan] = [await page.inputValue('#ed-name'), await page.inputValue('#ed-format'), await page.isChecked('#ed-plan')];
+  check(`${label}: a pasted list can name the deck and its format, and say that it is only a plan`, oddName === 'Odd deck (2):' && oddFormat === 'modern' && oddPlan, { oddName, oddFormat, oddPlan });
   await button('As a list');
   const [meant, understood] = await data.read(odd, await page.inputValue('#ed-text'));
   check(`${label}: the page reads a deck list as mtg-data's build does`, meant.cards.length === 11 && JSON.stringify(meant.cards) === JSON.stringify(understood.cards)
-    && meant.name === oddName && meant.format === 'Modern', { meant, understood });
+    && meant.name === oddName && meant.format === 'Modern' && meant.plan === oddPlan, { meant, understood });
   await button('Discard changes');
   await button('Discard them');
   await until(() => location.hash === '#decks');
@@ -1085,10 +1126,11 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   check(`${label}: a card can be taken out`, (await count()) === deckRows);
 
   // The page keeps a deck that isn't saved.
+  await page.check('#ed-plan');
   await page.reload();
   await until(() => !!document.getElementById('ed-name'));
   check(`${label}: after loading the page again, the unsaved deck is still there`, (await page.inputValue('#ed-name')) === 'Check deck'
-    && (await page.inputValue('#ed-format')) === 'casual' && (await count()) === deckRows && /Your unsaved changes from .* are back/.test(await text('#results')));
+    && (await page.inputValue('#ed-format')) === 'casual' && await page.isChecked('#ed-plan') && (await count()) === deckRows && /Your unsaved changes from .* are back/.test(await text('#results')));
 
   // A token that may only read: the page asks for one that may write, and saves with it.
   await save();
@@ -1115,7 +1157,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   check(`${label}: once mtg-data is built, the page shows the deck`, await deckShown('#decks/check-deck', 'Check deck'), `${await hash()} ${await text('#deckhero h1')}`);
   check(`${label}: and says it is saved`, /“Check deck” is saved/.test(await text('#saving')), await text('#saving'));
   check(`${label}: mtg-data has the deck in a file of its own`, data.writes.length === 1 && data.writes[0].file === FILE && !data.moves
-    && data.writes[0].text === `About\nName Check deck\nFormat Casual\n\n${list}`, data.writes);
+    && data.writes[0].text === `About\nName Check deck\nFormat Casual\nPlan yes\n\n${list}`, data.writes);
   check(`${label}: mtg-data's build reads it as it is meant`, data.builds.some(b => /Deck Check deck: 5 cards/.test(b)) && !data.builds.some(b => /warning: Check deck/.test(b)), data.builds);
   check(`${label}: the saved deck is no longer kept as a draft`, await page.evaluate(() => !Object.keys(localStorage).some(k => k.includes('draft'))));
   check(`${label}: the deck fits the screen`, !(await wide()));
@@ -1162,15 +1204,18 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
     const back = bare((await readBack(page, { text: lists[app] })).list);
     check(`${label}: what it exports for ${app}, it can import again`, back === list, { back, list });
   }
-  await page.locator('#results a.deck', { hasText: 'Check deck' }).click();
+  const planned = await page.locator('#results a.deck').evaluateAll(all => all.filter(a => a.querySelector('.tag')).map(a => a.querySelector('h2').textContent));
+  await page.locator('#results a.deck').filter({ has: page.locator('h2', { hasText: 'Check deck' }) }).click();
   await until(() => location.hash === '#decks/check-deck');
+  check(`${label}: a deck that is only a plan is one after mtg-data's build too`, JSON.stringify(planned) === '["Check deck"]' && /Only a plan/.test(await text('#deckhero')), planned);
 
   // Changing it, while somebody else does too.
   await page.getByRole('link', { name: 'Edit deck' }).click();
   await until(() => !!document.getElementById('ed-name'));
   check(`${label}: Edit deck opens the deck as it was saved`, (await hash()) === '#decks/check-deck/edit' && (await page.inputValue('#ed-name')) === 'Check deck'
-    && (await page.inputValue('#ed-format')) === 'casual' && (await count()) === deckRows && !/unsaved changes/.test(await text('#results')));
+    && (await page.inputValue('#ed-format')) === 'casual' && await page.isChecked('#ed-plan') && (await count()) === deckRows && !/unsaved changes/.test(await text('#results')));
   await page.fill('#ed-name', 'Check deck: renamed');
+  await page.uncheck('#ed-plan');
   await page.selectOption('#ed-format', 'modern');
   await row(GOLEM.name).locator('select').selectOption('commander');
   check(`${label}: a card moves to another part of the deck`, (await part('Commander').count()) === 1);
@@ -1189,6 +1234,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   check(`${label}: a renamed deck keeps its file`, data.writes.length === 2 && data.writes[1].file === FILE
     && data.writes[1].text.startsWith(`About\nName Check deck: renamed\nFormat Modern\n\nCommander\n1 ${GOLEM.name}\n\nDeck\n4 ${first.name}\n`), data.writes[1]);
   check(`${label}: and says what its new format still needs`, /Modern, 55 cards short/.test(await text('#deckhero')) || /Not legal in Modern/.test(await text('#breaks')), await text('#deckhero'));
+  check(`${label}: and is no longer a plan`, !/plan/i.test(await text('#deckhero')), await text('#deckhero'));
   await shot('13-renamed');
 
   // Changes that are discarded, then the deck deleted.
@@ -1268,7 +1314,8 @@ async function checkRules(page, label, data, { shot, wide, hash }) {
   await page.fill('#ed-q', 'check trick');
   await until(() => (document.querySelector('#ed-options .opt .on') || {}).textContent === 'Check Trick');
   await page.press('#ed-q', 'Enter');
-  check(`${label}: adding a card says the rule it breaks`, await until(() => document.querySelector('.addrow + .hint').textContent === "Added Check Trick to the main deck. Outside the commander's colors."), await text('.addrow + .hint'));
+  check(`${label}: adding a card says the rule it breaks, after the deck that needs it too`, await until(() => document.querySelector('.addrow + .hint').textContent
+    === "Added Check Trick to the main deck. a Rulebreaker for one more color needs it too. Outside the commander's colors."), await text('.addrow + .hint'));
   await page.selectOption('#ed-format', 'vintage');
   check(`${label}: another format has other rules`, !(await marks()).length && /Legal in Vintage/.test(await text('.esum')), await text('.esum'));
   await page.locator('.addrow select').selectOption('commander');
@@ -1485,6 +1532,219 @@ async function checkIdeas(page, label, data, { shot, wide, hash }) {
   check(`${label}: the suggestions fit the screen`, !(await wide()));
   await page.getByRole('button', { name: 'As a list' }).click();
   check(`${label}: the deck as a list goes without them`, !(await page.isVisible('.ideas')));
+}
+
+// The cards that several decks need, when there are too few copies: their marks on each deck, on the list of decks, in
+// a card's panel, in the editor and in an export, and the decks that are only a plan.
+async function checkShared(page, label, data, { shot, wide, hash }) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+  const text = selector => page.locator(selector).first().innerText({ timeout: 2000 }).then(t => t.replace(/\s+/g, ' ').trim(), () => '');
+  const texts = selector => page.locator(selector).evaluateAll(all => all.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), button = name => page.getByRole('button', { name, exact: true }).click();
+  const go = async to => {
+    await page.evaluate(async to => {
+      if (location.hash === to) return;
+      location.hash = to;
+      await new Promise(done => addEventListener('hashchange', done, { once: true }));
+    }, to);
+    await page.waitForTimeout(50);
+  };
+  const said = () => page.locator('#results .lay').evaluateAll(all => all.map(a => a.getAttribute('aria-label')));
+  // The marks as they are seen: the arrows with what they say, and the red one.
+  const marks = () => page.locator('#results .lay').evaluateAll(all => all.map(a => {
+    const seen = m => m && m.getBoundingClientRect().width > 8, also = a.querySelector('.also'), red = a.querySelector('.mark:not(.also)');
+    return [a.getAttribute('aria-label').split(',')[0], seen(red) ? 'red' : '', seen(also) && also.querySelector('use') ? also.title : ''];
+  }));
+  const meantOn = boards => Object.values(boards).flat().sort();
+  const needs = line => (/, ([^,]*needs? it too)$/.exec(line) || [])[1] || '';
+  const figure = async name => (await texts('#deckhero .figures > div')).filter(f => f.startsWith(name)).map(f => f.slice(name.length)).join();
+
+  // The list of decks: how many copies each shares and with which, a part of its bar for them, and what is a plan.
+  await until(n => document.querySelectorAll('#results a.deck').length === n, SHARED_DECKS.length);
+  const boxes = await page.locator('#results a.deck').evaluateAll(all => all.map(a => [a.querySelector('h2').textContent, (a.querySelector('.with') || {}).textContent || '', a.querySelector('.tag') ? a.querySelector('.tag').textContent : '']));
+  check(`${label}: each deck says how many of its cards it shares, and with which decks`, same(boxes, SHARED_DECKS.map(([name, shared]) => [name, shared, name === 'Check Idea' ? 'Plan' : ''])), boxes);
+  const bars = await page.locator('#results a.deck .meter').evaluateAll(all => all.map(m => [...m.children].map(i => `${i.className}${Math.round(100 * i.getBoundingClientRect().width / m.getBoundingClientRect().width)}`).join(' ')));
+  check(`${label}: its bar has a part for them, before what is missing`, same(bars, ['50 also43', '20 also73', '0 also100', '0 also100', '0 also100', '60 also20', '100 also0', '14 also86', '50 also0'])
+    && await page.locator('#results .meter .also').evaluateAll(all => all.every(i => /gradient/.test(getComputedStyle(i).backgroundImage))), bars);
+  check(`${label}: the decks fit the screen`, !(await wide()));
+  await shot('45-shared-decks');
+
+  // Each deck: its marks, the figure, and what they mean.
+  const plenty = 'Your collection has every card.', lacking = 'Not in your collection, in any printing. List what is missing', too = 'needs it too, and you have too few copies. Show only these', many = 'Other decks need it too, and you have too few copies. Show only these';
+  const legends = [[lacking, many], [lacking, many], [plenty, many], [plenty, many], [plenty, `Check Dragons or ${OGRES} ${too}`], [lacking, `Check Giants ${too}`], [plenty], [plenty, many], [lacking]];
+  for (const [i, [name, shared, boards]] of SHARED_DECKS.entries()) {
+    await go(`#decks/shared-${i}`);
+    const seen = { cards: (await said()).sort(), marks: (await marks()).sort((a, b) => a[0].localeCompare(b[0])), shared: await figure('Shared'), legend: await texts('#count > span'), plan: /Only a plan/.test(await text('#deckhero')) };
+    const cards = meantOn(boards), of = cards.map(l => [l.split(',')[0], /missing|you have/.test(l) ? 'red' : '', needs(l)]).sort((a, b) => a[0].localeCompare(b[0]));
+    check(`${label}: marks what other decks need too: ${name.slice(0, 13).trim()}`, same(seen, { cards, marks: of, shared: shared.split(' ')[0], legend: legends[i], plan: name === 'Check Idea' }), { seen, of, legend: legends[i] });
+  }
+  await go('#decks/shared-4');
+  const links = await page.locator('#count a').evaluateAll(all => all.map(a => [a.textContent, a.getAttribute('href')]));
+  check(`${label}: what the marks mean fits the screen, however long a deck's name is`, !(await wide()));
+  await page.locator('#count a').first().click();
+  check(`${label}: and leads to the other decks`, same(links, [['Check Dragons', '#decks/shared-3'], [OGRES, '#decks/shared-5']]) && (await hash()) === '#decks/shared-3' && (await text('#deckhero h1')).toLowerCase() === 'check dragons', links);
+
+  // Only these cards, and all of them again.
+  await go('#decks/shared-0');
+  await shot('46-shared');
+  const cards = meantOn(SHARED_DECKS[0][2]), focus = () => page.evaluate(() => document.activeElement.textContent);
+  await button('Show only these');
+  const only = { cards: (await said()).sort(), says: await text('#count') };
+  check(`${label}: they can be shown alone`, same(only, { cards: cards.filter(needs), says: 'The cards that other decks need too. Show every card' }), only);
+  await button('Show every card');
+  check(`${label}: and every card again, with the focus where it was`, same((await said()).sort(), cards) && (await focus()) === 'Show only these', await focus());
+
+  // The same as a list: the names of the other decks, unless there is only one.
+  await page.click('#view-table');
+  const lines = () => page.locator('#results .lines li').evaluateAll(all => all.map(li => [li.querySelector('.who a').textContent, li.querySelector('.also') ? li.querySelector('.also .sr').textContent : '',
+    li.querySelector('.with > span:last-child') ? li.querySelector('.with > span:last-child').textContent : '']));
+  const names = l => /^\d/.test(needs(l)) ? needs(l).replace(/ need.*/, '') : needs(l).replace(/ needs? it too/, '').replace(' and ', ', ');
+  const listed = (await lines()).sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1])), meant = cards.map(l => [l.split(',')[0].replace(/^\d+ /, ''), needs(l), names(l)]).sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
+  check(`${label}: as a list, each card says which decks need it too`, same(listed, meant), { listed, meant });
+  const cut = await page.locator('#results .who a').evaluateAll(all => all.filter(a => a.scrollWidth > a.clientWidth + 1).map(a => a.textContent));
+  check(`${label}: with room for the names of the cards`, !cut.length && !(await wide()), cut);
+  await shot('47-shared-list');
+  await go('#decks/shared-5');
+  check(`${label}: with only one other deck, it is named above them alone`, same(await lines(), [['Check Boulder', 'Check Giants needs it too', ''], ['Check Rock', '', '']]) && (await text('#count')).endsWith(`Check Giants ${too}`), await lines());
+  await go('#decks/shared-4');
+  check(`${label}: a long name of a deck stays within its line`, !(await wide()) && await page.locator('#results .lines .with').evaluateAll(all => all.every(w => {
+    const name = w.lastChild, room = w.closest('.who').getBoundingClientRect().right + 1;
+    return w.getBoundingClientRect().right <= room && name.getBoundingClientRect().right <= room && (name.scrollWidth <= name.clientWidth || getComputedStyle(name).textOverflow === 'ellipsis');
+  })));
+  await shot('48-shared-long');
+  await page.click('#view-grid');
+
+  // A card's panel: its decks, and the copies they need together, if there are too few.
+  const panel = async name => {
+    await page.locator('#results .lay', { has: page.locator(`text=${name}`) }).first().evaluate(a => a.click());
+    await until(n => (document.querySelector('dialog#card[open] #card-name') || {}).textContent === n, name);
+    const says = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('#card h3, #card h4, #card .facts, #card .copies')], at = list.findIndex(e => /In your decks/.test(e.textContent));
+      return list.slice(at + 1).flatMap(e => e.matches('ul') ? [...e.children].map(li => [...li.children].map(c => c.textContent).join(': ')) : [e.textContent]);
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    return says;
+  };
+  const panels = {};
+  await go('#decks/shared-5');
+  panels['Check Rock'] = await panel('Check Rock');
+  await go('#decks/shared-0');
+  for (const name of ['Check Single', 'Check Enough', 'Check Planned', 'Check Absent', 'Check Lacking', 'Check Side', 'Check Maybe', 'Check Forest']) panels[name] = await panel(name);
+  check(`${label}: a card's panel says how many copies its decks need, if there are too few`, same(panels, {
+    'Check Rock': [`${OGRES}: 4 copies`],
+    'Check Single': ['Check Elves: 1 copy', 'Check Goblins: 1 copy', 'Check Dragons: 1 in the maybeboard', 'You have 1 copy, and these decks need 2'],
+    'Check Enough': ['Check Elves: 1 copy', 'Check Goblins: 1 copy'],
+    'Check Planned': ['Check Elves: 1 copy', 'Check Idea (plan): 1 copy'],
+    'Check Absent': ['Check Elves: 1 copy', 'Check Goblins: 1 copy'],
+    'Check Lacking': ['Check Elves: 2 copies', 'Check Goblins: 1 copy', 'You have 1 copy, and these decks need 3'],
+    'Check Side': ['Check Elves: 1 copy', 'Check Goblins: 1 in the sideboard', 'You have 1 copy, and these decks need 2'],
+    'Check Maybe': ['Check Elves: 1 copy', 'Check Goblins: 1 in the maybeboard'],
+    'Check Forest': ['Check Elves: 8 copies', 'Check Goblins: 5 copies', 'Check Idea (plan): 4 copies', 'You have 10 copies, and these decks need 13, not counting plans'],
+  }), panels);
+
+  // An export can have what the deck lacks once the other decks have their cards.
+  const exported = async i => {
+    await go(`#decks/shared-${i}`);
+    await button('Export');
+    await page.selectOption('#ex-app', 'plain');
+    const out = { choices: (await page.isVisible('#ex-cards')) ? await texts('#ex-what option') : [] };
+    if (await page.locator('#ex-what option[value=also]').count()) {
+      await page.selectOption('#ex-what', 'also');
+      out.list = (await page.inputValue('#ex-text')).split('\n').filter(Boolean);
+      const [download] = await Promise.all([page.waitForEvent('download'), button('Download')]);
+      out.file = download.suggestedFilename();
+    }
+    const fits = !(await wide());
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    return { ...out, fits };
+  };
+  const exports = [await exported(0), await exported(4), await exported(6), await exported(8)];
+  check(`${label}: an export can have what the deck is missing or shares`, same(exports, [
+    { choices: ['The whole deck', "Only what you're missing (2)", "Only what you're missing or share (14 + 1 in the sideboard)"], list: ['Commander', '1 Check Chief', 'Companion', '1 Check Pal', 'Deck', '1 Check Absent', '3 Check Forest', '1 Check Four',
+      '2 Check Lacking', '1 Check Many', '1 Check Print', '1 Check Side', '1 Check Single', '1 Check Triple', 'Sideboard', '1 Check Split'], file: 'Check Elves - missing and shared.txt', fits: true },
+    { choices: ['The whole deck', 'Only what you share (2)'], list: ['1 Check Boulder', '1 Check Cave'], file: 'Check Giants - shared.txt', fits: true },
+    { choices: [], fits: true }, { choices: ['The whole deck', "Only what you're missing (1)"], fits: true }]), exports);
+
+  // The editor: the cards of a deck, the ones to add, and what they add up to.
+  const row = name => page.locator('#results .erow').filter({ has: page.getByText(name, { exact: true }) });
+  const facts = () => page.locator('#results .erow').evaluateAll(all => all.map(r => [r.querySelector('.q').textContent + ' ' + r.querySelector('b').textContent, r.querySelector('.about-it .also') ? r.querySelector('.about-it .also').textContent : '']));
+  await go('#decks/shared-0/edit');
+  await until(() => !!document.querySelector('#results .erow'));
+  const inEditor = (await facts()).map(f => f.filter(Boolean).join(', ')).sort(), sum = () => text('.esum .also');
+  check(`${label}: the editor says of each card which decks need it too`, same(inEditor, cards.map(l => [l.split(',')[0], needs(l)].filter(Boolean).join(', ')).sort()) && (await sum()) === SHARED_DECKS[0][1], [inEditor, await sum()]);
+  check(`${label}: the editor fits the screen with them`, !(await wide()));
+  await shot('49-shared-editor');
+  for (const n of [7, 6, 5]) await row('Check Forest').locator('[data-act=less]').click();
+  const fewer = Object.fromEntries(await facts());
+  check(`${label}: with fewer copies, those left are enough`, fewer['5 Check Forest'] === '' && (await sum()) === '9 shared with 3 other decks', [fewer['5 Check Forest'], await sum()]);
+  await go('#decks/shared-1/edit');
+  await until(() => !!document.querySelector('#results .erow'));
+  const find = async name => {
+    await page.fill('#ed-q', name.toLowerCase());
+    await until(n => (document.querySelector('#ed-options .opt .on') || {}).textContent === n, name);
+    return (await texts('#ed-options .opt:first-child .also')).join();
+  };
+  const found = { alone: await find('Check Alone'), dream: await find('Check Dream'), enough: await find('Check Enough'), rock: await find('Check Rock'), spare: await find('Check Maybe') };
+  await page.locator('.addrow select').selectOption('maybeboard');
+  found.maybe = await find('Check Alone');
+  await page.locator('.addrow select').selectOption('main');
+  check(`${label}: the search says if another deck needs one more copy, but not for the maybeboard`, same(found, { alone: 'Check Elves needs it too', dream: '', enough: 'Check Elves needs it too', rock: OGRES + ' needs it too', spare: '', maybe: '' }), found);
+  await find('Check Alone');
+  await page.press('#ed-q', 'Enter');
+  check(`${label}: and so does the line about a card that was added, also for a screen reader`, await until(() => ['.addrow + .hint', '.editor .sr[aria-live]'].every(s =>
+    document.querySelector(s).textContent === 'Added Check Alone to the main deck. Check Elves needs it too.')), [await text('.addrow + .hint'), await texts('.editor .sr[aria-live]')]);
+  await find('Check Dream');
+  await page.press('#ed-q', 'Enter');
+  check(`${label}: which says nothing of a deck that is only a plan`, await until(() => document.querySelector('.addrow + .hint').textContent === 'Added Check Dream to the main deck.') && (await sum()) === '12 shared with 3 other decks', [await text('.addrow + .hint'), await sum()]);
+  await go('#decks/new');
+  await until(() => !!document.querySelector('#ed-q'));
+  const fresh = [await find('Check Enough'), await find('Check Triple'), await find('Check Four'), await find('Check Rock')];
+  check(`${label}: for a new deck, every deck counts`, same(fresh, ['Check Elves and Check Goblins need it too', '3 other decks need it too', 'Check Elves and Check Goblins need it too', OGRES + ' needs it too']), fresh);
+  await page.press('#ed-q', 'Escape');
+  await page.press('#ed-q', 'Escape');
+
+  // Only a plan: a box to tick, which is kept with the unsaved changes, and set by a list that says so.
+  const ticked = () => page.isChecked('#ed-plan'), cancel = () => page.locator('.editor .foot .btn').nth(1).textContent();
+  const discard = async () => {
+    await button('Discard changes');
+    await page.locator('.estatus').getByRole('button', { name: 'Discard them' }).click();
+  };
+  await go('#decks/shared-7/edit');
+  await until(() => !!document.querySelector('#results .erow'));
+  const plan = [await ticked(), await cancel()];
+  await go('#decks/shared-2/edit');
+  await until(() => !!document.querySelector('#results .erow'));
+  plan.push(await ticked(), await cancel());
+  await page.locator('.tick').click();
+  plan.push(await ticked(), await cancel());
+  await page.reload();
+  await until(() => !!document.querySelector('#results .erow'));
+  plan.push(await ticked(), /Your unsaved changes/.test(await text('.note')));
+  await page.locator('.tick').click();
+  plan.push(await ticked(), await cancel());
+  check(`${label}: a deck can be only a plan, which is a change like any other`, same(plan, [true, 'Cancel', false, 'Cancel', true, 'Discard changes', true, true, false, 'Cancel']), plan);
+  await button('As a list');
+  await page.fill('#ed-text', 'About\nName Check Wizards\nPlan yes\n\n1 Check Chief\n2 Check Alone\n');
+  const asList = [await ticked(), await sum()];
+  await page.uncheck('#ed-plan');
+  await page.locator('#ed-text').press('End');
+  await page.keyboard.type(' ');
+  check(`${label}: a list that says so ticks it, once, and is counted as it is`, same([...asList, await ticked()], [true, '2 shared with Check Elves', false]), [...asList, await ticked()]);
+  await discard();
+  await until(() => location.hash === '#decks/shared-2');
+  const imported = [];
+  for (const says of ['Plan yes', 'Plan no']) {
+    await go('#decks/new/import');
+    await page.fill('#im-text', `About\nName Check import\n${says}\n\n1 Check Dream\n`);
+    await button('Continue');
+    await until(() => location.hash === '#decks/new' && !!document.querySelector('#results .erow'));
+    imported.push(await ticked());
+    await discard();
+    await until(() => location.hash === '#decks');
+  }
+  check(`${label}: and so does an imported one`, same(imported, [true, false]), imported);
 }
 
 // What a made-up collection was worth: the line under the headline, the figures, the curve with its box, the
@@ -2121,6 +2381,7 @@ const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
   ideas: { check: checkIdeas, made: ideasCollection },
+  shared: { check: checkShared, made: sharedCollection },
   value: { check: checkValue, made: valueCollection },
   moves: { check: checkMoves, made: () => movedCollection().D },
   price: { check: checkPrice, made: () => costsCollection().D },
@@ -2132,7 +2393,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
