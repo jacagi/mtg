@@ -2,8 +2,8 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `editor` and `update`: all of them, unless some
-// are named, as while working on one.
+// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `moves`, `editor` and `update`: all of them,
+// unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -12,7 +12,8 @@
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
 // checks what the page says of decks that keep or break their format's rules, and how the editor
 // marks them, a deck's statistics, there and in the editor, and what the editor suggests from the
-// collection: all of made-up cards. And the curve of what the collection was worth, for made-up days.
+// collection: all of made-up cards. And the curve of what the collection was worth, and the cards whose
+// prices rose or fell the most, for made-up days.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -317,6 +318,38 @@ const valueCollection = () => {
   D.items[1].qty = 119;
   return { ...D, value: daysOf(DAYS) };
 };
+// Cards whose prices change over five days, one for each way that can go: their copies at the end of each day, and what one
+// costs in euros and in dollars, where 0 is no price. Their value on each day, as mtg-data's build works it out, is MOVED_DAYS.
+const MOVED = [
+  ['Check Riser', 'nonfoil', [1, 1, 1, 1, 1], [1, 2, 2, 3, 4.5], [1, 1, 1, 1, 2]],
+  ['Check Riser', 'foil', [1, 1, 1, 1, 1], [2, 2, 2, 2, 2.3], [1, 1, 1, 1, 1]],
+  ['Check Four', 'nonfoil', [4, 4, 4, 4, 4], [1, 1, 1, 1.25, 1.25], [1, 1, 1, 1, 1]],
+  ['Check Later', 'nonfoil', [0, 0, 2, 2, 2], [0, 0, 5, 5, 6], [0, 0, 1, 1, 1]], // came on the third day
+  ['Check Grower', 'nonfoil', [1, 1, 1, 3, 3], [1, 1, 2, 2, 3], [1, 1, 1, 1, 1]], // one, and then three
+  ['Check Found', 'nonfoil', [1, 1, 1, 1, 1], [0, 0, 0, 0, .5], [1, 1, 1, 1, 1]], // had no price before
+  ['Check Twin B', 'nonfoil', [1, 1, 1, 1, 1], [.2, .2, .2, .2, .3], [1, 1, 1, 1, 1]],
+  ['Check Twin A', 'nonfoil', [1, 1, 1, 1, 1], [.2, .2, .2, .2, .3], [1, 1, 1, 1, 1]],
+  ['Check Faller', 'nonfoil', [1, 1, 1, 1, 1], [10, 9, 9, 9, 8], [1, 1, 1, 1, 1]],
+  ['Check Lost', 'nonfoil', [1, 1, 1, 1, 1], [2, 2, 2, 2, 0], [1, 1, 1, 1, 1]], // has no price any more
+  ['Check Gone', 'nonfoil', [2, 2, 2, 2, 0], [3, 3, 3, 3, 2.5], [1, 1, 1, 1, 1]], // left on the last day, after its new price
+  ['Check Left', 'nonfoil', [1, 1, 1, 0, 0], [4, 4, 3, 0, 0], [1, 1, 1, 0, 0]], // left on the fourth, before it
+  ['Check Round', 'nonfoil', [1, 1, 1, 1, 1], [1, 2, 2, 1, 1], [1, 1, 1, 1, 1]], // up, and down again
+  ['Check Still', 'nonfoil', [10, 10, 10, 10, 10], [.1, .1, .1, .1, .1], [1, 1, 1, 1, 1]],
+  ['Check New', 'nonfoil', [0, 0, 0, 0, 3], [0, 0, 0, 0, 7], [0, 0, 0, 0, 1]],
+];
+const MOVED_DAYS = [['2026-03-01', 26, 32.4, 26, 0, 0], ['2026-03-02', 26, 33.4, 26, 1, 0], ['2026-03-03', 28, 43.4, 28, 0, 0], ['2026-03-05', 29, 45.4, 29, 1, 0], ['2026-03-06', 30, 64.9, 31, 3.5, 1]];
+const movedCollection = () => {
+  const names = [...new Set(MOVED.map(([name]) => name))], last = MOVED_DAYS.length - 1, cents = (name, finish) => MOVED.find(m => m[0] === name && m[1] === finish);
+  const D = collectionOf(names.map(name => ({ name, type_line: 'Creature — Elf', colors: ['G'], color_identity: ['G'], cmc: 1, prices: Object.fromEntries(['nonfoil', 'foil'].flatMap(finish => {
+    const m = cents(name, finish), key = finish === 'foil' ? '_foil' : '';
+    return m ? [['eur' + key, m[3][last] || null], ['usd' + key, m[4][last] || null]] : [];
+  })) })), [], 'moved');
+  const idOf = Object.fromEntries(D.cards.map(c => [c.name, c.id])), numberOf = Object.fromEntries(D.cards.map(c => [c.name, c.collector_number]));
+  D.items = MOVED.filter(m => m[2][last]).map(([name, finish, copies]) => ({ card: idOf[name], qty: copies[last], finish, lang: 'en', condition: 'near_mint', modified: '' }));
+  D.cards = D.cards.filter(c => D.items.some(i => i.card === c.id)); // the page has no more than their names of those that are gone
+  const prices = { days: MOVED_DAYS.map(d => d[0]), cards: MOVED.map(([name, finish, copies, eur, usd]) => ({ name, set: 'tst', number: numberOf[name], finish, card: idOf[name], copies, eur, usd })) };
+  return { D: { ...D, value: daysOf(MOVED_DAYS) }, prices };
+};
 const collectionOf = (made, decks, prefix) => {
   const id = i => `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`;
   const all = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper'];
@@ -363,12 +396,14 @@ class Data {
     this.writes = [];
     this.builds = [];
     this.moves = 0; // how many saves to turn down as if the branch had moved meanwhile
+    this.asked = 0; // how often the page got the prices of each day
     this.takes = 1500; // how long the workflow takes to start building, in milliseconds
     this.objects = new Map(); // what git has by its ID: a file's bytes, a tree's files, or a commit
     this.building = Promise.resolve();
     if (exports) { // a repository with made-up exports, built once
       this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtg-data-check-'));
       this.collection = path.join(this.dir, 'docs', 'collection.js');
+      this.prices = path.join(this.dir, 'data', 'prices.json');
       this.cards = made.cards;
       fs.cpSync(path.join(SOURCE, 'mtgdata'), path.join(this.dir, 'mtgdata'), { recursive: true });
       fs.mkdirSync(path.join(this.dir, 'data', 'raw'), { recursive: true });
@@ -378,15 +413,16 @@ class Data {
         cards: Object.fromEntries(known.map(c => [c.id, { ...c, fetched: '2026-01-02' }])),
         lookups: Object.fromEntries(known.map(c => [`set:tst:${c.collector_number}`, c.id])),
       }));
-      const build = () => execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir }), days = path.join(this.dir, 'data', 'value.csv');
+      const build = () => execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
       build();
-      fs.writeFileSync(days, fs.readFileSync(days, 'utf8').replace(/^2.{9}/m, '2026-01-02')); // as if it had been built that day
+      fs.writeFileSync(this.prices, fs.readFileSync(this.prices, 'utf8').replace(/^\{"days":\["2.{9}/, '{"days":["2026-01-02')); // as if it had been built that day
       build();
       return;
     }
     if (made) {
       this.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'made-up-check-'));
       this.collection = path.join(this.tmp, 'collection.js');
+      this.prices = path.join(this.tmp, 'prices.json'); // which a part may write
       fs.writeFileSync(this.collection, `window.COLLECTION = ${JSON.stringify(made)};\n`);
       this.cards = [...made.cards, GOLEM];
       return;
@@ -399,6 +435,7 @@ class Data {
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtg-data-check-'));
     for (const part of ['mtgdata', 'data', 'docs']) fs.cpSync(path.join(SOURCE, part), path.join(this.dir, part), { recursive: true });
     this.collection = path.join(this.dir, 'docs', 'collection.js');
+    this.prices = path.join(this.dir, 'data', 'prices.json');
     const cache = JSON.parse(fs.readFileSync(path.join(this.dir, 'data', 'cards.json'), 'utf8'));
     this.cards = [...Object.values(cache.cards).filter(c => c.lang === 'en'), GOLEM];
   }
@@ -443,6 +480,8 @@ if wanted.exists():
     day = re.search('[0-9]{4}-[0-9]{2}-[0-9]{2}', wanted.read_text('utf-8')).group(0)
     for card in data['cards'].values():
         card['fetched'] = max(card['fetched'], day)
+        if card['name'] == 'Check Elf' and card['set'] == 'tst':
+            card['prices']['eur'] = 0.05
 path.write_text(json.dumps(data), 'utf-8')`;
     this.building = this.building.then(async () => {
       await sleep(this.takes);
@@ -554,7 +593,8 @@ function github(route, data) {
   }
   const [, file] = /^\/repos\/jacagi\/mtg-data\/contents\/(.+)$/.exec(url.pathname) || [];
   const [, deck] = /^data\/decks\/([^/]+)$/.exec(decodeURIComponent(file || '')) || [];
-  const at = file === 'docs/collection.js' ? data.collection : deck && data.dir ? data.deck(deck) : '';
+  const at = file === 'docs/collection.js' ? data.collection : file === 'data/prices.json' ? data.prices : deck && data.dir ? data.deck(deck) : '';
+  if (file === 'data/prices.json') data.asked += 1;
   const now = at && fs.existsSync(at) ? fs.readFileSync(at) : null;
   if (request.method() === 'GET') {
     if (!now || url.searchParams.get('ref') !== 'master') return json(404, { message: 'Not Found' });
@@ -676,7 +716,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (part !== 'update' && part !== 'value') await page.click('#tab-decks');
+      if (!['update', 'value', 'moves'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -729,6 +769,19 @@ async function run(browser, label, options, part) {
         await page.waitForSelector('.plot path', { timeout: 5000 }).catch(() => {});
         check(`${label}: the line under the headline opens the value over time`, (await hash()) === '#value' && await page.isVisible('.plot path') && !(await wide()));
         await shot('26-value-here');
+        if (data.prices) {
+          const sums = [], amount = t => +t.replace('−', '-').replace(/[^\d.-]/g, '');
+          for (const currency of ['USD', 'EUR']) {
+            await page.click(`#cur-${currency}`);
+            for (let i = 0; i < Math.max(1, await page.locator('.worth .seg button').count()); i++) {
+              if (await page.locator('.worth .seg').count()) await page.locator('.worth .seg button').nth(i).click();
+              await page.waitForFunction(() => document.querySelector('.moves .cols') || /No price changed/.test((document.querySelector('.moves') || {}).textContent), null, { timeout: 10000 }).catch(() => {});
+              const made = (await page.locator('.moves h3 b').allTextContents()).map(amount).reduce((n, v) => n + v, 0);
+              sums.push([currency, i, made.toFixed(2), amount(await page.locator('.worth .figures > div:nth-child(3) dd').textContent()).toFixed(2), await page.locator('.moves li').count()]);
+            }
+          }
+          check(`${label}: the prices of the cards add up to what the build says came from prices, in each period`, sums.every(([, , cards, all]) => +cards === +all) && sums.some(s => s[4] > 0) && !(await wide()), sums);
+        }
         await page.click('#results .back');
       }
 
@@ -1403,17 +1456,26 @@ async function checkIdeas(page, label, data, { shot, wide, hash }) {
 
 // What a made-up collection was worth: the line under the headline, the figures, the curve with its box, the
 // periods and the table, for the days above and for many more, or none.
-async function checkValue(page, label, data, { shot, wide, hash }) {
-  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
-  const text = selector => page.locator(selector).first().innerText({ timeout: 2000 }).then(t => t.replace(/\s+/g, ' ').trim(), () => '');
-  const phone = label.startsWith('phone'), D = readCollection(data.collection), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const open = async value => { // the page again, with other days
-    fs.writeFileSync(data.collection, `window.COLLECTION = ${JSON.stringify({ ...D, value })};\n`);
-    await page.reload();
-    await until(() => !!document.querySelector('#list .tile, .worth'));
+function valueTools(page, data) {
+  const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false), D = readCollection(data.collection);
+  return {
+    until,
+    text: selector => page.locator(selector).first().innerText({ timeout: 2000 }).then(t => t.replace(/\s+/g, ' ').trim(), () => ''),
+    same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    open: async (value, made = D, prices = null) => { // the page again, with other days
+      fs.writeFileSync(data.collection, `window.COLLECTION = ${JSON.stringify({ ...made, value })};\n`);
+      if (prices) fs.writeFileSync(data.prices, JSON.stringify(prices)); else fs.rmSync(data.prices, { force: true });
+      await page.reload();
+      await until(() => !!document.querySelector('#list .tile, .worth'));
+    },
+    figures: () => page.locator('.worth .figures > div').evaluateAll(all => all.map(d => [...d.children].map(c => c.textContent).join(' '))),
+    periods: () => page.locator('.worth .seg button').evaluateAll(all => all.map(b => (b.getAttribute('aria-pressed') === 'true' ? '✓' : '') + b.textContent).join(', ')),
+    period: name => page.locator('.worth .seg').getByRole('button', { name, exact: true }).click(),
   };
+}
+async function checkValue(page, label, data, { shot, wide, hash }) {
+  const { until, text, same, open, figures, periods, period } = valueTools(page, data), phone = label.startsWith('phone');
   const line = () => page.locator('#trend').textContent();
-  const figures = () => page.locator('.worth .figures > div').evaluateAll(all => all.map(d => [...d.children].map(c => c.textContent).join(' ')));
   const box = () => page.evaluate(() => getComputedStyle(document.querySelector('.tip')).display === 'none' ? null : [...document.querySelector('.tip').children].map(n => n.textContent));
   const rows = () => page.locator('.daily tr').evaluateAll(all => all.map(tr => [...tr.children].map(c => c.textContent).join(' | ')));
   // The curve as it is drawn: its points, and what stands beside it and under it.
@@ -1435,7 +1497,7 @@ async function checkValue(page, label, data, { shot, wide, hash }) {
   const [low, high] = [curve.amounts[0], curve.amounts[curve.amounts.length - 1]].map(a => [+a.says.replace('€', ''), a.y]);
   check(`${label}: and at its value on the scale beside it`, curve.points.every(([, y], i) => near(y, low[1] + (high[1] - low[1]) * (values[i] - low[0]) / (high[0] - low[0]))) && low[0] <= 50 && high[0] >= 61, { points: curve.points, low, high });
   check(`${label}: with a dot on the days when cards came or went`, same(curve.came.map(x => Math.round(x)), [3, 4].map(i => Math.round(curve.points[i][0]))) && curve.caption === 'Cards came or went that day', curve);
-  check(`${label}: with a week or less, there are no periods to choose from`, !(await page.locator('.worth .seg').count()));
+  check(`${label}: with a week or less, the last day can be chosen, or all of them`, (await periods()) === '1 day, ✓All', await periods());
   check(`${label}: the value over time fits the screen`, !(await wide()));
   await shot('27-value');
 
@@ -1467,7 +1529,7 @@ async function checkValue(page, label, data, { shot, wide, hash }) {
     await page.mouse.move(400, 100);
     check(`${label}: and goes when the pointer leaves`, (await box()) === null);
   }
-  await page.locator('.worth .back').focus();
+  await page.locator('.worth .seg button').last().focus();
   await page.keyboard.press('Tab');
   const keyed = [await box()];
   for (const key of ['ArrowLeft', 'ArrowLeft', 'Home', 'ArrowLeft', 'ArrowRight', 'End', 'ArrowRight']) {
@@ -1511,20 +1573,19 @@ async function checkValue(page, label, data, { shot, wide, hash }) {
   await open(year);
   check(`${label}: the small curve beside the line has the last 30 days`, (await page.locator('.spark polyline').getAttribute('points')).split(' ').length === 30);
   await page.click('#trend');
-  const periods = () => page.locator('.worth .seg button').evaluateAll(all => all.map(b => (b.getAttribute('aria-pressed') === 'true' ? '✓' : '') + b.textContent).join(', '));
   const whole = [await periods(), (await figures())[1]];
-  await page.click('.worth .seg button:nth-child(2)');
+  await period('1 month');
   await until(() => document.querySelector('.plot path'));
   const month = await figures(), part = year.slice(-31), total = key => part.slice(1).reduce((n, d) => n + d[key], 0), sum = part[part.length - 1].eur - part[0].eur;
   const amount = v => (v < 0 ? '−' : v > 0 ? '+' : '') + '€' + Math.abs(v).toFixed(2);
-  check(`${label}: with more days, there are periods to choose from, and all of them at first`, whole[0] === '1 week, 1 month, 3 months, 1 year, ✓All' && whole[1].startsWith('Since Jan 31, 2025 '), whole);
-  check(`${label}: a period changes the figures, the curve and the table`, (await periods()) === '1 week, ✓1 month, 3 months, 1 year, All' && part[0].day === '2026-02-03'
+  check(`${label}: with more days, there are periods to choose from, and all of them at first`, whole[0] === '1 day, 1 week, 1 month, 3 months, 1 year, ✓All' && whole[1].startsWith('Since Jan 31, 2025 '), whole);
+  check(`${label}: a period changes the figures, the curve and the table`, (await periods()) === '1 day, 1 week, ✓1 month, 3 months, 1 year, All' && part[0].day === '2026-02-03'
     && same(month.slice(1), [`Since Feb 3, 2026 ${amount(sum)}`, `From prices ${amount(total('eur_from_prices'))}`, `From cards (${part[part.length - 1].cards - part[0].cards} more) ${amount(sum - total('eur_from_prices'))}`]) && (await drawn()).points.length === 31 && (await page.locator('.daily tbody tr').count()) === 31, month);
   await shot('29-value-month');
   await page.reload();
   await until(() => !!document.querySelector('.plot path'));
-  check(`${label}: and is remembered`, (await periods()) === '1 week, ✓1 month, 3 months, 1 year, All' && same(await figures(), month), await periods());
-  await page.click('.worth .seg button:last-child');
+  check(`${label}: and is remembered`, (await periods()) === '1 day, 1 week, ✓1 month, 3 months, 1 year, All' && same(await figures(), month), await periods());
+  await period('All');
 
   // The dates and the amounts beside the curve have room, however many days there are, and on narrower screens.
   const crowded = [];
@@ -1535,12 +1596,113 @@ async function checkValue(page, label, data, { shot, wide, hash }) {
       const { dates, amounts, came, width: room, caption } = await drawn(), order = dates.sort((a, b) => a.left - b.left);
       const close = order.some((d, i) => i && d.left - order[i - 1].right < 6) || order.some(d => d.left < 0 || d.right > room) || amounts.some(a => a.left < 0) || new Set(amounts.map(a => a.says)).size < amounts.length;
       const at = await point(room / 2);
+      // In the page's own font, the names of the periods fit their buttons.
+      const tight = await page.evaluate(() => [...document.fonts].some(f => /Inter/.test(f.family) && f.status === 'loaded') && [...document.querySelectorAll('.worth .seg button')].some(b => b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > innerWidth - 16));
+      if (tight) crowded.push([count, width, 'the periods', await periods()]);
       if (close || !at.inside || dates.length < 2 || amounts.length < 3 || came.length * 14 > room || !!came.length !== !!caption || await wide()) crowded.push([count, width, at, amounts.map(a => `${a.says} ${a.left.toFixed(1)}`).join(' '), order.map(d => `${d.says} ${d.left.toFixed()}-${d.right.toFixed()}`).join(' ')]);
     }
     if (count === 400) await shot('30-value-year');
   }
   await page.setViewportSize(size);
   check(`${label}: what stands beside the curve has room, for any number of days`, !crowded.length, crowded);
+}
+
+// The cards whose prices rose or fell the most: of a made-up collection in which a price does everything it can.
+async function checkMoves(page, label, data, { shot, wide, hash }) {
+  const { until, text, same, open, figures, period } = valueTools(page, data), phone = label.startsWith('phone'), size = page.viewportSize();
+  const { D: made, prices: daily } = movedCollection();
+  if (REPO) {
+    const lines = JSON.parse((await python(['-c', 'import json, sys\nfrom mtgdata.value import value_days\nprint(json.dumps(value_days(json.loads(sys.argv[1]))))', JSON.stringify(daily)], { cwd: SOURCE })).stdout);
+    check(`${label}: mtg-data's build makes the same days of the made-up prices`, same(lines.map(d => [d.day, d.cards, d.eur, d.usd, d.eur_from_prices, d.usd_from_prices]), MOVED_DAYS), lines);
+  }
+  const moves = async () => {
+    await until(() => !!document.querySelector('.moves .cols') || !/^Getting/.test(document.querySelector('.moves .hint').textContent));
+    return page.locator('.moves .cols > div').evaluateAll(all => all.map(col => [col.querySelector('h3').textContent.replace('most', 'most: '), ...[...col.querySelectorAll('li')].map(li => {
+      const [who, made, what, prices] = [...li.querySelectorAll('div > div > *, small > *')].map(n => n.textContent);
+      return `${li.querySelector('a') ? '' : '(no link) '}${who} ${made} | ${what} | ${prices.replace(' →  to ', ' to ')}`;
+    })]));
+  };
+  const heading = () => text('.moves h2'), hint = () => text('.moves .hint');
+
+  // First without the file that has them, as when GitHub can't be reached.
+  await page.waitForTimeout(300);
+  const early = data.asked;
+  await page.click('#trend');
+  await until(() => /Try again/.test((document.querySelector('.moves') || {}).textContent));
+  check(`${label}: the prices of each day are only asked for in this view, and it says so if they can't be had`, !early && data.asked === 1 && (await hint()) === 'GitHub answered with an error (404: Not Found). Try again in a minute. Try again', [early, data.asked, await hint()]);
+  fs.writeFileSync(data.prices, '{"days":');
+  await page.click('.moves .linkbtn');
+  await until(() => /couldn't be read/.test(document.querySelector('.moves').textContent));
+  const unread = await hint();
+  fs.writeFileSync(data.prices, JSON.stringify(daily));
+  await page.click('.moves .linkbtn');
+  const rose = ['Rose the most: +€11.50 from 8 cards', 'Check Grower +€4.00 | TST 4 | €1.00 to €3.00 ×1–3', 'Check Riser +€3.50 | TST 1 | €1.00 to €4.50', 'Check Later +€2.00 | TST 3 | €5.00 to €6.00 ×2',
+    'Check Four +€1.00 | TST 2 | €1.00 to €1.25 ×4', 'Check Found +€0.50 | TST 5 | no price to €0.50', 'Check Riser +€0.30 | TST 1 · Foil | €2.00 to €2.30', 'Check Twin A +€0.10 | TST 7 | €0.20 to €0.30', 'Check Twin B +€0.10 | TST 6 | €0.20 to €0.30'];
+  const fell = ['Fell the most: −€6.00 from 4 cards', 'Check Faller −€2.00 | TST 8 | €10.00 to €8.00', 'Check Lost −€2.00 | TST 9 | €2.00 to no price', '(no link) Check Gone −€1.00 | TST 10 · no longer in the collection | €3.00 to €2.50 ×2',
+    '(no link) Check Left −€1.00 | TST 11 · no longer in the collection | €4.00 to €3.00'];
+  const few = await moves();
+  check(`${label}: a second try gets them`, unread === "The prices of each day couldn't be read. Try again" && few.length === 2, [unread, few]);
+  check(`${label}: they say which cards rose and which fell the most, with what that made and the prices`, same(few, [rose.slice(0, 6), fell]) && (await heading()) === 'Price changes since Mar 1', [await heading(), few]);
+  check(`${label}: they add up to what came from prices`, (await figures())[2] === 'From prices +€5.50', await figures());
+  check(`${label}: a button shows them all`, (await page.locator('.moves .btn').allTextContents()).join() === 'Show all 8', await page.locator('.moves .btn').allTextContents());
+  await page.click('.moves .btn');
+  check(`${label}: and goes then, for the keys to go on at the first one more`, same(await moves(), [rose, fell]) && !(await page.locator('.moves .btn').count()) && (await page.evaluate(() => document.activeElement.closest('li') === document.querySelectorAll('.moves li')[5])), await moves());
+  check(`${label}: the price changes fit the screen`, !(await wide()));
+  await shot('31-moves');
+
+  // A row opens the card, and the panel goes on through the list, without the cards that are gone.
+  const name = () => text('#card-name');
+  await page.locator('.moves li').nth(1).click();
+  const opened = [await page.isVisible('dialog#card[open]') && await name()];
+  await page.keyboard.press('ArrowRight');
+  opened.push(await name());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.locator('.moves .cols > div').nth(1).locator('a').first().click();
+  opened.push(await name());
+  await page.keyboard.press('ArrowRight');
+  opened.push(await name(), await page.isDisabled('#card-next'));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.locator('.moves .cols > div').nth(1).locator('li').nth(2).click();
+  check(`${label}: a row opens its card, and the panel goes on through the list`, same(opened, ['Check Riser', 'Check Later', 'Check Faller', 'Check Lost', true]) && !(await page.isVisible('dialog#card[open]')) && (await hash()) === '#value', opened);
+
+  // The last day alone, dollars, and prices that are newer than the page.
+  await period('1 day');
+  const oneDay = [['Rose the most: +€7.50 from 7 cards', 'Check Grower +€3.00 | TST 4 | €2.00 to €3.00 ×3', 'Check Later +€2.00 | TST 3 | €5.00 to €6.00 ×2', 'Check Riser +€1.50 | TST 1 | €3.00 to €4.50', 'Check Found +€0.50 | TST 5 | no price to €0.50', 'Check Riser +€0.30 | TST 1 · Foil | €2.00 to €2.30'],
+    ['Fell the most: −€4.00 from 3 cards', 'Check Lost −€2.00 | TST 9 | €2.00 to no price', 'Check Faller −€1.00 | TST 8 | €9.00 to €8.00', '(no link) Check Gone −€1.00 | TST 10 · no longer in the collection | €3.00 to €2.50 ×2']];
+  check(`${label}: a period changes them too, down to the last day`, same(await moves(), oneDay) && (await heading()) === 'Price changes since Mar 5' && same((await figures()).slice(1), ['Since Mar 5, 2026 +€19.50', 'From prices +€3.50', 'From cards (1 more) +€16.00']), [await heading(), await moves(), await figures()]);
+  await page.click('#cur-USD');
+  check(`${label}: and so does the currency`, same(await moves(), [['Rose the most: +$1.00 from 1 card', 'Check Riser +$1.00 | TST 1 | $1.00 to $2.00'], ['Fell the most: No card']]), await moves());
+  await page.click('#cur-EUR');
+  check(`${label}: the page gets the prices once`, data.asked === 3, data.asked);
+  await open(daysOf(MOVED_DAYS.slice(0, 4)), made, daily);
+  await page.evaluate(() => { location.hash = '#value'; });
+  await until(() => !!document.querySelector('.worth .seg'));
+  await period('All');
+  check(`${label}: prices that came after the page was opened wait for the next time`, (await moves()).map(c => c[0]).join() === 'Rose the most: +€4.00 from 3 cards,Fell the most: −€2.00 from 2 cards' && (await figures())[2] === 'From prices +€2.00', [await moves(), await figures()]);
+  await open(daysOf(MOVED_DAYS.slice(1, 3)), made, { days: daily.days, cards: daily.cards.filter(c => c.name === 'Check Still') });
+  check(`${label}: without a change, it says that too`, (await until(() => /^No price changed\.$/.test((document.querySelector('.moves .hint') || {}).textContent))) && (await heading()) === 'Price changes since Mar 2', await text('.moves'));
+
+  await open(daysOf(MOVED_DAYS), made, { days: daily.days, cards: daily.cards.filter(c => !c.name.startsWith('Check Twin')) });
+  check(`${label}: a sixth card shows too, instead of a button for one`, (await moves())[0].length === 7 && !(await page.locator('.moves .btn').count()), await moves());
+
+  // Long names and large amounts, on narrow screens too: each row stays inside.
+  const long = 'Check Asmoranomardicadaistinaculdacar, Bearer of an Extraordinarily Long Name', big = { days: daily.days, cards: daily.cards.map((c, i) => ({ ...c, name: i % 2 ? long : c.name, eur: c.eur.map(v => v * 1234) })) };
+  await open(daysOf(MOVED_DAYS), { ...made, cards: made.cards.map((c, i) => i % 2 ? { ...c, name: long } : c) }, big);
+  const outside = [];
+  for (const width of phone ? [390, 320] : [1280, 900, 640]) {
+    await page.setViewportSize({ width, height: size.height });
+    await moves();
+    if (await page.locator('.moves .btn').count()) await page.click('.moves .btn');
+    outside.push(...await page.evaluate(w => [...document.querySelectorAll('.moves li')].flatMap(li => {
+      const at = li.getBoundingClientRect(), range = document.createRange();
+      return [...li.querySelectorAll('b, small > *, a')].filter(n => { range.selectNodeContents(n); const r = range.getBoundingClientRect(); return r.right > at.right + .6 || r.left < at.left - .6 || n.matches('b, small > :last-child') && r.height > 30; }).map(n => [w, n.textContent]);
+    }), width), ...(await wide() ? [[width, 'the page']] : []));
+  }
+  await shot('32-moves-long');
+  await page.setViewportSize(size);
+  check(`${label}: long names and large amounts stay inside their rows, and an amount on one line`, !outside.length, outside.slice(0, 6));
 }
 
 // Updates a made-up collection: with a newer export in place of the older one, with a small one beside
@@ -1678,10 +1840,16 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await page.locator('.update fieldset label').nth(1).click();
   await button('Update the collection');
   check(`${label}: it is saved under a name of its own`, (await shows('68 cards')) && changed() === 'saves data/raw/ManaBox_Collection 2.csv', [changed(), files()]);
-  // Every card costs €0.10, but foils and the cards that are new here have no price: this build can't ask for one.
+  // Every card costs €0.10, but foils and the cards that are new here have no price: this build can't ask for one. An Elf
+  // costs half of that since the new prices, and there were four.
   const worth = readCollection(data.collection).value.map(d => [d.day, d.cards, d.eur, d.eur_from_prices].join(' '));
-  check(`${label}: a build adds up what the collection is worth that day, and the page says what changed`, same(worth, ['2026-01-02 63 6.2 0', `${today} 68 5.8 0`])
-    && (await page.locator('#trend').textContent()) === 'Value over time: −€0.40 since Jan 2', [worth, await page.locator('#trend').textContent()]);
+  check(`${label}: a build adds up what the collection is worth that day, and the page says what changed`, same(worth, ['2026-01-02 63 6.2 0', `${today} 68 5.6 -0.2`])
+    && (await page.locator('#trend').textContent()) === 'Value over time: −€0.60 since Jan 2', [worth, await page.locator('#trend').textContent()]);
+  await page.click('#trend');
+  await until(() => !!document.querySelector('.moves .cols'));
+  const moved = await page.locator('.moves .cols').innerText().then(t => t.replace(/\s+/g, ' ').trim(), () => '');
+  check(`${label}: and which card's price made the change`, moved === 'Rose the most No card Fell the most −€0.20 from 1 card Check Elf −€0.20 TST 2 €0.10 → to €0.05 ×4', moved);
+  await page.click('.worth .back');
   await page.click('#to-update');
   await button('Take it out: ManaBox_Collection 2.csv');
   await button('Keep it');
@@ -1712,6 +1880,7 @@ const PARTS = {
   mana: { check: checkMana, made: manaCollection },
   ideas: { check: checkIdeas, made: ideasCollection },
   value: { check: checkValue, made: valueCollection },
+  moves: { check: checkMoves, made: () => movedCollection().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -1720,7 +1889,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ['moves', ' price changes'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();

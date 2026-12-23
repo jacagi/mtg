@@ -158,7 +158,7 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 .tip span{display:block}
 .worth figcaption:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:14px}
 .worth figcaption svg{flex:none;width:12px;height:12px}
-.worth details{margin-top:24px}
+.worth details{margin-top:16px}
 .worth summary{display:inline-flex;align-items:center;gap:8px;min-height:var(--ctl);font-weight:600;list-style:none;cursor:pointer}
 .worth summary::-webkit-details-marker{display:none}
 .worth summary .i{width:16px;height:16px;transition:transform .15s}
@@ -168,6 +168,23 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 .daily th{position:sticky;top:0;padding:0 0 8px 14px;background:var(--bg);color:var(--muted);font-size:13px;font-weight:600;text-align:right;vertical-align:bottom}
 .daily td{padding:8px 0 8px 14px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .daily th:first-child,.daily td:first-child{padding-left:0;text-align:left}
+/* The cards whose prices rose or fell the most */
+.moves{margin-top:30px}
+.moves h2{margin:0 0 16px;font-size:20px;line-height:1.3}
+.moves .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:30px 48px;align-items:start}
+.moves h3{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 14px;margin:0 0 8px;font-size:16px}
+.moves h3 span{color:var(--muted);font-size:14px;font-weight:400}
+.moves ul{margin:0;padding:0;list-style:none}
+.moves li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.moves li>div{flex:1}
+.moves li>div>*{display:flex;justify-content:space-between;gap:0 14px;font-variant-numeric:tabular-nums}
+.moves li b,.moves small>:last-child{flex:none;white-space:nowrap}
+.moves li:has(a){cursor:pointer}
+.moves li a{color:inherit;font-weight:600;text-decoration:none}
+.moves li a:hover{text-decoration:underline;text-underline-offset:3px}
+.moves small{flex-wrap:wrap;color:var(--muted);font-size:13px}
+.moves small>:last-child{margin-left:auto}
+.moves .btn{margin-top:12px}
 @media(max-width:560px){
   .worth .figures{gap:12px 26px}
   .worth .phead .acts,.worth .seg{width:100%}
@@ -175,6 +192,7 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
   .daily{font-size:14px}
   .daily th,.daily td{padding-left:8px}
 }
+@media(max-width:360px){.worth .seg button{padding:0;font-size:13px}}
 
 /* The collection's search and filters */
 .controls{position:sticky;top:56px;z-index:4;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -1123,8 +1141,8 @@ const show = D => {
     $('setbars').replaceChildren(...rows);
   };
 
-  // What the collection was worth on each day (data/value.csv in mtg-data): under the headline since the
-  // day before, and at #value as a curve, with how much of a change came from prices, and as a table.
+  // What the collection was worth on each day: under the headline since the day before, and at #value as a
+  // curve, with how much of a change came from prices, as a table, and with the cards whose prices changed.
   const days = D.value || [], DAY = 864e5, timeOf = d => Date.parse(d.day);  // days as GitHub counts them, in UTC
   const dateOf = (time, parts) => new Date(time).toLocaleDateString(undefined, {timeZone: 'UTC', ...parts});
   const shortDay = time => dateOf(time, {day: 'numeric', month: 'short'});
@@ -1253,12 +1271,101 @@ const show = D => {
     new ResizeObserver(() => { if (plot.clientWidth && plot.clientWidth !== width) draw(); }).observe(plot);
     return figure;
   };
-  const SPANS = [[7, '1 week'], [30, '1 month'], [91, '3 months'], [365, '1 year'], [0, 'All']];  // in days
+  // The copies and the price of each card on each day (data/prices.json in mtg-data), got once it is needed.
+  let daily = null;
+  const getDaily = () => daily = daily || (LOCAL ? fetch('prices.json', {cache: 'no-cache'}).then(r => r.ok ? r.text()
+    : Promise.reject(failure(-1, 'For a preview, put a copy of prices.json from mtg-data beside this page.')))
+    : api('GET', 'contents/data/prices.json?ref=master', null, true)).then(JSON.parse).catch(err => {
+    daily = null;
+    throw err;
+  });
+  // What the price of each card made in a period, the most first: on each day, the difference for the copies
+  // there were the day before, as mtg-data's build adds it up (price_made in mtgdata/value.py).
+  const movesIn = (table, list) => {
+    const [from, to] = [list[0], list[list.length - 1]].map(d => table.days.filter(x => x <= d.day).length - 1);
+    const mine = new Map(collect(true).map(g => [g.card.id + '|' + g.finish, g])), out = [];
+    for (const c of table.cards) {
+      const prices = c[state.currency.toLowerCase()], counts = [];
+      let made = 0, was = null, now = null;
+      for (let i = Math.max(1, from + 1); i <= to; i++) {
+        const n = c.copies[i - 1];
+        if (!n || !c.copies[i] && !prices[i]) continue;  // it wasn't here, or left before its new price was known
+        made += n * (prices[i] - prices[i - 1]);
+        if (!counts.length) was = prices[i - 1];
+        now = prices[i];
+        counts.push(n);
+      }
+      if (!cents(made)) continue;
+      const g = mine.get(c.card + '|' + c.finish) || {card: {name: c.name, set: c.set, collector_number: c.number}, finish: c.finish, langs: new Set(), gone: true};
+      out.push({g, made: cents(made), was, now, copies: [Math.min(...counts), Math.max(...counts)]});
+    }
+    return out.sort((a, b) => Math.abs(b.made) - Math.abs(a.made) || byName(a.g, b.g));
+  };
+  const FEW = 5;  // cards to show at first
+  const movesOf = (list, since) => {
+    const box = el('section', 'moves'), said = el('p', 'hint', 'Getting the price of each card…');
+    const priced = v => v ? money(v) : 'no price';
+    const column = (name, cls, moves) => {
+      const col = el('div'), head = el('h3', '', name), sum = el('span'), ul = el('ul');
+      const cards = moves.filter(m => !m.g.gone).map(m => m.g);  // the panel goes on through these
+      const rowFor = ({g, made, was, now, copies: [least, most]}) => {
+        const li = el('li'), pic = thumb(g.card), text = el('div'), top = el('div'), under = el('small'), prices = el('span');
+        const who = el(g.gone ? 'span' : 'a', '', g.card.name);
+        if (!g.gone) {
+          opens(who, g, cards);
+          rowOpens(li, g, cards);
+          peeks(pic, g.card, g.finish);
+        }
+        prices.append(priced(was), attrs(el('span', '', ' → '), {'aria-hidden': 'true'}), el('span', 'sr', ' to '),
+          priced(now) + (most > 1 ? ' ×' + (least < most ? num.format(least) + '–' : '') + num.format(most) : ''));
+        top.append(who, el('b', cls, signed(made)));
+        under.append(el('span', '', describe(g) + (g.gone ? ' · no longer in the collection' : '')), prices);
+        text.append(top, under);
+        li.append(pic, text);
+        return li;
+      };
+      if (moves.length) sum.append(el('b', cls, signed(moves.reduce((n, m) => n + m.made, 0))), ` from ${counted(moves.length, 'card')}`);
+      else sum.append('No card');
+      head.append(sum);
+      const few = moves.length > FEW + 1 ? FEW : moves.length;
+      ul.append(...moves.slice(0, few).map(rowFor));
+      col.append(head, ul);
+      if (few < moves.length) {
+        const all = btn(`Show all ${num.format(moves.length)}`);
+        all.addEventListener('click', () => {
+          ul.append(...moves.slice(few).map(rowFor));
+          all.remove();
+          const next = [...ul.children].slice(few).map(li => li.querySelector('a')).find(Boolean);
+          if (next) next.focus({preventScroll: true});
+        });
+        col.append(all);
+      }
+      return col;
+    };
+    const load = () => getDaily().then(table => {
+      const moves = movesIn(table, list), cols = el('div', 'cols');
+      if (!moves.length) return said.replaceChildren('No price changed.');
+      cols.append(column('Rose the most', 'up', moves.filter(m => m.made > 0)), column('Fell the most', 'down', moves.filter(m => m.made < 0)));
+      said.replaceWith(cols);
+    }).catch(err => {
+      const again = button('linkbtn', 'Try again');
+      again.addEventListener('click', () => {
+        said.replaceChildren('Getting the price of each card…');
+        load();
+      });
+      said.replaceChildren((err.status > 0 ? refusal(err) : err.status == null ? "The prices of each day couldn't be read." : err.message) + ' ', again);
+    });
+    box.append(el('h2', '', `Price changes since ${since}`), said);
+    load();
+    return box;
+  };
+  const SPANS = [[1, '1 day'], [7, '1 week'], [30, '1 month'], [91, '3 months'], [365, '1 year'], [0, 'All']];  // in days
   let dayByDay = false;  // whether the table of the days is open
   const renderValue = () => {
     const page = el('div', 'worth'), body = el('div'), last = days[days.length - 1];
     const spans = days.length > 1 ? SPANS.filter(([n]) => n < (timeOf(last) - timeOf(days[0])) / DAY) : [];
     const changed = new Map(days.slice(1).map((d, i) => [d, changeOver([days[i], d])]));
+    const brief = d => d.day.slice(0, 4) === last.day.slice(0, 4) ? shortDay(timeOf(d)) : day(d.day);
     const came = d => changed.has(d) && !!(changed.get(d).cards || changed.get(d).more);  // cards came or went
     let span = +store.get('span');
     if (!spans.some(([n]) => n === span)) span = 0;
@@ -1281,13 +1388,13 @@ const show = D => {
       thead.append(top);
       rows.append(...[...list].reverse().map(d => {
         const tr = el('tr'), by = changed.get(d);
-        tr.append(...[d.day.slice(0, 4) === last.day.slice(0, 4) ? shortDay(timeOf(d)) : day(d.day), money(worthOn(d)), by ? signed(by.prices) : '—', by ? came(d) ? signed(by.cards) : '' : '—', num.format(d.cards)].map(t => el('td', '', t)));
+        tr.append(...[brief(d), money(worthOn(d)), by ? signed(by.prices) : '—', by ? came(d) ? signed(by.cards) : '' : '—', num.format(d.cards)].map(t => el('td', '', t)));
         return tr;
       }));
       table.append(thead, rows);
       scroll.append(table);
       box.append(head, scroll);
-      body.append(curveOf(list, came), box);
+      body.append(curveOf(list, came), box, movesOf(list, brief(list[0])));
     };
     const pick = attrs(el('div', 'seg'), {role: 'group', 'aria-label': 'Time'});
     pick.append(...spans.map(([n, name]) => {

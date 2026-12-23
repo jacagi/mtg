@@ -12,7 +12,8 @@ documentation: how everything works, what the owner decided and why, and the ide
 built yet. Read them before you start.
 
 The page fetches `docs/collection.js` from that repository's `master` through GitHub's API,
-in the browser, with an access token the owner enters once per browser. The token is for
+in the browser, with an access token the owner enters once per browser. It fetches
+`data/prices.json` too, once it shows the price changes. The token is for
 that repository only, with Contents set to "Read and write" so that the page can save decks
 and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
@@ -21,8 +22,8 @@ where the deck editor looks cards up, and nowhere else. localStorage also keeps 
 visitor's choice of sort, view, currency, app to export for and period of the value over
 time (`mtg-collection.sort`, `.view`, `.currency`, `.export` and `.span`), and whether a
 deck's statistics and the editor's suggestions are open (`.stats` and `.ideas`). On
-localhost the page reads `collection.js` beside it instead, for previews (`.gitignore` keeps
-that copy out of git), and can't save anything.
+localhost the page reads `collection.js` and `prices.json` beside it instead, for previews
+(`.gitignore` keeps those copies out of git), and can't save anything.
 
 A click on a card opens its panel, a `<dialog>`: the picture, the rules text and stats
 that mtg-data's build keeps from Scryfall, and the copies in the collection. Its arrows,
@@ -93,13 +94,14 @@ it works for the owner ("Updating the collection").
 
 ## The value over time
 
-The owner asked for it on December 23, 2026. `#value` (`renderValue`) shows what the collection was
-worth each day, and the line under the headline (`renderTrend`) what changed since the day before.
+The owner asked for it on December 23, 2026, and then for the price changes. `#value`
+(`renderValue`) shows what the collection was worth each day and which cards' prices changed, and the
+line under the headline (`renderTrend`) what changed since the day before.
 The README.md of jacagi/mtg-data says what they show ("The value over time").
 
 - **The days** are `value` in collection.js: `day`, `cards`, the value in `eur` and `usd`, and how
   much of the change since the day before came from prices (`eur_from_prices`, `usd_from_prices`).
-  mtg-data's build adds a line a day (its `mtgdata/value.py`). The rest of a change came from cards
+  mtg-data's build works them out (its `mtgdata/value.py`). The rest of a change came from cards
   that were added or taken out (`changeOver`). A day can be missing. A collection.js without
   `value`, or with a single day, has no line under the headline.
 - **The last day has to be what the headline says**, in both currencies, so the build and the page
@@ -112,6 +114,13 @@ The README.md of jacagi/mtg-data says what they show ("The value over time").
 - Only what came from prices is green or red (`--good`, `--bad`), with its sign: adding cards is
   neither good nor bad.
 - The periods (`SPANS`) are there once the days go back further than they do.
+- **The price changes** (`movesOf`) are the cards whose prices rose or fell the most in the period, by
+  what that made with all their copies. They need `data/prices.json`, with the copies and the prices
+  of each card on each day, which the page gets once, when it first shows this view (`getDaily`).
+  `movesIn` adds up each card as mtg-data's build does (`price_made` in `mtgdata/value.py`): on each
+  day, the copies of the day before at the difference. So the lists have to add up to "From prices",
+  to the cent. Change both sides together. A card that is gone has only its name there, and opens no
+  panel. If the file is newer than the page, its last days wait until the page loads again.
 
 ## The rules of the formats
 
@@ -285,9 +294,11 @@ or merge.
   copy of mtg-data that it builds after each save, as the workflow there does. It checks the
   formats' rules on made-up decks, one for each rule (`RULE_DECKS`: add one for each new
   rule), the statistics on others (`MANA_DECKS`, `LAND_DECKS`), and the suggestions on others
-  (`IDEA_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`). And it
+  (`IDEA_DECKS`). It checks the value over time with made-up days (`DAYS`, `manyDays`), and the
+  price changes with made-up cards, one for each way that a price and its copies can go (`MOVED`),
+  and with the real ones, which have to add up to what the build says. And it
   updates a made-up collection with new exports, and asks for new prices (`checkUpdate`). The
-  fourteen runs go at once, so it takes some 40 seconds. While you work on
+  sixteen runs go at once, so it takes some 40 seconds. While you work on
   one part, name it after the folder for the screenshots, such as `update`, and run them all
   before merging. It fails on script errors, Content Security Policy reports (a new host for
   pictures, fonts or data must be added to the policy), missing files and pages wider than the
@@ -300,8 +311,8 @@ or merge.
 - To test with other decks, use a copy of mtg-data outside both repositories: add deck
   lists to its `data/decks/`, run `python3 -m mtgdata build` there, and give the check
   that copy.
-- To look at the page by hand, put a copy of `docs/collection.js` beside `index.html`,
-  serve this folder (`python3 -m http.server`) and open http://localhost:8000/.
+- To look at the page by hand, put copies of `docs/collection.js` and `data/prices.json` beside
+  `index.html`, serve this folder (`python3 -m http.server`) and open http://localhost:8000/.
 - Commit, push your branch, open a pull request to `master` and merge it yourself with a
   rebase merge. The owner asked for this, so don't ask first.
 - Merging starts the workflow. Check that the run succeeds

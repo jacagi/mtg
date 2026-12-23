@@ -11,7 +11,8 @@ Card details, images, market prices and banned lists come from
 
 The line under the headline says what the collection gained or lost since the day before. It opens
 **Value over time**: a curve of what it was worth each day, which tells apart what came from prices
-and what from cards that were added or taken out.
+and what from cards that were added or taken out. Under it, **Price changes** lists the cards whose
+prices rose or fell the most, over the last day, week or month, or since the start.
 
 **Update**, under the figures, brings the collection up to date. It takes a new export from
 Moxfield or ManaBox, shows which cards it adds and which are gone, and saves it once you say
