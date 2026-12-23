@@ -222,7 +222,8 @@ shows ("Cards that several decks need").
   that shows only these (`picked`, with the key `also`); a line and the hatched part of the bar on the
   list of decks; a line in a card's panel; the editor's rows, search, suggestions, sum and what it says
   of a card just added (`alsoFact`, `oneMore`); and a choice in the export (`exportRows`, with `also`).
-  As a list, the cards name the other decks, unless there is only one, which stands above them.
+  As a list, the cards name the other decks, unless there is only one, which stands above them. On a
+  phone, the arrows stand further out from the cards, to leave the mana cost free.
 - The arrows aren't red: a shared card isn't missing. A card that the collection lacks is only missing.
 - A new way for decks to share a card goes into the made-up ones of `tools/check-page.js`
   (`SHARED_CARDS`, `SHARED_DECKS`).

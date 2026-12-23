@@ -1586,6 +1586,11 @@ async function checkShared(page, label, data, { shot, wide, hash }) {
 
   // Only these cards, and all of them again.
   await go('#decks/shared-0');
+  const over = await page.locator('#results .lay').evaluateAll(all => all.filter(a => a.querySelector('.also') && !a.querySelector('.some')).map(a => {
+    const card = a.querySelector('.art').getBoundingClientRect(), mark = a.querySelector('.also').getBoundingClientRect();
+    return Math.round(10 * (card.left + .923 * card.width - (mark.left - 2))) / 10; // a mana cost ends at 92.3% of the picture's width, and a mark has a ring of 2px
+  }));
+  check(`${label}: the marks don't cover the mana costs`, over.length > 5 && over.every(px => px <= 0), over);
   await shot('46-shared');
   const cards = meantOn(SHARED_DECKS[0][2]), focus = () => page.evaluate(() => document.activeElement.textContent);
   await button('Show only these');
