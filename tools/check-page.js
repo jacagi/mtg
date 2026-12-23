@@ -2,8 +2,8 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `moves`, `editor` and `update`: all of them,
-// unless some are named, as while working on one.
+// The parts are `look`, `rules`, `mana`, `ideas`, `value`, `moves`, `price`, `editor` and `update`: all of
+// them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
 // stands in for GitHub's API with the collection of the jacagi/mtg-data checkout it is given
@@ -12,8 +12,8 @@
 // to the Decks tab and into the first deck (or finds "No decks yet"), and comes back. It also
 // checks what the page says of decks that keep or break their format's rules, and how the editor
 // marks them, a deck's statistics, there and in the editor, and what the editor suggests from the
-// collection: all of made-up cards. And the curve of what the collection was worth, and the cards whose
-// prices rose or fell the most, for made-up days.
+// collection: all of made-up cards. And the curve of what the collection was worth, the cards whose prices
+// rose or fell the most, and the curve of one card's price, for made-up days.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -652,6 +652,38 @@ function scryfall(route, data) {
 // One run through the page, on one screen: a look at everything; the deck editor, from making a
 // deck to deleting it; or the rules, on made-up decks. They have a browser window and data of
 // their own each, so they run at once.
+// What the panel of every card in the collection says about its price over time, beside what the prices of each
+// day say. The panel goes through them all, without their pictures.
+async function checkCosts(page, label, data) {
+  const { days, cards } = JSON.parse(fs.readFileSync(data.prices, 'utf8')), D = readCollection(data.collection), of = Object.fromEntries(D.cards.map(c => [c.id, c])), last = days.length - 1;
+  const amount = v => '€' + v.toFixed(2), date = i => new Date(days[i]).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  const expected = [], unlike = [];
+  for (const c of cards.filter(c => c.copies[last])) {
+    const on = c.eur.flatMap((v, i) => v ? [i] : []), first = on[0], by = Math.round((c.eur[on[on.length - 1]] - c.eur[first]) * 100) / 100, moved = on.some(i => c.eur[i] !== c.eur[first]);
+    expected.push([c.name, !on.length ? '' : on.length === 1 ? `The first price is from ${date(first)}. The curve starts with the next one.` : by ? `${by > 0 ? '+' : '−'}${amount(Math.abs(by))} since ${date(first)}` : `The same ${moved ? 'as on' : 'since'} ${date(first)}`, moved].join(' | '));
+    if (((of[c.card].prices || {})['eur' + (c.finish === 'nonfoil' ? '' : '_' + c.finish)] || 0) !== c.eur[last]) unlike.push(c.name);
+  }
+  const pictures = /^https:\/\/cards\.scryfall\.io\//;
+  await page.route(pictures, route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+  await page.locator('#list .tile').first().click();
+  const said = await page.evaluate(async () => {
+    const out = [], next = document.querySelector('#card-next');
+    for (;;) {
+      for (let i = 0; i < 300 && document.querySelector('#card .wait'); i++) await new Promise(done => i < 5 ? done() : setTimeout(done, 20)); // for the prices, at first
+      const line = document.querySelector('#card .over .facts');
+      out.push([document.querySelector('#card-name').textContent, line ? line.textContent : '', !!document.querySelector('#card .plot')].join(' | '));
+      if (next.disabled) return out;
+      next.click();
+    }
+  });
+  await page.click('#card-close');
+  await page.waitForTimeout(400);
+  await page.unroute(pictures);
+  const missing = expected.filter(e => !said.includes(e)), extra = said.filter(e => !expected.includes(e));
+  check(`${label}: every card's panel says how its price changed, as the prices of each day do`, said.length === expected.length && !missing.length && !extra.length, { said: said.length, expected: expected.length, missing: missing.slice(0, 5), extra: extra.slice(0, 5) });
+  check(`${label}: and their last prices are those of the collection`, !unlike.length, unlike.slice(0, 5));
+}
+
 async function run(browser, label, options, part) {
   const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
@@ -716,7 +748,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['update', 'value', 'moves'].includes(part)) await page.click('#tab-decks');
+      if (!['update', 'value', 'moves', 'price'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -735,6 +767,7 @@ async function run(browser, label, options, part) {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(400);
       check(`${label}: Escape closes the panel`, !(await page.isVisible('dialog#card[open]')));
+      if (data.prices) await checkCosts(page, label, data);
 
       // The filters: by color, from the overview or the chips, then all off again.
       const all = await page.locator('#count').innerText();
@@ -1471,21 +1504,22 @@ function valueTools(page, data) {
     figures: () => page.locator('.worth .figures > div').evaluateAll(all => all.map(d => [...d.children].map(c => c.textContent).join(' '))),
     periods: () => page.locator('.worth .seg button').evaluateAll(all => all.map(b => (b.getAttribute('aria-pressed') === 'true' ? '✓' : '') + b.textContent).join(', ')),
     period: name => page.locator('.worth .seg').getByRole('button', { name, exact: true }).click(),
+    // A curve as it is drawn: its points, those where its line starts anew, and what stands beside it and under it.
+    drawn: (where = '.worth') => page.evaluate(where => {
+      const plot = document.querySelector(where + ' .plot'), at = plot.getBoundingClientRect(), num = (n, k) => +n.getAttribute(k), caption = plot.parentNode.querySelector('figcaption');
+      const words = [...plot.querySelectorAll('svg text')].map(t => { const r = t.getBoundingClientRect(); return { says: t.textContent, left: r.left - at.left, right: r.right - at.left, y: num(t, 'y') - 4.5, up: t.getAttribute('text-anchor') === 'end' }; });
+      const line = plot.querySelector('path').getAttribute('d').split(/(?=[ML])/);
+      return { width: at.width, points: line.map(p => p.slice(1).split(' ').map(Number)), starts: line.flatMap((p, i) => p[0] === 'M' ? [i] : []), amounts: words.filter(w => w.up), dates: words.filter(w => !w.up),
+        came: [...plot.querySelectorAll('.came')].map(c => num(c, 'cx')), last: num(plot.querySelector('.last'), 'cx'), caption: !caption || caption.hidden ? '' : caption.textContent };
+    }, where),
+    near: (a, b, by = .2) => Math.abs(a - b) <= by,
   };
 }
 async function checkValue(page, label, data, { shot, wide, hash }) {
-  const { until, text, same, open, figures, periods, period } = valueTools(page, data), phone = label.startsWith('phone');
+  const { until, text, same, open, figures, periods, period, drawn, near } = valueTools(page, data), phone = label.startsWith('phone');
   const line = () => page.locator('#trend').textContent();
   const box = () => page.evaluate(() => getComputedStyle(document.querySelector('.tip')).display === 'none' ? null : [...document.querySelector('.tip').children].map(n => n.textContent));
   const rows = () => page.locator('.daily tr').evaluateAll(all => all.map(tr => [...tr.children].map(c => c.textContent).join(' | ')));
-  // The curve as it is drawn: its points, and what stands beside it and under it.
-  const drawn = () => page.evaluate(() => {
-    const plot = document.querySelector('.plot'), at = plot.getBoundingClientRect(), num = (n, k) => +n.getAttribute(k);
-    const words = [...plot.querySelectorAll('svg text')].map(t => { const r = t.getBoundingClientRect(); return { says: t.textContent, left: r.left - at.left, right: r.right - at.left, y: num(t, 'y') - 4.5, up: t.getAttribute('text-anchor') === 'end' }; });
-    return { width: at.width, points: plot.querySelector('path').getAttribute('d').slice(1).split('L').map(p => p.split(' ').map(Number)), amounts: words.filter(w => w.up), dates: words.filter(w => !w.up),
-      came: [...plot.querySelectorAll('.came')].map(c => num(c, 'cx')), last: num(plot.querySelector('.last'), 'cx'), caption: plot.nextSibling.hidden ? '' : plot.nextSibling.textContent };
-  });
-  const near = (a, b, by = .2) => Math.abs(a - b) <= by;
 
   check(`${label}: a line under the headline says what changed since the day before, by its date`, /worth about €58$/i.test(await text('#headline')) && (await line()) === 'Value over time: −€3.00 since Mar 5', [await text('#headline'), await line()]);
   await page.click('#trend');
@@ -1705,6 +1739,214 @@ async function checkMoves(page, label, data, { shot, wide, hash }) {
   check(`${label}: long names and large amounts stay inside their rows, and an amount on one line`, !outside.length, outside.slice(0, 6));
 }
 
+// What one card cost over time, in its panel: the made-up cards above, some with a price that comes and goes, one of
+// them in two languages, and cards of a deck that the collection has in another printing or language, or not at all.
+// The line above the curve, for each, or what is there instead of one.
+const COSTS = {
+  'Check Riser nonfoil': 'Price over time (non-foil): +€3.50 since Mar 1', 'Check Riser foil': 'Price over time (foil): +€0.30 since Mar 1',
+  'Check Later nonfoil': 'Price over time: +€1.00 since Mar 3', 'Check Grower nonfoil': 'Price over time: +€2.00 since Mar 1', 'Check Faller nonfoil': 'Price over time: −€2.00 since Mar 1',
+  'Check Round nonfoil': 'Price over time: The same as on Mar 1', 'Check Round nonfoil Spanish': 'Price over time: +€1.50 since Mar 1', 'Check Twin A nonfoil': 'Price over time: +€0.10 since Mar 1 / No price after Mar 5', 'Check Twin B nonfoil': 'Price over time: +€2.00 since Mar 1',
+  'Check Still nonfoil': 'Price over time: The same since Mar 1', 'Check Lost nonfoil': 'Price over time: The same since Mar 1 / No price after Mar 5',
+  'Check Found nonfoil': 'Price over time: The first price is from Mar 6. The curve starts with the next one.', 'Check New nonfoil': 'Price over time: The first price is from Mar 6. The curve starts with the next one.',
+  'Check Four nonfoil': '', // no price on any day
+};
+const CURVELESS = /The same since|The first price/;
+const costsCollection = () => {
+  const { D, prices } = movedCollection(), [riser, still, round] = ['Check Riser', 'Check Still', 'Check Round'].map(name => D.cards.find(c => c.name === name));
+  const instead = { 'Check Twin A': [.2, .4, 0, .3, 0], 'Check Twin B': [1, 0, 0, 2, 3], 'Check Four': [0, 0, 0, 0, 0] };
+  const more = [{ ...riser, id: 'other-printing', set: 'oth', set_name: 'Check Other Set', collector_number: '7', prices: { eur: 9, usd: 9 } }, { ...still, id: 'other-language' }, { ...still, id: 'stranger', oracle_id: 'stranger', name: 'Check Stranger', collector_number: '99' }];
+  D.items.find(i => i.card === still.id).lang = 'es';
+  D.cards.push({ ...round, id: 'spanish', lang: 'es', printed_name: 'Check Redondo', prices: { eur: 3.5, usd: 3 } });
+  D.items.push({ ...D.items.find(i => i.card === round.id), card: 'spanish', lang: 'es' });
+  prices.cards.push({ ...prices.cards.find(c => c.card === round.id), card: 'spanish', eur: [2, 2, 3, 3, 3.5], usd: [1, 1, 1, 1, 3] });
+  return { D: { ...D, cards: [...D.cards, ...more], decks: [{ id: 'costs', name: 'Check deck', file: 'costs.txt', sha: '0' }], deckCards: more.map(c => ({ deck: 'costs', board: 'main', card: c.id, qty: 1 })) },
+    prices: { ...prices, cards: prices.cards.map(c => ({ ...c, eur: instead[c.name] || c.eur })) } };
+};
+async function checkPrice(page, label, data, { shot, wide, hash }) {
+  const { until, text, same, open, drawn, near } = valueTools(page, data), phone = label.startsWith('phone'), size = page.viewportSize(), { prices } = costsCollection();
+  const dates = MOVED_DAYS.map(([d]) => d), spell = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+  // The section, as its title, the line under that and any after the curve; and where the next section begins.
+  const section = () => page.evaluate(() => {
+    const over = document.querySelector('#card .over');
+    return over ? `${over.querySelector('h3').textContent}: ${[...over.querySelectorAll('p')].map(p => p.textContent).join(' / ')}` : '';
+  });
+  const below = () => page.evaluate(() => [...document.querySelectorAll('#card h3')].find(h => h.textContent === 'In your collection').getBoundingClientRect().top - document.querySelector('#card .about').getBoundingClientRect().top);
+  const line = () => text('#card .over .facts'), card = () => page.locator('#card-name').textContent();
+  const tile = name => page.locator('#list .tile.nonfoil').filter({ has: page.locator('.name', { hasText: name }) }).first();
+  const close = async () => {
+    await page.click('#card-close');
+    await page.waitForTimeout(300);
+  };
+
+  // The prices of each day are asked for with the first card that has some, and keep their room until they are there.
+  fs.writeFileSync(data.prices, JSON.stringify(prices));
+  await page.waitForTimeout(300);
+  const early = data.asked;
+  let letGo;
+  const held = new Promise(done => { letGo = done; }), slow = url => url.pathname.endsWith('/data/prices.json');
+  await page.route(slow, route => held.then(() => route.fallback()));
+  await tile('Check Riser').click();
+  await page.waitForSelector('#card[open] .over .wait');
+  const waiting = [await section(), await below()];
+  letGo();
+  await until(() => !!document.querySelector('#card .plot path'));
+  const there = [await section(), await below()];
+  await page.unroute(slow);
+  check(`${label}: a card's panel gets the prices of each day`, !early && data.asked === 1 && waiting[0] === 'Price over time (non-foil): Getting the prices of each day…' && there[0] === COSTS['Check Riser nonfoil'], [early, data.asked, waiting, there]);
+  check(`${label}: and nothing in it moves when they come`, near(waiting[1], there[1], .5), [waiting, there]);
+  await shot('33-price');
+  await close();
+
+  // Each card of the collection, one after the other: its line, and what each day of its curve says, by the keys.
+  const seen = {}, wrong = [], tiles = await page.locator('#list .tile').evaluateAll(all => all.map(t => `${t.querySelector('.name').textContent} ${t.classList.contains('foil') ? 'foil' : 'nonfoil'}${/Redondo/.test(t.querySelector('.name').title) ? ' Spanish' : ''}`));
+  await page.locator('#list .tile').first().click();
+  for (const [i, key] of tiles.entries()) {
+    if (i) await page.click('#card-next');
+    await until(() => !document.querySelector('#card .wait'));
+    seen[key] = await section();
+    const color = await page.evaluate(() => (document.querySelector('#card .over b') || {}).className || '');
+    if (color !== (/: \+/.test(seen[key]) ? 'up' : /: −/.test(seen[key]) ? 'down' : '')) wrong.push([key, 'is green or red', color]);
+    if (!seen[key] || CURVELESS.test(seen[key])) {
+      if (await page.locator('#card .plot').count()) wrong.push([key, 'has a curve']);
+      continue;
+    }
+    const cost = prices.cards.find(c => `${c.name} ${c.finish}${c.card === 'spanish' ? ' Spanish' : ''}` === key).eur, on = cost.flatMap((v, i) => v ? [i] : []), said = [];
+    await until(() => !!document.querySelector('#card .plot path'));
+    await page.focus('#card .plot');
+    await page.keyboard.press('Home');
+    for (let n = 0; n < on.length; n++) {
+      if (n) await page.keyboard.press('ArrowRight');
+      said.push(await line(), await page.getAttribute('#card .plot', 'aria-valuetext'));
+    }
+    const says = on.flatMap(i => Array(2).fill(`€${cost[i].toFixed(2)} on ${spell(dates[i])}`));
+    if (!same(said, says) || !key.startsWith(await card()) || await page.locator('#card .tip').count()) wrong.push([key, said, says, await card(), 'or a box covers the curve']);
+    // The curve has each of these days at its place in time and at its price, and starts anew after days without one.
+    const { points, starts, amounts, last } = await drawn('#card'), [first, end] = [points[0], points[points.length - 1]], time = i => Date.parse(dates[i]), [low, high] = [amounts[0], amounts[amounts.length - 1]].map(a => [+a.says.replace('€', ''), a.y]);
+    if (points.length !== on.length || !points.every(([x, y], n) => near(x, first[0] + (end[0] - first[0]) * (time(on[n]) - time(on[0])) / (time(on[on.length - 1]) - time(on[0]))) && near(y, low[1] + (high[1] - low[1]) * (cost[on[n]] - low[0]) / (high[0] - low[0])))
+      || !near(last, end[0]) || !same(starts, on.flatMap((i, n) => !n || i - on[n - 1] > 1 ? [n] : []))) wrong.push([key, points, starts, low, high]);
+    await page.keyboard.press('Escape');
+    if ((await section()) !== seen[key] || !(await page.isVisible('#card[open]'))) wrong.push([key, 'after Escape', await section()]);
+  }
+  check(`${label}: each card says how its price changed since it came, or why there is no curve`, same(Object.entries(seen).sort(), Object.entries(COSTS).sort()), Object.entries({ ...COSTS, ...seen }).filter(([k]) => seen[k] !== COSTS[k]).map(([k]) => [k, seen[k], COSTS[k]]));
+  check(`${label}: and what it cost on each day, by the arrow keys, which don't go to the next card then`, !wrong.length, wrong);
+  check(`${label}: the page gets the prices once`, data.asked === 1, data.asked);
+  await close();
+
+  // By the pointer. Escape puts the day away first, and then the panel; other arrow keys go to the next card.
+  await tile('Check Riser').click();
+  await until(() => !!document.querySelector('#card .plot path'));
+  await page.locator('#card .plot').scrollIntoViewIfNeeded();
+  const { points } = await drawn('#card'), place = await page.locator('#card .plot').boundingBox(), at = n => [place.x + points[n][0] + 3, place.y + 60], told = [];
+  if (phone) {
+    const cdp = await page.context().newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const swipe = async (from, to) => {
+      await touch('touchStart', ...from);
+      for (let i = 1; i <= 6; i++) await touch('touchMove', from[0] + (to[0] - from[0]) * i / 6, from[1] + (to[1] - from[1]) * i / 6);
+      await touch('touchEnd');
+      await page.waitForTimeout(100);
+    };
+    await page.touchscreen.tap(...at(1));
+    told.push(await line());
+    await swipe(at(4), at(0));
+    told.push(await line(), await card());
+    told.push(await section());
+    check(`${label}: a finger on the curve goes from day to day, not to the next card`, same(told, ['€2.00 on Mar 2, 2026', '€1.00 on Mar 1, 2026', 'Check Riser', 'Price over time (non-foil): €1.00 on Mar 1, 2026']), told);
+    await page.evaluate(() => addEventListener('blur', e => e.stopImmediatePropagation(), true)); // as on an iPhone, where the curve keeps the focus
+    await page.touchscreen.tap(60, place.y - 60);
+    check(`${label}: a tap beside the curve brings the change back`, (await section()) === COSTS['Check Riser nonfoil'], await section());
+    await swipe([330, place.y - 60], [60, place.y - 60]);
+    check(`${label}: beside it, a swipe still goes to the next card`, (await section()) === seen[tiles[tiles.indexOf('Check Riser nonfoil') + 1]], await section());
+  } else {
+    await page.mouse.move(...at(1));
+    told.push(await line());
+    await page.mouse.move(...at(4));
+    told.push(await line());
+    await page.mouse.move(place.x + 60, place.y - 80);
+    told.push(await line());
+    check(`${label}: the line says what it cost on the day the pointer is at, and the change once it leaves`, same(told, ['€2.00 on Mar 2, 2026', '€4.50 on Mar 6, 2026', '+€3.50 since Mar 1']), told);
+    await page.focus('#card-close');
+    await page.keyboard.press('Tab');
+    const keyed = [await line()];
+    await page.keyboard.press('Escape');
+    keyed.push(await line());
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    keyed.push(await page.isVisible('#card[open]'));
+    await tile('Check Riser').click();
+    await page.keyboard.press('ArrowRight');
+    keyed.push(await section());
+    check(`${label}: the Tab key brings the last day, Escape puts it away and then the panel, and elsewhere the arrows go to the next card`, same(keyed, ['€4.50 on Mar 6, 2026', '+€3.50 since Mar 1', false, seen[tiles[tiles.indexOf('Check Riser nonfoil') + 1]]]), keyed);
+  }
+  await close();
+
+  // In dollars, and in a deck: cards that the collection has in another printing or language, or not at all.
+  await page.click('#cur-USD');
+  await tile('Check Riser').click();
+  await until(() => !!document.querySelector('#card .plot path'));
+  const dollars = await section();
+  await close();
+  await page.click('#cur-EUR');
+  check(`${label}: dollars have a curve of their own`, dollars === 'Price over time (non-foil): +$1.00 since Mar 1', dollars);
+  await page.click('#tab-decks');
+  await page.locator('#results a.deck').first().click();
+  await page.waitForSelector('#deckhero h1');
+  const inDeck = {};
+  for (const name of ['Check Riser', 'Check Still', 'Check Stranger']) {
+    await page.locator(`#results a.lay[aria-label*="${name}"]`).click({ position: { x: 40, y: 12 } }); // each covers the next, but for its name
+    await until(() => !document.querySelector('#card .wait'));
+    inDeck[await card()] = await section();
+    await close();
+  }
+  check(`${label}: for a deck's card, it is the price of the copy in the collection, and says which that is`, same(inDeck, { 'Check Riser': 'Price over time (TST 1, non-foil): +€3.50 since Mar 1', 'Check Still': 'Price over time (Spanish): The same since Mar 1', 'Check Stranger': '' }), inDeck);
+
+  // Without the file, for prices newer than the page, and for a collection without days.
+  const D = readCollection(data.collection);
+  await page.click('#tab-collection');
+  await open(D.value, D);
+  await tile('Check Riser').click();
+  await until(() => /Try again/.test(document.querySelector('#card .over').textContent));
+  const refused = await section();
+  fs.writeFileSync(data.prices, JSON.stringify(prices));
+  await page.locator('#card .over .linkbtn').click();
+  await until(() => !!document.querySelector('#card .plot path'));
+  check(`${label}: if the prices can't be had, it says so, and a second try gets them`, refused === 'Price over time (non-foil): GitHub answered with an error (404: Not Found). Try again in a minute. Try again' && (await section()) === COSTS['Check Riser nonfoil'], [refused, await section()]);
+  await close();
+  await open(D.value.slice(0, 4), D, prices);
+  await tile('Check Riser').click();
+  await until(() => !!document.querySelector('#card .plot path'));
+  const older = [await section(), (await drawn('#card')).points.length];
+  await open(undefined, D, prices);
+  await tile('Check Riser').click();
+  await page.waitForTimeout(200);
+  check(`${label}: prices that came after the page was opened wait for the next time, and without days there is no curve`, same(older, ['Price over time (non-foil): +€2.00 since Mar 1', 4]) && (await section()) === '', [older, await section()]);
+
+  // What stands beside the curve has room, for any number of days and any price, on narrower screens too: here each
+  // card came so many days ago, and costs so much.
+  const crowded = [], spans = { 'Check Riser': [400, 9876], 'Check Four': [2, 12], 'Check Later': [3, .3], 'Check Grower': [13, 100], 'Check Found': [45, .05], 'Check Faller': [100, 1234], 'Check Round': [1300, 2], 'Check Still': [3000, 100] }, all = manyDays(3000);
+  const long = prices.cards.filter(c => spans[c.name] && c.finish === 'nonfoil').map(c => {
+    const [count, around] = spans[c.name], cost = [...Array(3000 - count).fill(0), ...manyDays(count, around).map(d => d.eur)];
+    return { ...c, copies: cost.map(v => +!!v), eur: cost, usd: cost };
+  });
+  await open(all, { ...D, items: D.items.filter(i => i.finish === 'nonfoil' && long.some(c => c.card === i.card)) }, { days: all.map(d => d.day), cards: long });
+  for (const width of phone ? [390, 320] : [1280, 701]) {
+    await page.setViewportSize({ width, height: size.height });
+    await page.locator('#list .tile').first().click();
+    for (let i = 0; i < long.length; i++) {
+      if (i) await page.click('#card-next');
+      await until(() => { const drawing = document.querySelector('#card .plot svg'); return drawing && Math.abs(drawing.getAttribute('width') - drawing.parentNode.clientWidth) < 1; });
+      const { dates, amounts, width: room, points } = await drawn('#card'), order = dates.sort((a, b) => a.left - b.left), over = await page.evaluate(() => { const s = document.querySelector('#card-sheet'); return s.scrollWidth - s.clientWidth; }), name = await card();
+      if (over > 0 || await wide() || points.length !== spans[name][0] || order.some((d, i) => i && d.left - order[i - 1].right < 6) || order.some(d => d.left < 0 || d.right > room) || amounts.some((a, i) => a.left < 0 || i && amounts[i - 1].y - a.y < 17)
+        || new Set(amounts.map(a => a.says)).size < amounts.length || dates.length < 2 || amounts.length < 3) crowded.push([name, width, over, points.length, amounts.map(a => `${a.says} ${a.left.toFixed(1)} ${a.y.toFixed()}`).join(' '), order.map(d => `${d.says} ${d.left.toFixed()}-${d.right.toFixed()}`).join(' ')]);
+    }
+    await close();
+  }
+  await page.setViewportSize(size);
+  await tile('Check Riser').click();
+  await page.locator('#card .plot').scrollIntoViewIfNeeded();
+  await shot('34-price-year');
+  check(`${label}: what stands beside the curve has room, for any number of days`, !crowded.length, crowded);
+}
+
 // Updates a made-up collection: with a newer export in place of the older one, with a small one beside
 // it, which it takes out again, and with new prices.
 async function checkUpdate(page, label, data, { shot, wide, hash }) {
@@ -1881,6 +2123,7 @@ const PARTS = {
   ideas: { check: checkIdeas, made: ideasCollection },
   value: { check: checkValue, made: valueCollection },
   moves: { check: checkMoves, made: () => movedCollection().D },
+  price: { check: checkPrice, made: () => costsCollection().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -1889,7 +2132,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ['moves', ' price changes'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();

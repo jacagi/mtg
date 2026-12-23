@@ -708,6 +708,13 @@ dialog::backdrop{background:rgba(20,12,7,.66)}
 #card .copies a:hover,#card .out:hover{text-decoration:underline;text-underline-offset:3px}
 #card .facts{margin:8px 0 0;color:var(--muted);font-size:14px}
 #card .face+.facts{margin-top:18px}
+#card .over .section{margin-bottom:2px}
+#card .over .facts{margin:0}
+#card .over .facts b{font-variant-numeric:tabular-nums}
+#card .over .facts b:not([class]){color:var(--ink)}
+#card .over .plot{margin:10px 0 0}
+#card .over .plot+.facts{margin-top:8px}
+#card .over .wait{padding-bottom:140px}  /* the curve's room, so that nothing moves when it comes */
 #card .out{display:inline-flex;align-items:center;gap:6px;margin-top:18px}
 #card .out .i{width:16px;height:16px}
 @media(max-width:700px){
@@ -1146,6 +1153,7 @@ const show = D => {
   const days = D.value || [], DAY = 864e5, timeOf = d => Date.parse(d.day);  // days as GitHub counts them, in UTC
   const dateOf = (time, parts) => new Date(time).toLocaleDateString(undefined, {timeZone: 'UTC', ...parts});
   const shortDay = time => dateOf(time, {day: 'numeric', month: 'short'});
+  const brief = date => date.slice(0, 4) === days[days.length - 1].day.slice(0, 4) ? shortDay(Date.parse(date)) : day(date);  // without this year
   const cents = v => Math.round(v * 100) / 100 || 0;  // and never -0
   const signed = v => {  // an amount that came or went: +€1.20
     const key = state.currency + '+';
@@ -1194,32 +1202,35 @@ const show = D => {
     const january = t => !new Date(t).getUTCMonth(), dated = out.find(january) || out[0];  // these say the year too
     return out.map(t => [t, dateOf(t, {...(months < 12 ? {month: 'short'} : {}), ...(t === dated || january(t) ? {year: 'numeric'} : {})})]);
   };
-  // The curve of some days, with a dot where cards came or went, if there is room for the dots. The pointer,
-  // a finger or the arrow keys go from day to day, and a box says what each was worth. It is a slider for a
-  // screen reader, which says the same.
-  const curveOf = (list, came) => {
-    const figure = el('figure'), plot = el('div', 'plot'), tip = el('div', 'tip'), caption = el('figcaption');
-    const times = list.map(timeOf), values = list.map(worthOn), end = list.length - 1, marked = list.filter(came).length;
-    caption.append(svg('svg', {viewBox: '0 0 12 12', 'aria-hidden': 'true'}, svg('circle', {cx: 6, cy: 6, r: 4})), 'Cards came or went that day');
-    figure.append(plot, caption);
+  let unpick = null;  // puts the day of a curve away, once something else is touched: on some phones the curve keeps the focus then
+  document.addEventListener('pointerdown', e => {
+    if (!unpick || e.target.closest('.plot')) return;
+    unpick();
+    unpick = null;
+  });
+  // A curve of an amount on some days. The pointer, a finger or the arrow keys go from day to day, and a box
+  // says what `said` gives for each: lines of text, or of an amount and what it is. If there is `tell`, that gets
+  // them instead, or null without a day. It is a slider for a screen reader, which says the same. The line starts
+  // anew at the days in `anew`, after some without an amount. Those in `dotted` have a dot, if there is room for
+  // the dots, and `caption` says what it means.
+  const plotOf = ({label, times, values, said, tell, height, most = 4, anew = [], dotted = [], caption}) => {
+    const plot = el('div', 'plot'), tip = el('div', 'tip'), end = times.length - 1;
     const cross = svg('g', {class: 'cross'}), hair = svg('line', {}), dot = svg('circle', {r: 6});
     cross.append(hair, dot);
     let points = [], shown = -1, width = 0;
-    const said = i => {
-      const d = list[i], before = days[days.indexOf(d) - 1], c = before && changeOver([before, d]);
-      return [money(worthOn(d)), day(d.day), ...(c ? [[signed(c.prices), 'from prices'], ...(came(d) ? [[signed(c.cards), 'from cards']] : [])] : []),
-        counted(d.cards, 'card') + (c && c.more ? ` (${moreOrFewer(c.more)})` : '')];
-    };
     const choose = i => {
       shown = i;
       plot.classList.toggle('on', i >= 0);
-      const [worth, ...rest] = said(i < 0 ? end : i);
-      attrs(plot, {'aria-valuenow': i < 0 ? end : i, 'aria-valuetext': [worth, ...rest.map(r => [r].flat().join(' '))].join(', ')});
+      const lines = said(i < 0 ? end : i);
+      attrs(plot, {'aria-valuenow': i < 0 ? end : i, 'aria-valuetext': lines.map(r => [r].flat().join(' ')).join(', ')});
+      if (tell) tell(i < 0 ? null : lines);
       if (i < 0) return;
+      unpick = () => choose(-1);
       const [x, y] = points[i];
       attrs(hair, {x1: x, x2: x});
       attrs(dot, {cx: x, cy: y});
-      tip.replaceChildren(el('b', '', worth), ...rest.map(r => {
+      if (tell) return;
+      tip.replaceChildren(el('b', '', lines[0]), ...lines.slice(1).map(r => {
         const line = el('span');
         line.append(...(Array.isArray(r) ? [el('b', '', r[0]), ' ' + r[1]] : [r]));
         return line;
@@ -1229,22 +1240,22 @@ const show = D => {
     };
     const draw = () => {
       width = plot.clientWidth;
-      const height = width < 560 ? 230 : 330, [lo, hi] = boundsOf(values), step = Math.max(.01, stepOf(hi - lo, 4));
+      const tall = height(width), [lo, hi] = boundsOf(values), step = Math.max(.01, stepOf(hi - lo, most));
       const from = Math.floor(lo / step + 1e-9) * step, to = Math.ceil(hi / step - 1e-9) * step;
       const rows = Array.from({length: Math.round((to - from) / step) + 1}, (_, i) => from + i * step);
       const amounts = rows.map(v => svg('text', {'text-anchor': 'end'}, money(v, Number.isInteger(step))));
-      const drawing = svg('svg', {width, height, 'aria-hidden': 'true'}, ...amounts);
-      plot.replaceChildren(drawing, tip);  // the amounts first, to see how wide they are
-      const left = 12 + Math.ceil(Math.max(...amounts.map(t => t.getComputedTextLength()))), right = width - 28, top = 10, bottom = height - 30;
+      const drawing = svg('svg', {width, height: tall, 'aria-hidden': 'true'}, ...amounts);
+      plot.replaceChildren(drawing, ...(tell ? [] : [tip]));  // the amounts first, to see how wide they are
+      const left = 12 + Math.ceil(Math.max(...amounts.map(t => t.getComputedTextLength()))), right = width - 28, top = 10, bottom = tall - 30;
       const x = t => left + (right - left) * (t - times[0]) / (times[end] - times[0]), y = v => top + (bottom - top) * (to - v) / (to - from);
-      points = list.map((d, i) => [x(times[i]), y(values[i])]);
-      const dots = marked * 14 <= right - left ? points.filter((_, i) => came(list[i])) : [];
-      caption.hidden = !dots.length;
+      points = times.map((t, i) => [x(t), y(values[i])]);
+      const dots = dotted.length * 14 <= right - left ? dotted.map(i => points[i]) : [];
+      if (caption) caption.hidden = !dots.length;
       attrs(hair, {y1: top, y2: bottom});
       drawing.append(
         ...rows.flatMap((v, i) => [svg('line', {x1: left, x2: right, y1: y(v), y2: y(v)}), attrs(amounts[i], {x: left - 12, y: y(v) + 4.5})]),
-        ...datesUnder(times[0], times[end], right - left).map(([t, name]) => svg('text', {x: x(t), y: height - 8, 'text-anchor': 'middle'}, name)),
-        svg('path', {d: 'M' + points.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}),
+        ...datesUnder(times[0], times[end], right - left).map(([t, name]) => svg('text', {x: x(t), y: tall - 8, 'text-anchor': 'middle'}, name)),
+        svg('path', {d: points.map((p, i) => (i && !anew.includes(i) ? 'L' : 'M') + p.map(n => n.toFixed(1)).join(' ')).join('')}),
         svg('circle', {class: 'last', cx: points[end][0], cy: points[end][1], r: 6}),
         ...dots.map(([cx, cy]) => svg('circle', {class: 'came', cx, cy, r: 4})), cross);
       choose(shown);
@@ -1253,7 +1264,7 @@ const show = D => {
       const at = e.clientX - plot.getBoundingClientRect().left;
       choose(points.reduce((best, p, i) => Math.abs(p[0] - at) < Math.abs(points[best][0] - at) ? i : best, 0));
     };
-    attrs(plot, {tabindex: 0, role: 'slider', 'aria-label': 'What the collection was worth, by day', 'aria-valuemin': 0, 'aria-valuemax': end});
+    attrs(plot, {tabindex: 0, role: 'slider', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': end});
     plot.addEventListener('pointermove', nearest);
     plot.addEventListener('pointerdown', nearest);
     plot.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') choose(-1); });  // a finger leaves it there to read,
@@ -1263,12 +1274,26 @@ const show = D => {
     plot.addEventListener('keydown', e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7, Home: -end, End: end}[e.key];
-      if (e.key === 'Escape' && shown >= 0) return choose(-1);
-      if (!by) return;
-      e.preventDefault();
-      choose(Math.max(0, Math.min(end, (shown < 0 ? end : shown) + by)));
+      if (!by && (e.key !== 'Escape' || shown < 0)) return;
+      e.preventDefault();  // in a card's panel, Escape puts the box away first, and the arrows don't go to the next card
+      choose(by ? Math.max(0, Math.min(end, (shown < 0 ? end : shown) + by)) : -1);
     });
     new ResizeObserver(() => { if (plot.clientWidth && plot.clientWidth !== width) draw(); }).observe(plot);
+    return plot;
+  };
+  // What the collection was worth on some days, with a dot where cards came or went.
+  const curveOf = (list, came) => {
+    const figure = el('figure'), caption = el('figcaption');
+    caption.append(svg('svg', {viewBox: '0 0 12 12', 'aria-hidden': 'true'}, svg('circle', {cx: 6, cy: 6, r: 4})), 'Cards came or went that day');
+    figure.append(plotOf({
+      label: 'What the collection was worth, by day', times: list.map(timeOf), values: list.map(worthOn),
+      height: width => width < 560 ? 230 : 330, dotted: list.flatMap((d, i) => came(d) ? [i] : []), caption,
+      said: i => {
+        const d = list[i], before = days[days.indexOf(d) - 1], c = before && changeOver([before, d]);
+        return [money(worthOn(d)), day(d.day), ...(c ? [[signed(c.prices), 'from prices'], ...(came(d) ? [[signed(c.cards), 'from cards']] : [])] : []),
+          counted(d.cards, 'card') + (c && c.more ? ` (${moreOrFewer(c.more)})` : '')];
+      },
+    }), caption);
     return figure;
   };
   // The copies and the price of each card on each day (data/prices.json in mtg-data), got once it is needed.
@@ -1279,6 +1304,24 @@ const show = D => {
     daily = null;
     throw err;
   });
+  // Shows something made of them once they are there. Until then a line says that they come, or why they don't.
+  const withDaily = (said, show) => {
+    const load = () => {
+      said.classList.add('wait');
+      said.replaceChildren('Getting the prices of each day…');
+      getDaily().then(table => {
+        said.classList.remove('wait');
+        said.replaceChildren();
+        show(table);
+      }).catch(err => {
+        const again = button('linkbtn', 'Try again');
+        again.addEventListener('click', load);
+        said.classList.remove('wait');
+        said.replaceChildren((err.status > 0 ? refusal(err) : err.status == null ? "The prices of each day couldn't be read." : err.message) + ' ', again);
+      });
+    };
+    load();
+  };
   // What the price of each card made in a period, the most first: on each day, the difference for the copies
   // there were the day before, as mtg-data's build adds it up (price_made in mtgdata/value.py).
   const movesIn = (table, list) => {
@@ -1303,7 +1346,7 @@ const show = D => {
   };
   const FEW = 5;  // cards to show at first
   const movesOf = (list, since) => {
-    const box = el('section', 'moves'), said = el('p', 'hint', 'Getting the price of each card…');
+    const box = el('section', 'moves'), said = el('p', 'hint');
     const priced = v => v ? money(v) : 'no price';
     const column = (name, cls, moves) => {
       const col = el('div'), head = el('h3', '', name), sum = el('span'), ul = el('ul');
@@ -1342,21 +1385,13 @@ const show = D => {
       }
       return col;
     };
-    const load = () => getDaily().then(table => {
+    box.append(el('h2', '', `Price changes since ${since}`), said);
+    withDaily(said, table => {
       const moves = movesIn(table, list), cols = el('div', 'cols');
-      if (!moves.length) return said.replaceChildren('No price changed.');
+      if (!moves.length) return said.append('No price changed.');
       cols.append(column('Rose the most', 'up', moves.filter(m => m.made > 0)), column('Fell the most', 'down', moves.filter(m => m.made < 0)));
       said.replaceWith(cols);
-    }).catch(err => {
-      const again = button('linkbtn', 'Try again');
-      again.addEventListener('click', () => {
-        said.replaceChildren('Getting the price of each card…');
-        load();
-      });
-      said.replaceChildren((err.status > 0 ? refusal(err) : err.status == null ? "The prices of each day couldn't be read." : err.message) + ' ', again);
     });
-    box.append(el('h2', '', `Price changes since ${since}`), said);
-    load();
     return box;
   };
   const SPANS = [[1, '1 day'], [7, '1 week'], [30, '1 month'], [91, '3 months'], [365, '1 year'], [0, 'All']];  // in days
@@ -1365,7 +1400,6 @@ const show = D => {
     const page = el('div', 'worth'), body = el('div'), last = days[days.length - 1];
     const spans = days.length > 1 ? SPANS.filter(([n]) => n < (timeOf(last) - timeOf(days[0])) / DAY) : [];
     const changed = new Map(days.slice(1).map((d, i) => [d, changeOver([days[i], d])]));
-    const brief = d => d.day.slice(0, 4) === last.day.slice(0, 4) ? shortDay(timeOf(d)) : day(d.day);
     const came = d => changed.has(d) && !!(changed.get(d).cards || changed.get(d).more);  // cards came or went
     let span = +store.get('span');
     if (!spans.some(([n]) => n === span)) span = 0;
@@ -1388,13 +1422,13 @@ const show = D => {
       thead.append(top);
       rows.append(...[...list].reverse().map(d => {
         const tr = el('tr'), by = changed.get(d);
-        tr.append(...[brief(d), money(worthOn(d)), by ? signed(by.prices) : '—', by ? came(d) ? signed(by.cards) : '' : '—', num.format(d.cards)].map(t => el('td', '', t)));
+        tr.append(...[brief(d.day), money(worthOn(d)), by ? signed(by.prices) : '—', by ? came(d) ? signed(by.cards) : '' : '—', num.format(d.cards)].map(t => el('td', '', t)));
         return tr;
       }));
       table.append(thead, rows);
       scroll.append(table);
       box.append(head, scroll);
-      body.append(curveOf(list, came), box, movesOf(list, brief(list[0])));
+      body.append(curveOf(list, came), box, movesOf(list, brief(list[0].day)));
     };
     const pick = attrs(el('div', 'seg'), {role: 'group', 'aria-label': 'Time'});
     pick.append(...spans.map(([n, name]) => {
@@ -1565,6 +1599,31 @@ const show = D => {
     panel.addEventListener('click', e => { if (e.target === panel && pressedOn === panel) panel.close(); });
     panel.querySelector('.close').addEventListener('click', () => panel.close());
   }
+  // What a copy of a card cost on each day since it came, for the panel of the card: of that printing and finish
+  // if the collection has it, or else of the first copy that the panel lists.
+  const priceOver = (c, own) => {
+    const box = el('section', 'over'), said = el('p', 'facts');
+    const which = [own.other ? printOf(own.other) : own.print.id !== c.id ? language(own.lang) : '',
+      Object.keys(FINISH).filter(f => unitPrice(own.print, f) != null).length > 1 ? (FINISH[own.finish] || own.finish).toLowerCase() : ''].filter(Boolean).join(', ');
+    box.append(el('h3', 'section', 'Price over time' + (which && ` (${which})`)), said);
+    withDaily(said, table => {
+      const row = table.cards.find(r => r.card === own.print.id && r.finish === own.finish), cost = row ? row[state.currency.toLowerCase()] : [];
+      const dates = table.days.filter(d => d <= days[days.length - 1].day), on = dates.flatMap((d, i) => cost[i] ? [i] : []);  // the days with a price
+      if (!on.length) return box.remove();
+      const values = on.map(i => cost[i]), end = on.length - 1, since = brief(dates[on[0]]), all = cents(values[end] - values[0]), level = values.every(v => v === values[0]);
+      const change = !end ? [`The first price is from ${since}. The curve starts with the next one.`]
+        : all ? [el('b', all > 0 ? 'up' : 'down', signed(all)), ` since ${since}`] : [`The same ${level ? 'since' : 'as on'} ${since}`];
+      said.append(...change);
+      if (!level) box.append(plotOf({
+        label: 'Price by day', times: on.map(i => Date.parse(dates[i])), values, height: () => 130, most: 3,
+        anew: on.flatMap((i, n) => n && i - on[n - 1] > 1 ? [n] : []),
+        said: n => [[money(values[n]), 'on ' + day(dates[on[n]])]],
+        tell: lines => said.replaceChildren(...(lines ? [el('b', '', lines[0][0]), ' ' + lines[0][1]] : change)),  // above the curve, where no box covers it
+      }));
+      if (on[end] < dates.length - 1) box.append(el('p', 'facts', `No price after ${brief(dates[on[end]])}`));
+    });
+    return box;
+  };
   let around = {list: [], at: 0};  // the cards the panel goes through: those of the view it opened from
   const fillCard = () => {
     const g = around.list[around.at], c = g.card;
@@ -1590,6 +1649,8 @@ const show = D => {
     if (where) about.append(el('p', 'facts', where));
     const prices = Object.keys(FINISH).map(f => [f, unitPrice(c, f)]).filter(([, v]) => v != null);
     if (prices.length) about.append(el('p', 'facts', 'Market price: ' + prices.map(([f, v]) => `${FINISH[f].toLowerCase()} ${money(v)}`).join(' · ')));
+    const own = mine.list.find(r => r.print.id === c.id && r.finish === g.finish) || mine.list.find(r => !r.other && r.finish === g.finish) || mine.list[0];
+    if (own && days.length) about.append(priceOver(c, own));
     about.append(el('h3', 'section', 'In your collection'));
     if (!mine.list.length) about.append(el('p', 'facts', 'No copies'));
     else {
@@ -1663,12 +1724,14 @@ const show = D => {
   $('card-prev').addEventListener('click', () => stepCard(-1));
   $('card-next').addEventListener('click', () => stepCard(1));
   dialog.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     e.preventDefault();
     stepCard(e.key === 'ArrowLeft' ? -1 : 1);
   });
   let touched = null;
-  dialog.addEventListener('touchstart', e => { touched = e.touches.length === 1 ? e.touches[0] : null; }, {passive: true});
+  dialog.addEventListener('touchstart', e => {
+    touched = e.touches.length === 1 && !e.target.closest('.plot') ? e.touches[0] : null;  // on the curve, a finger goes from day to day
+  }, {passive: true});
   dialog.addEventListener('touchend', e => {
     const from = touched, to = e.changedTouches[0];
     touched = null;
