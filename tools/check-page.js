@@ -1468,7 +1468,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   data.takes = 1500;
   await page.click('#saving a');
   check(`${label}: with a way to what the build noticed, and prices that are of today`, (await hash()) === '#update' && (await text('.update .files')).includes(newer)
-    && (await page.locator('.update .prices button').isDisabled()) && /new ones tomorrow/.test(await text('.update .prices')), await text('.update .prices'));
+    && (await page.locator('.update .prices button').isDisabled()) && /New ones come by themselves tomorrow\./.test(await text('.update .prices')), await text('.update .prices'));
 
   // Exports that change on GitHub before it is saved.
   await give('Few.csv', manabox([[1, 2], [1, 3]]));
@@ -1514,6 +1514,9 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await page.reload();
   await until(() => !!document.querySelector('.update .prices'));
   const price = await text('#pricedate');
+  check(`${label}: older prices say that new ones come by themselves, and can be asked for at once`, /New ones come by themselves every day\./.test(await text('.update .prices'))
+    && (await page.locator('.update .prices button').isEnabled()), await text('.update .prices'));
+  await shot('25-update-old-prices');
   await button('Update the prices');
   check(`${label}: new prices are asked for, and the page says that they are on their way`, (await has('#saving', 'Updating the prices.')) && changed() === 'saves data/refresh.txt', [await text('#saving'), changed()]);
   check(`${label}: and shows them once they are here`, (await until(old => document.getElementById('pricedate').textContent !== old, price, 30000)) && (await has('#saving', 'The prices are updated.')), [price, await text('#pricedate'), await text('#saving')]);
