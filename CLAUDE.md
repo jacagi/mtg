@@ -85,9 +85,9 @@ it works for the owner ("Updating the collection").
 - **Prices.** `data/refresh.txt` asks mtg-data's build to get every card again. The page writes
   it with each export, or alone from "Update the prices", but only when the prices are from
   before today, in UTC. It has the time too, because the workflow only starts if the file
-  changes. The workflow also gets every card once a day by itself, at 10:37 UTC, and the view
-  says that new prices come. The button is for the hours before that, and for a day when that
-  run fails.
+  changes. The workflow also gets every card once a day by itself, from 10:37 UTC on, and the view
+  says that new prices come. The button is for the hours before that, and for a day when GitHub
+  doesn't start that run or it fails.
 - **Waiting** goes as for a deck (see "The deck editor"). Once it is built, the page loads
   again, unless the visitor is in the middle of something, and links back here if the build
   has a warning (`notes` in collection.js).
