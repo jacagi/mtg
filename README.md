@@ -6,7 +6,9 @@ Search the cards, filter them by set, color, rarity, finish and deck, sort them 
 name, set or date, and see them as cards or as a list. The figures at the top filter them
 too: tap a color or a set there. Tap a card to read what it does, to see how its price changed
 since you have it, your copies of it, with their prices, and the decks it is in; the arrows, or a
-swipe, go on to the next card.
+swipe, go on to the next card. **Rules & interactions** shows the two most recent official
+card-specific rulings when available, with more in an expandable list. They explain edge cases
+and how abilities resolve, in English, from Scryfall.
 Card details, images, market prices and banned lists come from
 [Scryfall](https://scryfall.com): the euros from Cardmarket, the dollars from TCGplayer.
 

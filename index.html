@@ -724,6 +724,13 @@ dialog::backdrop{background:rgba(20,12,7,.66)}
 #card .rules{margin-top:10px}
 #card .rules p{margin:0 0 8px}
 #card .rules i{color:var(--muted)}
+#card .rulings{margin:18px 0 0;padding:13px 15px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r);background:var(--panel);overflow-wrap:anywhere}
+#card .rulings h3{margin:0;color:var(--ink);font-size:15px}
+#card .rulings ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.55}
+#card .rulings li+li{margin-top:7px}
+#card .rulings details{margin-top:8px}
+#card .rulings summary{color:var(--accent);font-size:14px;font-weight:600;cursor:pointer;min-height:var(--ctl);align-content:center}
+#card .rulings .facts{margin-top:6px;font-size:12px}
 #card .stats{display:inline-block;margin:2px 0 0;padding:2px 12px;border-radius:8px;background:var(--panel);font-weight:700;font-variant-numeric:tabular-nums}
 #card .mana .sym{width:22px;height:22px;vertical-align:-4px}
 #card .section{margin:24px 0 8px;color:var(--muted);font-size:14px;font-weight:600}
@@ -1550,6 +1557,57 @@ const show = D => {
     if (stats(f)) box.append(el('p', 'stats', stats(f)));
     return box;
   };
+  // The official card-specific rulings are shared by printings of an Oracle card. Fetch only
+  // after the reader pauses on a panel, cache successes (including empty lists), and never send
+  // the GitHub token. The optional block must not show notes from a previous card after a swipe.
+  const rulingCache = new Map(), CARD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let rulingTimer = null, rulingsPaused = false;
+  const stopRulingTimer = () => { clearTimeout(rulingTimer); rulingTimer = null; };
+  const rulingsFor = c => {
+    const key = c.oracle_id || c.id;
+    if (!rulingCache.has(key)) {
+      const pending = scryfall('/cards/' + c.id + '/rulings').then(result => {
+        if (!Array.isArray(result.data)) throw new Error('Invalid rulings response');
+        const comments = result.data.filter(r => r.source === 'wotc' && typeof r.comment === 'string')
+          .sort((a, b) => String(b.published_at || '').localeCompare(String(a.published_at || '')))
+          .map(r => r.comment.trim()).filter(Boolean);
+        return [...new Set(comments)];
+      }).catch(e => {
+        // A limit or refusal is a signal to stop, not to retry with another route.
+        if ([403, 429].includes(e.status)) rulingsPaused = true;
+        rulingCache.delete(key);
+        return null;
+      });
+      rulingCache.set(key, pending);
+    }
+    return rulingCache.get(key);
+  };
+  const ruleNotes = c => {
+    stopRulingTimer();
+    if (!CARD_UUID.test(c.id || '') || rulingsPaused) return null;
+    const box = el('section', 'rulings');
+    box.hidden = true;
+    rulingTimer = setTimeout(async () => {
+      rulingTimer = null;
+      if (!box.isConnected || !dialog.open || rulingsPaused) return;
+      const notes = await rulingsFor(c);
+      if (!box.isConnected || !dialog.open || !notes?.length) return;
+      const listOf = comments => {
+        const list = el('ul');
+        for (const comment of comments) list.append(rich(comment, el('li')));
+        return list;
+      };
+      box.append(el('h3', '', 'Rules & interactions'), listOf(notes.slice(0, 2)));
+      if (notes.length > 2) {
+        const more = el('details');
+        more.append(el('summary', '', `More rulings (${notes.length - 2})`), listOf(notes.slice(2)));
+        box.append(more);
+      }
+      box.append(el('p', 'facts', 'Official rulings via Scryfall'));
+      box.hidden = false;
+    }, 250);
+    return box;
+  };
   // The large picture, and for a double-faced card a button that shows its other face.
   const picture = (c, finish) => {
     const pic = el('div', 'pic ' + finish);
@@ -1615,6 +1673,7 @@ const show = D => {
     history.pushState({panel: 1}, '');
     pushed = true;
   };
+  dialog.addEventListener('close', stopRulingTimer);
   for (const panel of [dialog, exporter]) {
     panel.addEventListener('close', () => {
       if (pushed) {
@@ -1671,6 +1730,8 @@ const show = D => {
       about.append(aka);
     }
     for (const f of parts) about.append(part(f, parts.length > 1));
+    const notes = ruleNotes(c);
+    if (notes) about.append(notes);
     const set = c.set_name ? `${c.set_name} (${(c.set || '').toUpperCase()})` : (c.set || '').toUpperCase();
     const where = [set, c.collector_number && '#' + c.collector_number, cap(c.rarity),
       c.released_at && 'released ' + day(c.released_at)].filter(Boolean).join(' · ');
