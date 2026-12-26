@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `editor` and `update`: all
+// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `editor` and `update`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -409,6 +409,10 @@ const collectionOf = (made, decks, prefix) => {
     }))),
   };
 };
+const rulingsCollection = () => collectionOf(['Check A Notes', 'Check B Empty', 'Check C Slow', 'Check D Failure'].map(name => ({
+  name, type_line: 'Sorcery', mana_cost: '{U}', cmc: 1, colors: ['U'], color_identity: ['U'], oracle_text: 'Draw a card.',
+})), [], 'rulings');
+
 // Made-up exports, for updating a collection: as Moxfield and as ManaBox write them, of the cards above by
 // their numbers. A row is: copies, number, finish, condition, language, and for ManaBox, a binder and its kind.
 const NAMES = MANA_CARDS.map(([name]) => name).concat(Array(99).fill('Check Mystery'));
@@ -674,6 +678,21 @@ function scryfall(route, data) {
   const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(body) });
   const url = new URL(request.url());
   const named = name => data.cards.find(c => [c.name, ...c.name.split(' // ')].some(n => fold(n) === fold(name)));
+  const lookup = /^\/cards\/([^/]+)\/rulings$/.exec(url.pathname);
+  if (lookup) {
+    const card = data.cards.find(c => c.id === lookup[1]);
+    const note = (comment, published_at = '2026-01-02', source = 'wotc') => ({object: 'ruling', source, comment, published_at});
+    if (card?.name === 'Check A Notes') return json(200, {object: 'list', data: [
+      note('Interaction one: if its target is illegal, nothing happens.', '2026-01-04'),
+      note('Interaction two: pay {U} only once.', '2026-01-03'),
+      note('Interaction three: <b>literal text</b>.', '2026-01-02'),
+      note('An editorial annotation, not an official ruling.', '2026-01-01', 'scryfall'),
+      note('Interaction one: if its target is illegal, nothing happens.', '2026-01-04'),
+    ]});
+    if (card?.name === 'Check C Slow') return sleep(1100).then(() => json(200, {object: 'list', data: [note('Slow ruling must not leak into another panel.')]}));
+    if (card?.name === 'Check D Failure') return json(503, {object: 'error', status: 503});
+    return json(200, {object: 'list', data: []});
+  }
   if (url.pathname === '/cards/autocomplete') {
     const typed = fold(url.searchParams.get('q') || '');
     const names = [...new Set(data.cards.map(c => c.name))].filter(n => fold(n).includes(typed)).slice(0, 20);
@@ -789,7 +808,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['update', 'value', 'moves', 'price'].includes(part)) await page.click('#tab-decks');
+      if (!['update', 'value', 'moves', 'price', 'rulings'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -2381,6 +2400,48 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await data.building;
 }
 
+async function checkRulings(page, label, data, { shot, wide }) {
+  const calls = [];
+  page.on('request', r => { if (/\/cards\/[^/]+\/rulings$/.test(r.url())) calls.push(r); });
+  const notes = page.locator('#card .rulings');
+  const open = async name => {
+    await page.locator('#list .tile').filter({hasText: name}).click();
+    await page.waitForSelector('#card[open]');
+  };
+  const close = async () => {
+    await page.click('#card-close');
+    await page.waitForSelector('#card[open]', {state: 'hidden'});
+    await page.waitForTimeout(100);
+  };
+  await open('Check A Notes');
+  await notes.waitFor({state: 'visible'});
+  check(`${label}: official rules appear below card text`, (await notes.locator('h3').innerText()) === 'Rules & interactions' && await notes.locator('> ul li').count() === 2);
+  check(`${label}: the visible preview contains the newest official interaction notes`, (await notes.locator('> ul').innerText()).includes('Interaction one') && (await notes.locator('> ul').innerText()).includes('Interaction two'));
+  check(`${label}: additional rulings are collapsed, deduplicated and editorial remarks excluded`, (await notes.locator('summary').innerText()) === 'More rulings (1)' && !(await notes.locator('details ul').isVisible()));
+  await notes.locator('summary').click();
+  check(`${label}: extra rulings expand and API text cannot inject markup`, (await notes.locator('details li').innerText()).includes('<b>literal text</b>') && await notes.locator('details b').count() === 0);
+  check(`${label}: rulings fit the screen`, !(await wide()) && await notes.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+  await shot('rulings');
+  await close();
+  await open('Check A Notes'); await notes.waitFor({state: 'visible'});
+  check(`${label}: reopening cached rulings makes no additional request`, calls.length === 1);
+  await close();
+  const empty = page.waitForResponse(r => r.url().endsWith(data.cards[1].id + '/rulings'));
+  await open('Check B Empty'); await empty; await page.waitForTimeout(100);
+  check(`${label}: cards with no rulings do not show a section`, !(await notes.isVisible()));
+  await close();
+  const slow = page.waitForRequest(r => r.url().endsWith(data.cards[2].id + '/rulings'));
+  await open('Check C Slow'); await slow;
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(1400);
+  check(`${label}: a delayed response cannot appear on the next card`, (await page.locator('#card-name').innerText()) === 'Check B Empty' && !(await notes.isVisible()));
+  await close();
+  const failure = page.waitForResponse(r => r.url().endsWith(data.cards[3].id + '/rulings'));
+  await open('Check D Failure'); await failure; await page.waitForTimeout(100);
+  check(`${label}: API failure does not break the panel`, !(await notes.isVisible()) && (await page.locator('#card').innerText()).includes('In your collection'));
+  await close();
+}
+
 // The parts of the check that run on their own, and the made-up collection they open.
 const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
@@ -2390,6 +2451,7 @@ const PARTS = {
   value: { check: checkValue, made: valueCollection },
   moves: { check: checkMoves, made: () => movedCollection().D },
   price: { check: checkPrice, made: () => costsCollection().D },
+  rulings: { check: checkRulings, made: rulingsCollection },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -2398,7 +2460,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();

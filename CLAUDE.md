@@ -29,6 +29,17 @@ A click on a card opens its panel, a `<dialog>`: the picture, the rules text and
 that mtg-data's build keeps from Scryfall, its price over time, and the copies in the
 collection. Its arrows, the arrow keys and a swipe go through the cards that were listed
 (`openCard(g, list)`).
+The **Rules & interactions** section (`ruleNotes`, `rulingsFor`) opens below the Oracle text
+only when the card has official Wizards rulings from Scryfall. It uses
+`GET /cards/<Scryfall printing id>/rulings`, shows the two latest distinct rulings first and
+folds the rest. The text is in English and attributed to Scryfall; these are rule clarifications,
+not invented combos or AI summaries. It waits 250 ms after opening or switching a card, caches
+successful responses (including empty ones) per Oracle ID for the page's session, and ignores
+responses for a closed or replaced panel. Failures leave the card panel usable; a 403 or 429
+pauses new ruling requests. The existing Scryfall API helper sends no GitHub credentials.
+The `rulings` part of `tools/check-page.js` covers the preview, expansion, duplicate and empty
+rulings, caching, failed requests and late responses on desktop and phone.
+
 Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a step to the
 browser's history, so the back button, or a phone's back gesture, closes it.
 
