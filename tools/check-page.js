@@ -2470,6 +2470,24 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   const panel = page.locator('dialog#card');
   const previous = await page.locator('#headline').innerText();
   status('Collection loads without a single set request', !catalogs().length);
+  await page.focus('#tab-decks');
+  await page.keyboard.press('Tab');
+  status('About follows Decks by keyboard', await page.isVisible('#tab-about:focus'));
+  await page.keyboard.press('Enter');
+  status('About opens with focus on its heading', await hash() === '#about' && await page.title() === 'About · Magic collection'
+    && await page.isVisible('#results h1:focus') && await page.locator('#tabs [aria-current]').getAttribute('id') === 'tab-about');
+  const original = page.viewportSize();
+  for (const width of phone ? [390, 320, 481] : [1280, 761]) {
+    await page.setViewportSize({ ...original, width });
+    status('About fits at ' + width + 'px', !(await wide()) && await page.locator('#tabs a').evaluateAll(links =>
+      links.every(a => a.offsetHeight >= 44 && a.getBoundingClientRect().right <= innerWidth)));
+    if (width === 320 || width === 1280) await shot('about');
+  }
+  await page.setViewportSize(original);
+  await page.goBack();
+  status('Back from About restores Collection', await page.isVisible('#tab-collection[aria-current=page]') && await page.isVisible('#list .tile'));
+  await page.goForward();
+  status('Forward restores About', await page.isVisible('#tab-about[aria-current=page]'));
   await tab.click();
   await ready('1');
   status('the Sets tab opens an album and is the current page', (await hash()).startsWith('#sets') && await tab.getAttribute('aria-current') === 'page'

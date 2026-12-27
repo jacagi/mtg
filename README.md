@@ -2,6 +2,10 @@
 
 My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
+The **Sets** tab shows an album for each set with confirmed copies. Browse by collector
+number or filter the album to see which printings you have and which are missing.
+**About** explains what you can do with the collection and where the data comes from.
+
 Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
 name, set or date, and see them as cards or as a list. The figures at the top filter them
 too: tap a color or a set there. Tap a card to read what it does, to see how its price changed
