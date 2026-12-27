@@ -78,9 +78,14 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 .top .seg button:hover{color:var(--band-ink)}
 .top .seg button[aria-pressed=true]{background:var(--gold);color:#22160c;box-shadow:none}
 @media(max-width:899px){.top{position:static}.top>.wrap{gap:10px}}
-@media(max-width:660px){.brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:0 9px}}
-@media(max-width:440px){.tabs{gap:0}.tabs a{font-size:14px;padding:0 7px}.tabs .n{display:none}}
-@media(max-width:360px){.top>.wrap{gap:6px}.tabs a{font-size:13px;padding:0 5px}.top .seg button{min-width:34px;padding:0 8px}}
+@media(min-width:481px) and (max-width:760px){.brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:0 7px}}
+@media(max-width:480px){
+  .top>.wrap{flex-wrap:wrap;gap:0;padding-top:6px}
+  .tabs{order:1;width:100%;gap:0;justify-content:space-between}
+  .tabs a{min-height:44px;font-size:14px;padding:0 6px}
+  .tabs .n{display:none}
+}
+@media(max-width:360px){.brand{font-size:16px;gap:7px}.top .seg button{min-width:34px;padding:0 8px}}
 
 /* The band under it: the collection in figures, or a deck with its art */
 .band{position:relative;overflow:hidden;background:var(--band);color:var(--band-ink);
@@ -877,6 +882,7 @@ footer a{color:inherit}
       <a id="tab-collection" href="#">Collection</a>
       <a id="tab-sets" href="#sets">Sets</a>
       <a id="tab-decks" href="#decks">Decks</a>
+      <a id="tab-about" href="#about">About</a>
     </nav>
     <div class="seg" id="currency" role="group" aria-label="Currency" hidden>
       <button type="button" id="cur-EUR" aria-pressed="false" aria-label="Euros" title="Prices in euros">€</button><button type="button" id="cur-USD" aria-pressed="false" aria-label="Dollars" title="Prices in dollars">$</button>
@@ -2601,6 +2607,29 @@ const show = D => {
       ...[s.shared.copies && shared, verdict(d, rulesOf(d))].filter(Boolean));
     a.append(cover, body);
     return a;
+  };
+  const renderAbout = () => {
+    const head = pageHead('About', null, 'Keep track of your Magic: The Gathering cards and see which decks you can build with them.');
+    const page = el('div', 'bringin');
+    const guide = (title, rows) => {
+      const box = el('section', 'help'), list = el('dl');
+      for (const [name, text] of rows) {
+        const item = el('div');
+        item.append(el('dt', '', name), el('dd', '', text));
+        list.append(item);
+      }
+      box.append(el('h2', '', title), list);
+      return box;
+    };
+    page.append(guide('Your cards', [
+      ['Collection', 'Search and filter your cards, compare copies and follow the value of your collection over time.'],
+      ['Sets', 'Browse each set by collector number to see which printings you own and which are missing.'],
+      ['Decks', 'Build or import a deck, check its format rules and see which cards are missing or shared with other decks.'],
+    ]), guide('Where the data comes from', [
+      ['mtg-data', 'This private repository builds the collection from Moxfield and ManaBox exports. The app reads the collection, decks, set catalogs and price history through GitHub’s API.'],
+      ['Scryfall', 'Scryfall supplies card details, images, market prices and banned lists. The app also asks Scryfall directly for card searches and official rulings.'],
+    ]));
+    $('results').replaceChildren(head, page);
   };
   const renderDecks = () => {
     const unsaved = store.get(draftKey(null));
@@ -4911,19 +4940,19 @@ const show = D => {
   };
   // Where the page is: the collection (no address), what it was worth (#value), updating it (#update), the
   // albums (#sets, #sets/<code>), decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
-  // (#decks/new/import).
+  // (#decks/new/import), or About (#about).
   // Going from one to another adds a step to the browser's history, so back returns; the step
   // remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return ['value', 'update', 'decks', 'sets'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
+    return ['value', 'update', 'decks', 'sets', 'about'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
   };
   let showing = null;
   const paint = () => {
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
     albumMore?.disconnect();
@@ -4934,9 +4963,9 @@ const show = D => {
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
-    const mine = ['collection', 'value', 'update'].includes(mode);
-    for (const [id, on] of [['tab-collection', mine], ['tab-sets', mode === 'sets'], ['tab-decks', !mine && mode !== 'sets']]) {
-      if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
+    const section = v.startsWith('decks') ? 'decks' : mode === 'sets' || mode === 'about' ? mode : 'collection';
+    for (const tab of $('tabs').children) {
+      if (tab.id === 'tab-' + section) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     }
     const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
     document.title = (mode === 'edit' ? (deck ? `Edit ${deck.name} · ` : 'New deck · ') : mode === 'import' ? 'Import a list · '
@@ -4946,7 +4975,10 @@ const show = D => {
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
-    if (mode === 'sets') {
+    if (mode === 'about') {
+      document.title = 'About · Magic collection';
+      renderAbout();
+    } else if (mode === 'sets') {
       document.title = 'Sets · Magic collection';
       renderSets(v.slice(5).toLowerCase());
     } else if (mode === 'value') renderValue(); else if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
@@ -4990,6 +5022,7 @@ const show = D => {
   navTo($('tab-collection'), '');
   navTo($('tab-sets'), 'sets');
   navTo($('tab-decks'), 'decks');
+  navTo($('tab-about'), 'about');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
   const pressed = () => {
     for (const c of ['EUR', 'USD']) $('cur-' + c).setAttribute('aria-pressed', state.currency === c);
