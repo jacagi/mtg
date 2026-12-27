@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `editor` and `update`: all
+// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `editor` and `update`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -14,6 +14,7 @@
 // marks them, a deck's statistics, there and in the editor, what the editor suggests from the
 // collection, and the cards that several decks need: all of made-up cards. And the curve of what the collection
 // was worth, the cards whose prices rose or fell the most, and the curve of one card's price, for made-up days.
+// Sets uses made-up catalogs, including a large one, and intercepts the requests for pictures too.
 //
 // Given a checkout of mtg-data, it also imports lists as other apps write them, makes a deck in
 // the deck editor, saves it, exports it for each app and imports that again, changes the deck
@@ -413,6 +414,42 @@ const rulingsCollection = () => collectionOf(['Check A Notes', 'Check B Empty', 
   name, type_line: 'Sorcery', mana_cost: '{U}', cmc: 1, colors: ['U'], color_identity: ['U'], oracle_text: 'Draw a card.',
 })), [], 'rulings');
 
+// Set albums count exact collector numbers. The same card can have a second number,
+// the same number can have several languages and finishes, and a deck is not ownership.
+const albumExample = () => {
+  const id = n => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
+  const image = (n, side = 'front') => `https://cards.scryfall.io/normal/${side}/0/0/${id(n)}.jpg`;
+  const card = (i, number, name, extra) => ({
+    id: id(i), oracle_id: id(i), name, collector_number: number, image: image(i), rarity: 'rare',
+    type_line: 'Artifact', oracle_text: 'Draw a card.', colors: [], ...extra,
+  });
+  const first = card(1, '1', 'Check Compass');
+  const two = card(2, '2', 'Check Day // Check Night', { faces: [
+    { name: 'Check Day', image: image(2), oracle_text: 'Front of the card.' },
+    { name: 'Check Night', image: image(2, 'back'), oracle_text: 'Back of the card.' },
+  ] });
+  const variant = card(3, '2a', 'Check Mountain', { type_line: 'Basic Land — Mountain' });
+  const guess = card(4, '3', 'Check Guessed'), deck = card(5, '4', 'Check Deck');
+  const other = card(6, '10', first.name, { oracle_id: first.oracle_id });
+  const star = card(7, '10★', 'Check Star');
+  const special = card(8, 'A-1', 'Check <em>literal</em>', { image: 'https://other.invalid/img.jpg', scryfall_uri: 'https://other.invalid/card' });
+  const tst = { version: 1, code: 'tst', name: 'Check Set', printed_size: 4, cards: [other, first, guess, deck, star, variant, two, special] };
+  const big = { version: 1, code: 'big', name: 'Long Check Set', printed_size: null,
+    cards: Array.from({ length: 333 }, (_, n) => card(n + 100, String(n + 1), 'Check Scroll ' + (n + 1))) };
+  const alt = { version: 1, code: 'alt', name: 'Other Check Set', printed_size: null, cards: [card(9, '2', 'Check Token')] };
+  const D = collectionOf([
+    first, { ...first, id: id(10), printed_name: 'Brújula', lang: 'es' },
+    { ...variant, id: id(11), printed_name: 'Montaña', lang: 'es' }, star, guess,
+    { ...big.cards[318], set: big.code, set_name: big.name }, { ...alt.cards[0], set: alt.code, set_name: alt.name },
+    deck, { id: id(12), oracle_id: id(12), name: 'Check Deck Only', set: 'dck', set_name: 'Deck Only' },
+    { id: id(13), oracle_id: id(13), name: 'Check Unconfirmed', set: 'unk', set_name: 'Unknown Printing' },
+  ], [['Check Deck', 'Casual', { main: '1 Check Deck, 1 Check Deck Only' }]], 'sets');
+  const item = (c, qty = 1, extra) => ({ card: c.id, qty, lang: c.lang || 'en', finish: 'nonfoil', ...extra });
+  D.items = [item(first, 3, { unverified: 1 }), item(first, 2, { finish: 'foil' }), item(D.cards[1]), item(D.cards[2]),
+    item(star), item(guess, 1, { unverified: 1 }), item(D.cards[5]), item(D.cards[6]), item(D.cards[9], 1, { unverified: 1 })];
+  return { D, tst, big, alt };
+};
+
 // Made-up exports, for updating a collection: as Moxfield and as ManaBox write them, of the cards above by
 // their numbers. A row is: copies, number, finish, condition, language, and for ManaBox, a binder and its kind.
 const NAMES = MANA_CARDS.map(([name]) => name).concat(Array(99).fill('Check Mystery'));
@@ -637,10 +674,11 @@ function github(route, data) {
     return json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: body.sha } });
   }
   const [, file] = /^\/repos\/jacagi\/mtg-data\/contents\/(.+)$/.exec(url.pathname) || [];
+  const album = data.albums?.get(file);
   const [, deck] = /^data\/decks\/([^/]+)$/.exec(decodeURIComponent(file || '')) || [];
   const at = file === 'docs/collection.js' ? data.collection : file === 'data/prices.json' ? data.prices : deck && data.dir ? data.deck(deck) : '';
   if (file === 'data/prices.json') data.asked += 1;
-  const now = at && fs.existsSync(at) ? fs.readFileSync(at) : null;
+  const now = album ? Buffer.from(JSON.stringify(album)) : at && fs.existsSync(at) ? fs.readFileSync(at) : null;
   if (request.method() === 'GET') {
     if (!now || url.searchParams.get('ref') !== 'master') return json(404, { message: 'Not Found' });
     if ((request.headers()['accept'] || '').includes('raw'))
@@ -734,9 +772,11 @@ async function checkCosts(page, label, data) {
       out.push([document.querySelector('#card-name').textContent, line ? line.textContent : '', !!document.querySelector('#card .plot')].join(' | '));
       if (next.disabled) return out;
       next.click();
+      // Let Chromium drain image events while visiting every card in a large collection.
+      if (out.length % 25 === 0) await new Promise(done => setTimeout(done, 40));
     }
   });
-  await page.click('#card-close');
+  await page.click('#card-close', { timeout: 60000 });
   await page.waitForTimeout(400);
   await page.unroute(pictures);
   const missing = expected.filter(e => !said.includes(e)), extra = said.filter(e => !expected.includes(e));
@@ -748,6 +788,14 @@ async function run(browser, label, options, part) {
   const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
+  if (part === 'sets') {
+    data.traffic = [];
+    ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
+    await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+    await ctx.route(/^https:\/\/(cards|svgs)\.scryfall\.io\//, r => r.fulfill({
+      contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#2f7d50"/></svg>',
+    }));
+  }
   // The page as GitHub Pages serves it: only the files the workflow publishes.
   await ctx.route('https://jacagi.github.io/**', route => {
     const url = new URL(route.request().url());
@@ -808,7 +856,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['update', 'value', 'moves', 'price', 'rulings'].includes(part)) await page.click('#tab-decks');
+      if (!['update', 'value', 'moves', 'price', 'rulings', 'sets'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -2400,6 +2448,193 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await data.building;
 }
 
+async function checkSets(page, label, data, { shot, wide, hash }) {
+  const { tst, big, alt } = albumExample();
+  data.albums = new Map([['docs/sets/tst.json', tst], ['docs/sets/big.json', big]]);
+  const tab = page.locator('#tab-sets'), picker = page.locator('#album-set'), scope = page.locator('#album-scope');
+  const grid = page.locator('#album-grid'), tiles = grid.locator('.album-card'), search = page.locator('#album-q');
+  const tile = number => grid.locator('[data-number="' + number + '"]');
+  const filter = name => page.locator('#album-filters button[data-filter=' + name + ']');
+  const count = async () => (await page.locator('#album-progress').innerText()).replace(/\s/g, '');
+  const numbers = () => tiles.evaluateAll(rows => rows.map(a => a.dataset.number).join(' '));
+  const catalogs = () => data.traffic.filter(r => r.url().includes('/contents/docs/sets/'));
+  const api = () => data.traffic.filter(r => new URL(r.url()).hostname === 'api.scryfall.com');
+  const ready = number => tile(number).waitFor({ state: 'visible' });
+  const result = async (term, expected) => {
+    await search.fill(term);
+    await page.waitForFunction(expected => [...document.querySelectorAll('#album-grid .album-card')].map(a => a.dataset.number).join(' ') === expected, expected);
+  };
+  const status = (what, ok, detail) => check(label + ': ' + what, ok, detail);
+  const columns = () => grid.evaluate(g => getComputedStyle(g).gridTemplateColumns.split(' ').length);
+  const phone = page.viewportSize().width === 390;
+  const panel = page.locator('dialog#card');
+  const previous = await page.locator('#headline').innerText();
+  status('Collection loads without a single set request', !catalogs().length);
+  await tab.click();
+  await ready('1');
+  status('the Sets tab opens an album and is the current page', (await hash()).startsWith('#sets') && await tab.getAttribute('aria-current') === 'page'
+    && await picker.inputValue() === 'tst' && await page.locator('#album-title').innerText() === tst.name);
+  const options = await picker.locator('option').evaluateAll(opts => opts.map(o => o.value).sort());
+  status('only sets with verified copies can be chosen', options.join(' ') === 'alt big tst', options);
+  status('only that private JSON was requested', catalogs().length === 1 && catalogs()[0].url().endsWith('/contents/docs/sets/tst.json?ref=master'));
+  status('All printings starts in natural collector number order, with symbols intact',
+    await scope.inputValue() === 'all' && await numbers() === '1 2 2a 3 4 10 10★ A-1', await numbers());
+  const progress = await page.locator('#album-fill').evaluate(el => el.offsetWidth / el.parentElement.offsetWidth);
+  status('progress counts numbers and agrees with the bar and percentage', await count() === '3/8'
+    && (await page.locator('#album-percent').innerText()) === '37.5%' && Math.abs(progress - .375) < .01, [await count(), progress]);
+  status('the three filter counts agree with the progress', (await page.locator('#album-filters span').allTextContents()).join(' ') === '8 3 5');
+  status('quantities combine languages and finishes and leave out name-only guesses', /5 owned/.test(await tile('1').innerText())
+    && /1 owned/.test(await tile('2a').innerText()) && /Missing/.test(await tile('3').innerText()));
+  status('another printing of the same card and a deck entry are missing', /Missing/.test(await tile('10').innerText()) && /Missing/.test(await tile('4').innerText()));
+  status('catalog text cannot insert HTML', (await tile('A-1').innerText()).includes('<em>literal</em>') && !(await tile('A-1').locator('em').count()));
+  status('numbers and ownership have accessible labels', /#1 .*5 owned/.test(await tile('1').getAttribute('aria-label'))
+    && /#2 .*Missing/.test(await tile('2').getAttribute('aria-label')) && await tile('2').getAttribute('aria-haspopup') === 'dialog');
+  status('owned pictures load lazily from the image CDN', await grid.locator('.owned img').evaluateAll(imgs =>
+    imgs.length === 3 && imgs.every(img => img.loading === 'lazy' && img.src.startsWith('https://cards.scryfall.io/'))));
+  status('missing slots use grey catalog cards without altering artwork', await grid.locator('.missing .album-blank').evaluateAll(blanks =>
+    blanks.length === 5 && blanks.every(el => getComputedStyle(el).filter === 'grayscale(1)' && !el.querySelector('img'))));
+  status('the album fits and has three columns on a phone', !(await wide()) && (phone ? await columns() === 3 : await columns() > 3));
+  await shot('album');
+  if (phone) {
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    status('the dark album also fits at 320px', !(await wide()) && await columns() === 3 && await page.locator('#tabs a, #album-controls button').evaluateAll(nodes =>
+      nodes.every(n => n.getBoundingClientRect().right <= innerWidth && n.getBoundingClientRect().left >= 0 && n.scrollWidth <= n.clientWidth + 1)));
+    await shot('narrow');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+  await filter('owned').click();
+  status('Owned filters numbers and leaves the denominator alone', await numbers() === '1 2a 10★' && await count() === '3/8' && await filter('owned').getAttribute('aria-pressed') === 'true');
+  await filter('missing').click();
+  status('Missing leaves out every owned number', await numbers() === '2 3 4 10 A-1');
+  await filter('all').click();
+  await scope.selectOption('main');
+  status('Main set uses the printed range only, excluding suffixes and variants', await numbers() === '1 2 3 4' && await count() === '1/4');
+  await scope.selectOption('all');
+  await result('compass', '1 10');
+  status('search updates all three filter counts but keeps the progress', (await page.locator('#album-filters span').allTextContents()).join(' ') === '2 1 1' && await count() === '3/8');
+  await result('#2', '2');
+  await result('#10★', '10★');
+  await result('basic land', '2a');
+  await result('montaña', '2a');
+  status('search understands translated names as well as numbers, names and types', await numbers() === '2a');
+  await result('not in this album', '');
+  status('an empty search keeps the album total', await count() === '3/8');
+  await result('', '1 2 2a 3 4 10 10★ A-1');
+  status('search, scope and filters make no further requests for data', catalogs().length === 1 && !api().length && !data.asked);
+
+  await filter('missing').click();
+  await tile('2').press('Enter');
+  await panel.waitFor();
+  const missing = await panel.innerText();
+  status('a missing card opens by keyboard with both faces, its number and no copies',
+    ['#2', 'Front of the card.', 'Back of the card.', 'No copies'].every(s => missing.includes(s)), missing);
+  await panel.getByRole('button', { name: 'Turn over' }).click();
+  status('the picture can be turned over', (await panel.locator('.pic img').getAttribute('src')).includes('/back/'));
+  await shot('missing');
+  await page.keyboard.press('ArrowRight');
+  status('the panel follows the filtered list and never claims a guessed printing',
+    await page.locator('#card-name').innerText() === 'Check Guessed' && (await panel.innerText()).includes('No copies'));
+  await page.goBack();
+  await panel.waitFor({ state: 'hidden' });
+  status('Back closes the panel and keeps the selected filter', await numbers() === '2 3 4 10 A-1');
+  await tile('10').click();
+  const other = await panel.innerText();
+  status('a missing variant names which printing is actually owned', other.includes('Missing this printing') && other.includes('TST 1') && other.includes('#10'), other);
+  await page.goBack();
+  await panel.waitFor({ state: 'hidden' });
+  await tile('A-1').click();
+  status('off-site catalog URLs are ignored and the panel still works', !(await panel.locator('.pic img, a.out').count())
+    && !(await tile('A-1').getAttribute('href')).includes('other.invalid') && (await panel.innerText()).includes('No copies'));
+  await page.goBack();
+  await panel.waitFor({ state: 'hidden' });
+  await filter('owned').click();
+  await tile('1').click();
+  const mine = await panel.innerText();
+  status('an owned card has the verified copies in both languages', mine.includes('5 copies') && mine.includes('Spanish') && mine.includes('Foil'), mine);
+  await page.goBack();
+  await panel.waitFor({ state: 'hidden' });
+  await filter('all').click();
+
+  // Hold a response while switching sets. It must not replace the next album.
+  const slow = /\/docs\/sets\/big\.json\?/;
+  let release;
+  const held = new Promise(done => { release = done; });
+  await page.route(slow, r => held.then(() => r.fallback()));
+  const request = page.waitForRequest(slow);
+  await picker.selectOption('big');
+  const waiting = await request;
+  await picker.selectOption('tst');
+  await ready('1');
+  release();
+  const response = await waiting.response();
+  if (response) await response.finished();
+  await page.unroute(slow);
+  await shot('returned');
+  status('a late response does not replace the chosen album', await picker.inputValue() === 'tst' && await count() === '3/8');
+  await picker.selectOption('big');
+  await ready('1');
+  status('a large album renders in batches and counts all its cards', await count() === '1/333' && await tiles.count() < 333 && await tiles.count() > 0);
+  status('an unknown printed size offers no misleading main range', !(await scope.isVisible()) || await scope.isDisabled() || !(await scope.locator('option[value=main]:enabled').count()));
+  await result('#319', '319');
+  status('search finds a card beyond the first batch', (await tile('319').innerText()).includes('1 owned'));
+  await search.fill('');
+  await ready('1');
+  const initial = await tiles.count();
+  await page.locator('#album-more').scrollIntoViewIfNeeded();
+  await page.waitForFunction(n => document.querySelectorAll('#album-grid .album-card').length > n, initial);
+  status('scrolling renders the next batch without another catalog request', await tiles.count() > initial && catalogs().filter(r => slow.test(r.url())).length === 1);
+
+  await picker.selectOption('alt');
+  const retry = page.locator('#album-retry');
+  await retry.waitFor();
+  status('a missing catalog clears stale results and offers a retry', !(await tiles.count()) && await picker.isEnabled() && !(await wide()));
+  await shot('absent');
+  const invalid = [
+    ['the wrong code', tst],
+    ['a duplicate number', { ...alt, cards: [...alt.cards, ...alt.cards] }],
+    ['a malformed face', { ...alt, cards: [{ ...alt.cards[0], faces: [null] }] }],
+    ['an incomplete list', { ...alt, count: 2 }],
+  ];
+  for (const [why, bad] of invalid) {
+    data.albums.set('docs/sets/alt.json', bad);
+    const reply = page.waitForResponse(r => r.url().includes('/alt.json'));
+    await retry.click();
+    await (await reply).finished();
+    await retry.waitFor();
+    status('a catalog with ' + why + ' is rejected', !(await tiles.count()) && await picker.inputValue() === 'alt');
+  }
+  data.albums.set('docs/sets/alt.json', alt);
+  await retry.click();
+  await ready('2');
+  status('an explicit retry recovers once a valid catalog exists', await count() === '1/1' && await hash() === '#sets/alt');
+  await page.click('#tab-decks');
+  await page.goBack();
+  await ready('2');
+  status('Back from Decks restores the selected set from the cache', await picker.inputValue() === 'alt' && catalogs().filter(r => r.url().includes('/alt.json')).length === 2 + invalid.length);
+  await page.reload();
+  await ready('2');
+  status('the saved address reopens this set', await picker.inputValue() === 'alt' && await count() === '1/1');
+  await page.click('#tab-collection');
+  status('returning to Collection preserves its figures', await hash() === '' && await page.locator('#headline').innerText() === previous && !(await wide()));
+  if (await page.isVisible('#show-filters')) await page.click('#show-filters');
+  await page.selectOption('#set', 'big');
+  await tab.click();
+  await ready('1');
+  status('a set chosen in Collection opens directly in Sets', await picker.inputValue() === 'big' && await count() === '1/333');
+  await page.goBack();
+  status('Back to Collection keeps that set filter', await page.inputValue('#set') === 'big' && await page.locator('#list .tile').count() === 1);
+  const total = catalogs().length;
+  await page.goto('https://jacagi.github.io/mtg/#sets/dck');
+  await page.locator('#album-message').waitFor();
+  status('an unowned set named in the address never causes a request', catalogs().length === total && !(await tiles.count()) && await picker.isEnabled()
+    && (await page.locator('#album-message').innerText()).includes('not in your collection'));
+  status('the only Scryfall API calls are the existing on-demand rulings', api().length > 0 && api().every(r => /^\/cards\/[^/]+\/rulings$/.test(new URL(r.url()).pathname)));
+  status('only GitHub gets the credential and browsing never writes', !data.writes.length && data.traffic.every(r =>
+    !r.url().includes(READER) && !r.postData() && (!r.headers().authorization || new URL(r.url()).origin === 'https://api.github.com')));
+}
+
 async function checkRulings(page, label, data, { shot, wide }) {
   const calls = [];
   page.on('request', r => { if (/\/cards\/[^/]+\/rulings$/.test(r.url())) calls.push(r); });
@@ -2452,6 +2687,7 @@ const PARTS = {
   moves: { check: checkMoves, made: () => movedCollection().D },
   price: { check: checkPrice, made: () => costsCollection().D },
   rulings: { check: checkRulings, made: rulingsCollection },
+  sets: { check: checkSets, made: () => albumExample().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
 };
@@ -2460,7 +2696,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
