@@ -1,3 +1,4 @@
 # Copies of the collection and its prices, for previews on localhost (see CLAUDE.md): never commit them.
 /collection.js
 /prices.json
+/sets/
