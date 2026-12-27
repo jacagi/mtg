@@ -78,7 +78,9 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 .top .seg button:hover{color:var(--band-ink)}
 .top .seg button[aria-pressed=true]{background:var(--gold);color:#22160c;box-shadow:none}
 @media(max-width:899px){.top{position:static}.top>.wrap{gap:10px}}
-@media(max-width:560px){.brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:0 9px}}
+@media(max-width:660px){.brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:0 9px}}
+@media(max-width:440px){.tabs{gap:0}.tabs a{font-size:14px;padding:0 7px}.tabs .n{display:none}}
+@media(max-width:360px){.top>.wrap{gap:6px}.tabs a{font-size:13px;padding:0 5px}.top .seg button{min-width:34px;padding:0 8px}}
 
 /* The band under it: the collection in figures, or a deck with its art */
 .band{position:relative;overflow:hidden;background:var(--band);color:var(--band-ink);
@@ -135,6 +137,29 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
   .charts{padding:8px 0 14px}
 }
 @media(max-width:600px){.charts{grid-template-columns:minmax(0,1fr)}}
+
+/* A set's album. The picker opens the browser's own list, including on phones. */
+.album-hero{padding-block:14px 22px}
+.album-top,.album-tally,.album-caption,.album-label{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.album-top{color:var(--band-muted);font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+.album-top .album-change{position:relative;gap:4px;padding:0 11px;color:var(--gold);letter-spacing:normal;text-transform:none;font-size:14px}
+.album-change .i{width:14px;height:14px;transform:rotate(90deg)}
+.album-change select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.album-change:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+.album-hero h1{margin-top:8px}
+.album-summary{margin-top:16px;font-size:14px;line-height:1.3;color:var(--band-muted);font-variant-numeric:tabular-nums}
+.album-summary b{color:var(--band-ink)}
+#album-progress{font-size:23px}
+#album-percent{font-size:18px;color:var(--gold)}
+.album-track{height:8px;margin:9px 0 8px;border-radius:4px;background:rgba(255,255,255,.16)}
+.album-track i{display:block;height:100%;background:var(--gold);border-radius:inherit}
+@media(max-width:560px){
+  .album-hero{padding-block:10px 19px}
+  .album-top{font-size:11px;letter-spacing:.1em}
+  .album-top .album-change{font-size:13px;padding-inline:9px}
+  .album-hero h1{font-size:clamp(22px,6.3vw,28px)}
+  .album-summary{font-size:13px}
+}
 
 /* What the collection was worth: a curve of the days, and a table of them */
 .worth .figures{gap:14px 40px;margin:0 0 22px}
@@ -279,6 +304,48 @@ main{padding-block:0 56px;min-height:55vh}
 .skel .name,.skel .info{width:70%;height:13px;border-radius:5px;background:var(--panel)}
 .skel .info{width:42%;margin-top:7px}
 @keyframes wait{from{opacity:.55}to{opacity:1}}
+
+/* Filters and compact cards in collector number order. Missing slots are drawn
+   in grey. Scryfall photographs are always shown unaltered and unobstructed. */
+#album-controls .search{flex:1}
+#album-filters button{font-weight:700}
+#album-filters span{font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
+.album-caption{margin:14px 0;font-size:14px;color:var(--muted)}
+.album-caption b{color:var(--ink);white-space:nowrap}
+#album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:22px 16px}
+.album-card.missing .art{container-type:inline-size}
+.album-blank{display:grid;grid-template-rows:auto 1fr auto auto;gap:4cqw;padding:7cqw;background:var(--panel);color:var(--muted);box-shadow:inset 0 0 0 3cqw var(--edge);filter:grayscale(1)}
+.album-blank b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 8.5cqw/1.2 Georgia,serif}
+.album-blank .slot{display:grid;place-content:center;border:1px solid var(--line);border-radius:4cqw;background:repeating-linear-gradient(45deg,var(--line),var(--line) 1px,transparent 1px,transparent 5cqw);font:700 21cqw/1 var(--title)}
+.album-blank .slot span{background:var(--panel);padding:3cqw 6cqw;border-radius:4cqw}
+.album-blank .kind{font-weight:600;height:2.5em;overflow:hidden;font-size:8cqw;line-height:1.25}
+.album-blank .detail{display:flex;justify-content:space-between;font-size:7cqw;white-space:nowrap;overflow:hidden}
+.album-label{margin-top:7px;gap:4px;line-height:1.4;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap;overflow-wrap:anywhere}
+.album-label b{display:inline-flex;align-items:center;gap:3px;color:var(--good)}
+.album-label .i{width:1.3em;height:1.3em;stroke-width:3;padding:1px;border-radius:50%;background:var(--good);color:var(--bg)}
+.album-card .name{margin-top:3px;font-size:14px;font-weight:700}
+@media(max-width:760px){
+  #album-filters{flex:1 1 100%}
+  #album-filters button{flex:1 1 auto;padding:0 4px;gap:5px}
+}
+@media(max-width:560px){
+  #album-controls .wrap{gap:9px}
+  #album-q::placeholder{font-size:14px}
+  #album-filters button{font-size:13px;gap:4px}
+  #album-filters span{font-size:12px}
+  .album-caption{margin:12px 0;font-size:12px}
+  #album-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 11px}
+  .album-card .frame{padding:5px;gap:3px;font-size:11px}
+  .album-card .fart{font-size:16px}
+  .album-card .name{font-size:clamp(11px,3vw,13px)}
+  .album-label{font-size:clamp(10px,2.7vw,12px);margin-top:6px}
+}
+@media(max-width:360px){
+  #album-controls .search .i{display:none}
+  #album-q{padding-inline:9px}
+  #album-filters button{font-size:12px;padding:0 2px}
+  #album-grid{column-gap:8px}
+}
 
 /* A drawn card, in place of a picture that doesn't load */
 .frame{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:5px;padding:7px;background:var(--fc);color:#1f1b18;font-size:13px;line-height:1.25}
@@ -808,6 +875,7 @@ footer a{color:inherit}
     </a>
     <nav class="tabs" id="tabs" aria-label="Sections" hidden>
       <a id="tab-collection" href="#">Collection</a>
+      <a id="tab-sets" href="#sets">Sets</a>
       <a id="tab-decks" href="#decks">Decks</a>
     </nav>
     <div class="seg" id="currency" role="group" aria-label="Currency" hidden>
@@ -843,6 +911,18 @@ footer a{color:inherit}
     </details>
   </section>
   <section class="deckhero" id="deckhero" hidden></section>
+  <section class="wrap album-hero" id="album-hero" hidden>
+    <div class="album-top">
+      <span id="album-code">Set album</span>
+      <label class="btn album-change">Change set <svg class="i" aria-hidden="true"><use href="#i-right"/></svg><select id="album-set" aria-label="Change set"></select></label>
+    </div>
+    <h1 id="album-title">Sets</h1>
+    <div class="album-summary" id="album-summary" hidden>
+      <div class="album-tally"><span><b id="album-progress"></b> cards owned</span><strong id="album-percent"></strong></div>
+      <div class="album-track" aria-hidden="true"><i id="album-fill"></i></div>
+      <div class="album-tally"><span><b id="album-owned"></b> owned</span><span><b id="album-missing"></b> missing</span></div>
+    </div>
+  </section>
 </div>
 
 <div class="controls" id="controls" hidden>
@@ -857,6 +937,22 @@ footer a{color:inherit}
       <select id="binder" aria-label="Binder" hidden></select>
       <select id="deck" aria-label="Deck" hidden></select>
     </div>
+  </div>
+</div>
+
+<div class="controls" id="album-controls" hidden>
+  <div class="wrap">
+    <div class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="album-q" placeholder="Search cards…" aria-label="Search by name, type or collector number" autocomplete="off"></div>
+    <select id="album-scope" aria-label="Printings">
+      <option value="all">All printings</option>
+      <option value="main">Main set</option>
+    </select>
+    <div class="seg" id="album-filters" role="group" aria-label="Cards in your collection">
+      <button type="button" data-filter="all">All <span></span></button>
+      <button type="button" data-filter="owned">Owned <span></span></button>
+      <button type="button" data-filter="missing">Missing <span></span></button>
+    </div>
+    <span class="sr" id="album-status" role="status"></span>
   </div>
 </div>
 
@@ -1644,16 +1740,22 @@ const show = D => {
   // language, condition and binder, this printing's first; and when they last changed.
   const samePrint = (a, b) => a.set === b.set && a.collector_number === b.collector_number;
   const printOf = c => [(c.set || '').toUpperCase(), c.collector_number].filter(Boolean).join(' ');
-  const copiesOf = c => {
+  // The album counts only copies matched to a printing. A merged row can also
+  // contain copies that the build could only match by name.
+  const confirmed = it => Math.max(0, it.qty - (it.unverified || 0));
+  const copiesOf = (c, album) => {
     const rows = new Map();
     let changed = '';
     for (const it of D.items) {
       const ic = cards.get(it.card);
-      if (!ic || keyOf(ic) !== keyOf(c)) continue;
-      const other = samePrint(ic, c) ? null : ic;
+      const qty = album ? confirmed(it) : it.qty;
+      if (!ic || !qty) continue;
+      const exact = album ? (ic.set || '').toLowerCase() === c.set && ic.collector_number === c.collector_number : samePrint(ic, c);
+      if (!(album && exact) && keyOf(ic) !== keyOf(c)) continue;
+      const other = exact ? null : ic;
       const key = [other ? printOf(other) : '', it.finish, it.lang, it.condition, it.binder, it.tags, it.proxy].join('|');
       if (!rows.has(key)) rows.set(key, {...it, qty: 0, print: ic, other});
-      rows.get(key).qty += it.qty;
+      rows.get(key).qty += qty;
       if ((it.modified || '') > changed) changed = it.modified;
     }
     const order = Object.keys(FINISH);
@@ -1714,7 +1816,7 @@ const show = D => {
   let around = {list: [], at: 0};  // the cards the panel goes through: those of the view it opened from
   const fillCard = () => {
     const g = around.list[around.at], c = g.card;
-    const mine = copiesOf(c);
+    const mine = copiesOf(c, g.album);
     const about = el('div', 'about');
     const head = el('div', 'fhead');
     const title = el('h2', '', c.name);
@@ -1739,8 +1841,9 @@ const show = D => {
     const prices = Object.keys(FINISH).map(f => [f, unitPrice(c, f)]).filter(([, v]) => v != null);
     if (prices.length) about.append(el('p', 'facts', 'Market price: ' + prices.map(([f, v]) => `${FINISH[f].toLowerCase()} ${money(v)}`).join(' · ')));
     const own = mine.list.find(r => r.print.id === c.id && r.finish === g.finish) || mine.list.find(r => !r.other && r.finish === g.finish) || mine.list[0];
-    if (own && days.length) about.append(priceOver(c, own));
+    if (own && days.length && (!g.album || g.qty)) about.append(priceOver(c, own));
     about.append(el('h3', 'section', 'In your collection'));
+    if (g.album && !g.qty) about.append(el('p', 'facts', mine.list.length ? 'Missing this printing. You have other printings of this card.' : 'Missing this printing.'));
     if (!mine.list.length) about.append(el('p', 'facts', 'No copies'));
     else {
       const list = el('ul', 'copies');
@@ -1775,7 +1878,8 @@ const show = D => {
           list.append(li);
         }
         about.append(list);
-        const have = owned.get(keyOf(c)) || 0, takers = othersWith(keyOf(c)), need = takers.reduce((n, u) => n + heldIn(u), 0);
+        const have = g.album ? mine.list.reduce((n, r) => n + r.qty, 0) : owned.get(keyOf(c)) || 0;
+        const takers = othersWith(keyOf(c)), need = takers.reduce((n, u) => n + heldIn(u), 0);
         if (have && have < need && takers.length > 1) {
           about.append(el('p', 'facts', `You have ${inBoard('main', have)}, and these decks need ${num.format(need)}${uses.some(u => u.deck.plan) ? ', not counting plans' : ''}`));
         }
@@ -4579,6 +4683,201 @@ const show = D => {
     if (ed.mode === 'pick') lookUp();
   };
 
+  // A set has one place per collector number, shared by its languages and
+  // finishes. Nothing in a deck, or matched only by name, fills a place.
+  const albumSets = new Map(), catalogs = new Map();
+  for (const it of D.items) {
+    const card = cards.get(it.card), code = (card?.set || '').toLowerCase(), n = card?.collector_number, qty = confirmed(it);
+    if (!qty || !/^[a-z0-9]{2,6}$/.test(code) || !n) continue;
+    if (!albumSets.has(code)) albumSets.set(code, {name: card.set_name || code.toUpperCase(), copies: new Map()});
+    const {copies} = albumSets.get(code);
+    if (!copies.has(n)) copies.set(n, {card, finish: it.finish, qty: 0, names: []});
+    const copy = copies.get(n);
+    copy.qty += qty;
+    if (card.printed_name) copy.names.push(card.printed_name);
+  }
+  // The dialog also reads each face. Reject malformed content before drawing
+  // the grid and keep links and images on their expected Scryfall origins.
+  const albumImage = src => typeof src === 'string' && src.startsWith('https://cards.scryfall.io/') ? src : '';
+  const checkCard = c => {
+    if (!c.id || typeof c.id !== 'string' || !c.name || c.faces != null && !Array.isArray(c.faces)
+      || c.colors != null && !Array.isArray(c.colors)) throw new Error();
+    const fields = ['name', 'printed_name', 'rarity', 'mana_cost', 'type_line', 'released_at', 'oracle_text'];
+    for (const f of [c, ...(c.faces || [])]) {
+      if (!f || typeof f !== 'object' || Array.isArray(f) || fields.some(k => f[k] != null && typeof f[k] !== 'string')) throw new Error();
+    }
+  };
+  // Fetch only the requested file, from a code in the collection. Concurrent
+  // requests share the same promise. A failed load can be tried again.
+  const catalogFor = code => {
+    if (!catalogs.has(code)) {
+      const file = 'sets/' + code + '.json';
+      const load = LOCAL ? fetch(file, {cache: 'no-cache'}).then(r => r.ok ? r.text() : Promise.reject(failure(r.status, '')))
+        : api('GET', 'contents/docs/' + file + '?ref=master', null, true);
+      catalogs.set(code, load.then(JSON.parse).then(data => {
+        const {name, printed_size: size, cards} = data;
+        if (data.version !== 1 || data.code !== code || !name || typeof name !== 'string' || !Array.isArray(cards) || !cards.length
+          || data.count != null && data.count !== cards.length
+          || size != null && (!Number.isInteger(size) || size <= 0)) throw new Error();
+        const seen = new Set(), {copies} = albumSets.get(code);
+        const list = cards.map(c => {
+          const n = c.collector_number;
+          if (!n || typeof n !== 'string' || seen.has(n) || c.set && c.set !== code) throw new Error();
+          checkCard(c);
+          seen.add(n);
+          const copy = copies.get(n), card = {...c, ...copy?.card, set: code, set_name: name};
+          card.cat = catOf(card);
+          card.image = albumImage(card.image) || albumImage(c.image);
+          if (card.faces) card.faces = card.faces.map(f => ({...f, image: albumImage(f.image)}));
+          if (typeof card.scryfall_uri !== 'string' || !card.scryfall_uri.startsWith('https://scryfall.com/')) card.scryfall_uri = '';
+          const text = [c.name, c.printed_name, c.type_line, ...(copy?.names || [])].map(s => fold(s || '')).join(' ');
+          return {album: true, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
+            main: /^\d+$/.test(n) && +n >= 1 && +n <= size};
+        }).sort((a, b) => natural.compare(a.card.collector_number, b.card.collector_number));
+        return {name, list, size, incomplete: [...copies.keys()].some(n => !seen.has(n))};
+      }).catch(e => {
+        catalogs.delete(code);
+        throw e;
+      }));
+    }
+    return catalogs.get(code);
+  };
+  const albumCard = (g, list) => {
+    const c = g.card, n = c.collector_number, status = g.qty ? num.format(g.qty) + ' owned' : 'Missing';
+    const a = attrs(el('a', 'tile album-card ' + (g.qty ? 'owned' : 'missing')), {
+      'data-number': n, 'aria-label': '#' + n + ' ' + c.name + ', ' + status, title: c.name,
+    });
+    opens(a, g, list);
+    const label = el('div', 'album-label');
+    label.append(el('span', '', '#' + n));
+    if (g.qty) {
+      a.append(art(c));
+      const mark = el('b');
+      mark.append(icon('check'), status);
+      label.append(mark);
+    } else {
+      const art = el('div', 'art'), blank = attrs(el('div', 'album-blank'), {'aria-hidden': true});
+      const slot = el('div', 'slot'), detail = el('div', 'detail');
+      slot.append(el('span', '', n));
+      detail.append(el('span', '', cap(c.rarity)), el('span', '', (c.mana_cost || '').split(' // ')[0]));
+      blank.append(el('b', '', c.name.split(' // ')[0]), slot, el('div', 'kind', c.type_line), detail);
+      art.append(blank);
+      a.append(art);
+      label.append(el('span', '', '○ ' + status));
+    }
+    a.append(label, el('div', 'name', c.name));
+    return a;
+  };
+  let albumMore;
+  // Append a page as the last row comes into view. The button also works
+  // without IntersectionObserver. The dialog can already step through the list.
+  const albumGrid = list => {
+    albumMore?.disconnect();
+    const grid = attrs(el('div'), {id: 'album-grid'}), more = attrs(button('btn morebtn'), {id: 'album-more'});
+    let shown = 0;
+    const add = () => {
+      if (!grid.isConnected) return;
+      const batch = list.slice(shown, shown + PAGE);
+      grid.append(...batch.map(g => albumCard(g, list)));
+      shown += batch.length;
+      more.hidden = shown === list.length;
+      if (more.hidden) albumMore?.disconnect();
+      else more.textContent = 'Show ' + num.format(Math.min(PAGE, list.length - shown)) + ' more';
+    };
+    $('results').append(grid, more);
+    more.addEventListener('click', add);
+    add();
+    if (!more.hidden && 'IntersectionObserver' in window) {
+      albumMore = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) add(); }, {rootMargin: '700px'});
+      albumMore.observe(more);
+    }
+  };
+  const albumPercent = new Intl.NumberFormat(undefined, {style: 'percent', maximumFractionDigits: 1});
+  let album = {};
+  const drawAlbum = data => {
+    const {size, list, incomplete} = data;
+    const main = list.filter(g => g.main), scope = $('album-scope'), q = $('album-q'), filters = $('album-filters');
+    scope.hidden = !main.length || main.length === list.length;
+    if (scope.hidden) album.scope = 'all';
+    scope.value = album.scope;
+    q.value = album.q;
+    $('album-controls').hidden = $('album-summary').hidden = false;
+    const draw = () => {
+      const area = album.scope === 'main' ? main : list;
+      const total = area.length, have = area.filter(g => g.qty).length;
+      $('album-progress').textContent = num.format(have) + ' / ' + num.format(total);
+      $('album-percent').textContent = albumPercent.format(have / total);
+      $('album-fill').style.width = 100 * have / total + '%';
+      $('album-owned').textContent = num.format(have);
+      $('album-missing').textContent = num.format(total - have);
+      const terms = album.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const found = area.filter(g => terms.every(t => {
+        const n = g.card.collector_number.toLowerCase();
+        if (t[0] === '#') return n === t.slice(1);
+        const word = fold(t);
+        return n.includes(t) || word && g.text.includes(word);
+      }));
+      const own = found.filter(g => g.qty), missing = found.filter(g => !g.qty);
+      const groups = {all: found, owned: own, missing};
+      for (const b of filters.children) {
+        b.setAttribute('aria-pressed', b.dataset.filter === album.filter);
+        b.querySelector('span').textContent = num.format(groups[b.dataset.filter].length);
+      }
+      const shown = groups[album.filter], caption = el('div', 'album-caption');
+      const detail = area === main ? ' · #1–' + size : '';
+      caption.append(el('span', '', counted(shown.length, 'card') + detail), el('b', '', 'Collector no. ↑'));
+      $('album-status').textContent = counted(shown.length, 'card') + ' shown. ' + have + ' of ' + total + ' owned.';
+      const top = $('results').getBoundingClientRect().top, bottom = $('album-controls').getBoundingClientRect().bottom;
+      if (top < bottom) scrollBy(0, top - bottom);
+      $('results').replaceChildren(caption);
+      if (incomplete) $('results').append(el('p', 'hint', 'Some numbers in your collection are outside this catalog and are left out of the count.'));
+      if (shown.length) albumGrid(shown);
+      else {
+        albumMore?.disconnect();
+        $('results').append(el('p', 'empty', 'No cards match these filters.'));
+      }
+    };
+    q.oninput = () => { album.q = q.value; draw(); };
+    scope.onchange = () => { album.scope = scope.value; draw(); };
+    for (const b of filters.children) b.onclick = () => { album.filter = b.dataset.filter; draw(); };
+    draw();
+  };
+  const renderSets = async id => {
+    const select = $('album-set'), choices = [...albumSets].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    const code = id || history.state?.set || (albumSets.has(state.set) ? state.set : album.code || choices[0]?.[0]);
+    const set = albumSets.get(code);
+    if (!id && set) history.replaceState({...history.state, set: code}, '');  // back to this same album
+    if (album.code !== code) album = {code, filter: 'all', scope: 'all', q: ''};
+    select.replaceChildren(...choices.map(([k, s]) => new Option(s.name + ' (' + k.toUpperCase() + ')', k)));
+    select.value = set ? code : '';
+    select.parentElement.hidden = !choices.length;
+    $('album-code').textContent = 'Set album' + (set ? ' · ' + code.toUpperCase() : '');
+    $('album-title').textContent = set?.name || 'Sets';
+    $('album-summary').hidden = true;
+    const message = attrs(el('div', 'empty'), {id: 'album-message', role: 'status'});
+    $('results').replaceChildren(message);
+    if (!set) {
+      message.textContent = choices.length ? 'This set is not in your collection. Choose another set.' : 'No confirmed printings in your collection yet.';
+      return;
+    }
+    message.textContent = 'Loading this set…';
+    try {
+      const data = await catalogFor(code);
+      if (!message.isConnected) return;  // navigation or another set has replaced it
+      $('album-title').textContent = data.name;
+      document.title = data.name + ' · Sets · Magic collection';
+      drawAlbum(data);
+    } catch (e) {
+      if (!message.isConnected) return;
+      const retry = attrs(button('btn', 'Try again'), {id: 'album-retry'});
+      retry.addEventListener('click', () => renderSets(code));
+      const why = e.status === 404 ? 'This set’s catalog is not ready yet. Try again after the next update.'
+        : 'This set could not be loaded. Try again or choose another set.';
+      message.replaceChildren(el('p', '', why), retry);
+    }
+  };
+  $('album-set').addEventListener('change', e => go('sets/' + e.target.value));
+
   // The filters that are on: in their lists and chips, and in the overview's colors and sets.
   const marks = () => {
     const chosen = FILTERS.filter(id => state[id]).length + (state.colors.size ? 1 : 0);
@@ -4611,28 +4910,32 @@ const show = D => {
     to.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   };
   // Where the page is: the collection (no address), what it was worth (#value), updating it (#update), the
-  // decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
+  // albums (#sets, #sets/<code>), decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
   // (#decks/new/import).
   // Going from one to another adds a step to the browser's history, so back returns; the step
   // remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return ['value', 'update', 'decks'].includes(h) || h.startsWith('decks/') ? h : '';
+    return ['value', 'update', 'decks', 'sets'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
   };
   let showing = null;
   const paint = () => {
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : ['value', 'update', 'decks'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
-    $('band').hidden = $('bar').hidden = mode !== 'collection' && mode !== 'deck';
+    albumMore?.disconnect();
+    $('album-controls').hidden = true;
+    $('album-hero').hidden = mode !== 'sets';
+    $('bar').hidden = mode !== 'collection' && mode !== 'deck';
+    $('band').hidden = $('bar').hidden && mode !== 'sets';
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
     const mine = ['collection', 'value', 'update'].includes(mode);
-    for (const [id, on] of [['tab-collection', mine], ['tab-decks', !mine]]) {
+    for (const [id, on] of [['tab-collection', mine], ['tab-sets', mode === 'sets'], ['tab-decks', !mine && mode !== 'sets']]) {
       if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
     }
     const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
@@ -4643,7 +4946,10 @@ const show = D => {
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
-    if (mode === 'value') renderValue(); else if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
+    if (mode === 'sets') {
+      document.title = 'Sets · Magic collection';
+      renderSets(v.slice(5).toLowerCase());
+    } else if (mode === 'value') renderValue(); else if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
   };
   const route = () => {
     if (viewOf() === showing) return;
@@ -4682,6 +4988,7 @@ const show = D => {
   navTo($('to-update'), 'update');
   navTo($('trend'), 'value');
   navTo($('tab-collection'), '');
+  navTo($('tab-sets'), 'sets');
   navTo($('tab-decks'), 'decks');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
   const pressed = () => {
@@ -4723,7 +5030,7 @@ const show = D => {
   let typing;
   $('q').addEventListener('input', () => {
     clearTimeout(typing);
-    typing = setTimeout(() => { state.q = $('q').value; update(); }, 150);
+    typing = setTimeout(() => { state.q = $('q').value; if (!showing) update(); }, 150);
   });
   $('clear').addEventListener('click', () => {
     for (const id of ['q', ...FILTERS]) state[id] = $(id).value = '';
@@ -4750,7 +5057,7 @@ const show = D => {
       store.set('currency', c);
       pressed();
       renderOverview();
-      if (!['update', 'decks/new/import'].includes(showing)) paint();  // these show no prices, and would lose what was chosen
+      if (!['update', 'decks/new/import'].includes(showing) && !showing.startsWith('sets')) paint();  // these show no prices
     });
   }
   for (const v of ['grid', 'table']) {
@@ -4822,7 +5129,7 @@ const fetchCollection = async token => {
 };
 // Empty cards, while the collection is on its way.
 const wait = () => {
-  if (/^#(decks|update|value)/.test(location.hash)) return;
+  if (/^#(decks|sets|update|value)/.test(location.hash)) return;
   const box = el('div', 'grid skel');
   for (let n = 0; n < 12; n++) {
     const tile = el('div', 'tile');
