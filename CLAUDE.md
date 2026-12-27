@@ -43,7 +43,7 @@ rulings, caching, failed requests and late responses on desktop and phone.
 Mana symbol pictures come from svgs.scryfall.io. A panel (`openPanel`) adds a step to the
 browser's history, so the back button, or a phone's back gesture, closes it.
 
-The page has two parts, each with its own address: the collection (no `#`), with `#update`
+The page has three sections, each with its own address. Sets uses `#sets` or `#sets/<code>`. The others are the collection (no `#`), with `#update`
 to update it and `#value` for what it was worth, and the decks, `#decks` for the list and
 `#decks/<id>` for one deck, where `<id>` is the deck's `id` in collection.js. Going from one
 to another adds a step to the history (`pushState`), and `popstate` draws the part the
@@ -51,6 +51,31 @@ address names, so the back button works there too. The decks come from `decks` a
 `deckCards` in collection.js; a deck counts a card as in the collection if the collection
 has it in any printing or language (the same `oracle_id`), and a card can be in several
 decks (see "Shared cards").
+
+## Set albums
+
+`renderSets` lists codes from collection items with confirmed copies. The private
+build supplies `docs/sets/<lowercase-code>.json` on master. On localhost place the
+same files in the ignored `sets/` folder beside the page. Never commit catalogs or
+screenshots here. `catalogFor` uses the existing GitHub raw contents helper, shares
+pending requests, drops failed loads and ignores obsolete responses. The catalog
+is version 1 with a code, name, optional printed_size, count and cards in the build's
+trimmed format. It has no private holdings or prices. An invalid or absent file can
+be retried without reloading Collection.
+
+Match by set and exact collector number, including suffixes. Subtract each item's
+`unverified` quantity before grouping languages and finishes. Never fill a slot
+from a shared Oracle ID, a name or a deck. The scope applies before the search and
+the status filter. Main set means decimal numbers from 1 to the known boundary.
+Use the actual number of matching slots for progress. The private README documents
+the boundary sources. Load the grid in batches of PAGE with a keyboard fallback.
+The existing panel steps through all filtered entries and labels other printings
+separately. Use drawn gray slots for missing cards to keep Scryfall pictures
+unaltered ([image guidelines](https://scryfall.com/docs/api)).
+
+Run the `sets` part of tools/check-page.js on desktop and phone. Its synthetic
+catalogs cover empty and corrupt responses, slow set changes, search, ownership,
+card faces, narrow screens, request destinations and history.
 
 ## The design
 
