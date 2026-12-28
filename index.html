@@ -1481,7 +1481,14 @@ const show = D => {
       e.preventDefault();  // in a card's panel, Escape puts the box away first, and the arrows don't go to the next card
       choose(by ? Math.max(0, Math.min(end, (shown < 0 ? end : shown) + by)) : -1);
     });
-    new ResizeObserver(() => { if (plot.clientWidth && plot.clientWidth !== width) draw(); }).observe(plot);
+    new ResizeObserver(() => {
+      if (!plot.clientWidth || plot.clientWidth === width) return;
+      draw();
+      // The first measurement can use a narrower fallback font.
+      if (document.fonts.status === 'loading') document.fonts.ready.then(() => {
+        if (plot.isConnected && plot.clientWidth) draw();
+      });
+    }).observe(plot);
     return plot;
   };
   // What the collection was worth on some days, with a dot where cards came or went.
