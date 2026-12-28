@@ -837,13 +837,18 @@ dialog::backdrop{background:rgba(20,12,7,.66)}
 #card .copies a:hover,#card .out:hover{text-decoration:underline;text-underline-offset:3px}
 #card .facts{margin:8px 0 0;color:var(--muted);font-size:14px}
 #card .face+.facts{margin-top:18px}
+#card .history{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.4}
+#card .windows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px;font-variant-numeric:tabular-nums}
+#card .windows>div{background:var(--panel);border-radius:8px;text-align:center;padding:7px 2px;overflow-wrap:anywhere}
+#card .windows strong,#card .windows span{display:block}
+#card .windows strong{color:var(--ink);font-size:14px}
 #card .over .section{margin-bottom:2px}
 #card .over .facts{margin:0}
 #card .over .facts b{font-variant-numeric:tabular-nums}
 #card .over .facts b:not([class]){color:var(--ink)}
 #card .over .plot{margin:10px 0 0}
 #card .over .plot+.facts{margin-top:8px}
-#card .over .wait{padding-bottom:140px}  /* the curve's room, so that nothing moves when it comes */
+#card .over .wait{padding-bottom:264px}  /* the curve's room, so that nothing moves when it comes */
 #card .out{display:inline-flex;align-items:center;gap:6px;margin-top:18px}
 #card .out .i{width:16px;height:16px}
 @media(max-width:700px){
@@ -1416,6 +1421,11 @@ const show = D => {
       const x = t => left + (right - left) * (t - times[0]) / (times[end] - times[0]), y = v => top + (bottom - top) * (to - v) / (to - from);
       points = times.map((t, i) => [x(t), y(values[i])]);
       const dots = dotted.length * 14 <= right - left ? dotted.map(i => points[i]) : [];
+      // A single quote between gaps has no line segment to make it visible.
+      if (!dots.length && anew.length) {
+        const starts = new Set([0, ...anew]);
+        for (const i of anew) if (starts.has(i - 1)) dots.push(points[i - 1]);
+      }
       if (caption) caption.hidden = !dots.length;
       attrs(hair, {y1: top, y2: bottom});
       drawing.append(
@@ -1823,28 +1833,64 @@ const show = D => {
     panel.addEventListener('click', e => { if (e.target === panel && pressedOn === panel) panel.close(); });
     panel.querySelector('.close').addEventListener('click', () => panel.close());
   }
-  // What a copy of a card cost on each day since it came, for the panel of the card: of that printing and finish
-  // if the collection has it, or else of the first copy that the panel lists.
+  // Compare exact UTC calendar dates in the same daily series. A snapshot
+  // from the weekly album feed cannot stand in for a missing daily quote.
+  const windowChanges = (finish, quotes, last) => {
+    const box = el('div', 'history'), grid = el('div', 'windows');
+    const percent = new Intl.NumberFormat(undefined, {style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2});
+    const current = quotes.get(last);
+    box.append('Scryfall · Daily · ' + state.currency + ' · ' + (FINISH[finish] || finish),
+      el('div', '', 'Last quote · ' + day(last) + ' · ' + money(current)), grid);
+    for (const n of [7, 30, 90]) {
+      const date = new Date(Date.parse(last) - n * DAY).toISOString().slice(0, 10);
+      const before = quotes.get(date), cell = el('div', '', n + ' days');
+      if (before) {
+        const delta = cents(current - before);
+        cell.append(el('strong', '', signed(delta)), el('span', '', percent.format(delta / before)));
+      } else {
+        cell.append(el('strong', '', '—'), el('span', '', 'No quote'));
+      }
+      cell.title = day(date) + (before ? ' · ' + money(before) : '');
+      grid.append(cell);
+    }
+    return box;
+  };
   const priceOver = (c, own) => {
     const box = el('section', 'over'), said = el('p', 'facts');
     const which = [own.other ? printOf(own.other) : own.print.id !== c.id ? language(own.lang) : '',
       Object.keys(FINISH).filter(f => unitPrice(own.print, f) != null).length > 1 ? (FINISH[own.finish] || own.finish).toLowerCase() : ''].filter(Boolean).join(', ');
     box.append(el('h3', 'section', 'Price over time' + (which && ` (${which})`)), said);
+    const cutoff = days[days.length - 1].day;
     withDaily(said, table => {
-      const row = table.cards.find(r => r.card === own.print.id && r.finish === own.finish), cost = row ? row[state.currency.toLowerCase()] : [];
-      const dates = table.days.filter(d => d <= days[days.length - 1].day), on = dates.flatMap((d, i) => cost[i] ? [i] : []);  // the days with a price
-      if (!on.length) return box.remove();
-      const values = on.map(i => cost[i]), end = on.length - 1, since = brief(dates[on[0]]), all = cents(values[end] - values[0]), level = values.every(v => v === values[0]);
+      const finish = own.catalogId && references?.prices.get(own.catalogId)?.foil ? 'foil' : own.finish;
+      const matches = table.cards.filter(r => r.card === own.print.id && r.finish === finish);
+      const cost = matches.length === 1 ? matches[0][state.currency.toLowerCase()] : [];
+      const quotes = new Map();
+      table.days.forEach((date, i) => {
+        const time = Date.parse(date), value = cost?.[i];
+        if (date > cutoff || !Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) return;
+        // Ambiguous duplicate dates cannot supply either endpoint.
+        quotes.set(date, !quotes.has(date) && Number.isFinite(value) && value > 0 ? value : null);
+      });
+      const dates = [...quotes.keys()].filter(d => quotes.get(d)).sort();
+      if (!dates.length) {
+        box.replaceWith(el('div', 'history', 'No daily Scryfall history for this printing in ' + state.currency + ' (' + (FINISH[finish] || finish) + ').'));
+        return;
+      }
+      const values = dates.map(d => quotes.get(d)), end = dates.length - 1, since = brief(dates[0]);
+      const breaks = dates.flatMap((d, i) => i && Date.parse(d) - Date.parse(dates[i - 1]) !== DAY ? [i] : []);
+      const all = cents(values[end] - values[0]), level = values.every(v => v === values[0]);
       const change = !end ? [`The first price is from ${since}. The curve starts with the next one.`]
         : all ? [el('b', all > 0 ? 'up' : 'down', signed(all)), ` since ${since}`] : [`The same ${level ? 'since' : 'as on'} ${since}`];
       said.append(...change);
       if (!level) box.append(plotOf({
-        label: 'Price by day', times: on.map(i => Date.parse(dates[i])), values, height: () => 130, most: 3,
-        anew: on.flatMap((i, n) => n && i - on[n - 1] > 1 ? [n] : []),
-        said: n => [[money(values[n]), 'on ' + day(dates[on[n]])]],
+        label: 'Price by day', times: dates.map(Date.parse), values, height: () => 130, most: 3,
+        anew: breaks, dotted: dates.map((_, i) => i),
+        said: n => [[money(values[n]), 'on ' + day(dates[n])]],
         tell: lines => said.replaceChildren(...(lines ? [el('b', '', lines[0][0]), ' ' + lines[0][1]] : change)),  // above the curve, where no box covers it
       }));
-      if (on[end] < dates.length - 1) box.append(el('p', 'facts', `No price after ${brief(dates[on[end]])}`));
+      if (dates[end] < cutoff) box.append(el('p', 'facts', 'No price after ' + brief(dates[end])));
+      box.append(windowChanges(finish, quotes, dates[end]));
     });
     return box;
   };
@@ -1877,7 +1923,11 @@ const show = D => {
     const prices = Object.keys(FINISH).map(f => [f, unitPrice(c, f)]).filter(([, v]) => v != null);
     if (prices.length) about.append(el('p', 'facts', 'Market price: ' + prices.map(([f, v]) => `${FINISH[f].toLowerCase()} ${money(v)}`).join(' · ')));
     const own = mine.list.find(r => r.print.id === c.id && r.finish === g.finish) || mine.list.find(r => !r.other && r.finish === g.finish) || mine.list[0];
-    if (own && days.length && (!g.album || g.qty)) about.append(priceOver(c, own));
+    // Never borrow another slot's history for a missing album card. The
+    // private daily table may still contain an exact previously held printing.
+    const historyCopy = g.album && !g.qty ? {print: c, finish: 'nonfoil', catalogId: g.catalogId} : own;
+    if (historyCopy && days.length) about.append(priceOver(c, historyCopy));
+    else if (g.album) about.append(el('div', 'history', 'No daily Scryfall history available.'));
     about.append(el('h3', 'section', 'In your collection'));
     if (g.album && !g.qty) about.append(el('p', 'facts', mine.list.length ? 'Missing this printing. You have other printings of this card.' : 'Missing this printing.'));
     if (!mine.list.length) about.append(el('p', 'facts', 'No copies'));
