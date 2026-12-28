@@ -300,6 +300,19 @@ shows ("Cards that several decks need").
 
 ## Suggestions
 
+In the existing picker, Build around uses one current playable row as a focus.
+Score matches in both directions with the local profile rules, rank distinct reasons
+and keep legality and Commander identity checks separate. Clear the focus if the
+card leaves the playable rows. Never store the focus or availability filter.
+
+Group confirmed inventory by Oracle key and retain lots for the panel and draft.
+Free copies subtract active other decks, including sideboards. Prefer lots left
+after explicit printing requests. Treat versions as interchangeable for shortages.
+Deck check uses DECK, including sideboard, while deck size still excludes it.
+Its optional links reuse the private weekly reference cache. Never fetch offers
+or update the collector list. Test builder, ideas, shared, rules and editor in
+tools/check-page.js with synthetic inventory for the helper checks.
+
 The owner asked for them on December 22, 2026. While a deck is made, the editor suggests cards
 of the collection for it. The README.md of jacagi/mtg-data says what they show ("Suggestions
 from your cards").
