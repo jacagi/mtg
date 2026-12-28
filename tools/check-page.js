@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
+// The parts are `look`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -788,7 +788,7 @@ async function run(browser, label, options, part) {
   const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
-  if (part === 'sets' || part === 'want') {
+  if (part === 'sets' || part === 'want' || part === 'builder') {
     data.traffic = [];
     ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
     await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -1495,6 +1495,72 @@ async function checkMana(page, label, data, { shot, wide, hash }) {
 
 // What the editor suggests from the collection, and adding it: for decks with a commander, and a commander
 // for those without one.
+// No live data. A plan, an active sideboard, two languages, a foil and
+// unconfirmed copies compete for the same playable cards.
+const builderCollection = () => {
+  const D = ideasCollection(), find = name => D.cards.find(c => c.name === 'Check ' + name);
+  D.decks = ['Workshop', 'Active', 'Plan'].map((name, i) => ({
+    id: 'work-' + i, name, file: name + '.txt', sha: 'test', format: 'Modern', plan: i === 2,
+  }));
+  const row = (i, name, qty, board = 'main') => ({ deck: D.decks[i].id, card: find(name).id, board, qty });
+  D.deckCards = [row(0, 'Abbot', 1), row(0, 'Nurse', 1), row(0, 'Nurse', 2, 'sideboard'),
+    row(0, 'Dream', 3, 'maybeboard'), row(0, 'Ring', 4, 'tokens'), row(1, 'Nurse', 1),
+    row(1, 'Lion', 1, 'sideboard'), row(2, 'Balm', 3)];
+  const lot = name => D.items.find(i => i.card === find(name).id);
+  lot('Nurse').qty = 2;
+  lot('Nurse').unverified = 1;
+  lot('Cat').unverified = 1;
+  lot('Balm').unverified = 1;
+  for (const name of ['Nurse', 'Balm']) {
+    const c = { ...find(name), id: 'other-' + name, lang: 'es', set: 'alt', collector_number: '5' + (name === 'Balm' ? 'a' : '') };
+    D.cards.push(c);
+    D.items.push({ card: c.id, qty: 1, lang: 'es', finish: 'foil' });
+  }
+  const garden = find('Garden');
+  D.cards.push({ ...garden, id: 'spare-garden', set: 'alt', collector_number: '9' });
+  D.items.push({ card: 'spare-garden', qty: 1, lang: 'en', finish: 'nonfoil' });
+  D.deckCards.push({ ...row(1, 'Garden', 1), printing: true });
+  find('Bolt').legalities.modern = 'banned';
+  return D;
+};
+async function checkBuilder(page, label, data, { shot, wide }) {
+  const test = (msg, result) => check(label + ': ' + msg, result);
+  await page.evaluate(() => { location.hash = '#decks/work-0/edit'; });
+  const stock = page.locator('#deck-stock'), summary = stock.locator('summary');
+  const idea = name => page.locator('.idea').filter({ has: page.getByRole('button', { name: 'Check ' + name, exact: true }) });
+  await summary.click();
+  test('main and sideboard pooled once, active deck only', /1 missing.*1 shared/.test(await summary.innerText()));
+  const nurse = stock.locator('li').filter({ hasText: 'Check Nurse' });
+  test('two confirmed versions, separate shortfall and reservation', /Missing × 1.*Shared × 1.*Active.*English.*Spanish.*Foil/s.test(await nurse.innerText()));
+  test('no tokens or maybeboard', !(await stock.locator('li').filter({ hasText: /Dream|Ring/ }).count()));
+  const D = builderCollection(), id = D.cards.find(c => c.name === 'Check Nurse').id;
+  data.albums = new Map([['docs/set-prices.json', { version: 1, date: '2026-01-02', cards: [[id, null, null, 123]] }]]);
+  await stock.locator('button').click();
+  test('exact product link only', (await nurse.locator('a').getAttribute('href')) === 'https://www.cardmarket.com/en/Magic/Products?idProduct=123');
+  await page.selectOption('#deck-core', { label: 'Check Abbot' });
+  test('Modern excludes banned, unconfirmed and already included', !(await idea('Bolt').count()) && !(await idea('Cat').count()) && !(await idea('Nurse').count()));
+  test('matching rule and correct confirmed printing', /Life gain.*1 free.*ALT 5a.*Spanish.*Foil/s.test(await idea('Balm').innerText()));
+  test('prefer the spare version of an explicitly reserved card', await idea('Garden').count() === 1 && /1 free.*ALT 9/.test(await idea('Garden').innerText()));
+  test('summary counts sideboard shortages', /1 not in your collection/.test(await page.innerText('.esum')));
+  test('occupied by another sideboard', /0 free/.test(await idea('Lion').innerText()));
+  await page.check('#deck-free');
+  test('free filter excludes occupied, plans do not reserve', !(await idea('Lion').count()) && await idea('Balm').count() === 1);
+  await page.selectOption('#ed-format', 'standard');
+  test('format switch recalculates candidate legality', await idea('Bolt').count() === 1);
+  for (const width of page.viewportSize().width === 390 ? [320, 375, 390] : [1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('#deck-core').scrollIntoViewIfNeeded();
+    test('helper fits at ' + width, !(await wide()) && await stock.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+    await shot('builder-' + width);
+  }
+  await idea('Balm').locator('.plus').click();
+  test('one explicit add removes the suggestion', !(await idea('Balm').count()) && await page.locator('.erow').filter({ hasText: 'Check Balm' }).count() === 1);
+  await page.getByRole('button', { name: 'As a list', exact: true }).click();
+  const list = await page.inputValue('#ed-text');
+  test('actual foil printing in reviewable draft and original rows preserved', list.includes('1 Check Balm (ALT) 5a *F*') && list.includes('2 Check Nurse') && list.includes('3 Check Dream'));
+  test('no automatic writes, marketplace, Wantlist or external recommendation requests', data.traffic.every(r => r.method() === 'GET' && !/api.scryfall.com|cardmarket.com|edhrec.com|wantlist.json/.test(r.url())));
+}
+
 async function checkIdeas(page, label, data, { shot, wide, hash }) {
   const until = (test, arg, timeout = 5000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
   const text = selector => page.locator(selector).first().innerText().then(t => t.replace(/\s+/g, ' ').trim(), () => '');
@@ -2869,6 +2935,7 @@ async function checkRulings(page, label, data, { shot, wide }) {
 const PARTS = {
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
+  builder: { check: checkBuilder, made: builderCollection },
   ideas: { check: checkIdeas, made: ideasCollection },
   shared: { check: checkShared, made: sharedCollection },
   value: { check: checkValue, made: valueCollection },
@@ -2885,7 +2952,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
