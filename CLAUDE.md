@@ -192,6 +192,18 @@ The README.md of jacagi/mtg-data says what they show ("The value over time").
   day to day, and elsewhere in the panel to the next card. Until the prices are there, `.wait`
   keeps the room of the curve, so its height in the styles goes with `height` in `priceOver`.
 
+### Daily comparisons in the card panel
+
+Keep one cached private daily table and one plot. Match the Scryfall ID and
+finish, then use only positive prices in the selected currency up to the loaded
+collection date. Reject ambiguous rows and duplicate dates. Sort UTC dates,
+break lines over missing days and compare the latest quote to exact offsets
+of 7, 30 and 90 days. No interpolation or nearest-date substitution.
+Missing album slots can use their own earlier daily record, regular by default
+or foil when indicated by the loaded weekly reference. Never take an owned
+sibling's price or insert a weekly estimate into the chart. Preserve the
+separately labeled deck fallback. Test with the price, sets and want checks.
+
 ## The rules of the formats
 
 The owner asked for deck rules on December 22, 2026. The page checks each deck against the
