@@ -27,6 +27,13 @@ and how abilities resolve, in English, from Scryfall.
 Card details, images, market prices and banned lists come from
 [Scryfall](https://scryfall.com): the euros from Cardmarket, the dollars from TCGplayer.
 
+**Price over time** shows the daily Scryfall record for one printing and finish.
+Compare the last dated quote with the same currency exactly 7, 30 and 90 calendar
+days earlier. Each comparison gives the amount and percentage change. “No quote”
+means the comparison date has no usable price. Gaps break the line. The weekly
+EUR estimate in Sets and Wantlist stays separate. A missing card can still show
+a daily record if the exact printing and finish have been tracked before.
+
 The line under the headline says what the collection gained or lost since the day before. It opens
 **Value over time**: a curve of what it was worth each day, which tells apart what came from prices
 and what from cards that were added or taken out. Under it, **Price changes** lists the cards whose
