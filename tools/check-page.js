@@ -2155,7 +2155,7 @@ async function checkPrice(page, label, data, { shot, wide, hash }) {
     // The curve has each of these days at its place in time and at its price, and starts anew after days without one.
     const { points, starts, amounts, last } = await drawn('#card'), [first, end] = [points[0], points[points.length - 1]], time = i => Date.parse(dates[i]), [low, high] = [amounts[0], amounts[amounts.length - 1]].map(a => [+a.says.replace('€', ''), a.y]);
     if (points.length !== on.length || !points.every(([x, y], n) => near(x, first[0] + (end[0] - first[0]) * (time(on[n]) - time(on[0])) / (time(on[on.length - 1]) - time(on[0]))) && near(y, low[1] + (high[1] - low[1]) * (cost[on[n]] - low[0]) / (high[0] - low[0])))
-      || !near(last, end[0]) || !same(starts, on.flatMap((i, n) => !n || i - on[n - 1] > 1 ? [n] : []))) wrong.push([key, points, starts, low, high]);
+      || !near(last, end[0]) || !same(starts, on.flatMap((i, n) => !n || time(i) - time(on[n - 1]) > 86400000 ? [n] : []))) wrong.push([key, points, starts, low, high]);
     await page.keyboard.press('Escape');
     if ((await section()) !== seen[key] || !(await page.isVisible('#card[open]'))) wrong.push([key, 'after Escape', await section()]);
   }
@@ -2251,6 +2251,27 @@ async function checkPrice(page, label, data, { shot, wide, hash }) {
   await tile('Check Riser').click();
   await page.waitForTimeout(200);
   check(`${label}: prices that came after the page was opened wait for the next time, and without days there is no curve`, same(older, ['Price over time (non-foil): +€2.00 since Mar 1', 4]) && (await section()) === '', [older, await section()]);
+
+  // Calendar offsets, including a leap day, an absent day, an ambiguous date
+  // and a later snapshot with no quote. Never use an adjacent observation.
+  const datesFor = ['2023-12-31', '2024-02-29', '2024-03-22', '2024-03-23', '2024-03-30', '2024-03-31'];
+  const series = datesFor.map(day => ({ ...D.value[0], day }));
+  const trend = async (dates, eur) => {
+    await open(series, D, { days: dates, cards: prices.cards.map(c => ({ ...c, eur: c.finish === 'foil' ? eur.map(() => 99) : eur })) });
+    await tile('Check Riser').click();
+    await page.waitForSelector('#card .windows:visible');
+    return page.locator('#card .windows>div').allInnerTexts();
+  };
+  const changes = await trend(datesFor, [2, 8, 12, 4, 6, 0]);
+  check(label + ': exact 7, 30 and 90 day deltas for this finish', same(changes.map(s => s.replace(/\s+/g, ' ')),
+    ['7 days +€2.00 +50%', '30 days −€2.00 -25%', '90 days +€4.00 +200%']), changes);
+  await page.locator('#card .windows').scrollIntoViewIfNeeded();
+  await shot('daily-windows');
+  check(label + ': dated daily source and stale endpoint', /Scryfall.*Daily.*EUR/.test(await text('#card .history')) && (await text('#card .history')).includes('Mar 30, 2024'));
+  await close();
+  const gaps = await trend([...datesFor, '2024-03-23'], [null, 0, 10, 5, 6, null, 9]);
+  check(label + ': duplicates and zero or absent baselines stay unknown', gaps.every(s => s.includes('No quote')));
+  await close();
 
   // What stands beside the curve has room, for any number of days and any price, on narrower screens too: here each
   // card came so many days ago, and costs so much.
@@ -2457,6 +2478,11 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
     [card('10').id, 115, 900, 123], [card('2a').id, 888, null, null],
   ] };
   data.albums = new Map([['docs/sets/tst.json', tst], ['docs/set-prices.json', refs]]);
+  data.albums.set('data/prices.json', { days: ['2026-02-27', '2026-03-06'], cards: [
+    { card: card('1').id, finish: 'nonfoil', eur: [1, 100] },
+    { card: card('10').id, finish: 'nonfoil', eur: [1, 1.25] },
+    { card: card('10').id, finish: 'foil', eur: [1, 50] },
+  ] });
   const status = (what, ok) => check(label + ': ' + what, ok);
   const rows = page.locator('.want-row'), cost = page.locator('#album-cost'), summary = page.locator('.want-summary');
   const toggle = page.locator('#want-panel button').first(), panel = page.locator('#want-panel');
@@ -2503,6 +2529,9 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
   await saved('Add');
   status('another number of the same card is missing with the exact product link',
     /Missing/.test(await panel.innerText()) && (await panel.locator('a').getAttribute('href')) === 'https://www.cardmarket.com/en/Magic/Products?idProduct=123');
+  await page.waitForSelector('#card .windows');
+  status('past daily price for this missing number stays separate from weekly reference',
+    /25%/.test(await page.innerText('#card .windows')) && /1[.,]25/.test(await page.innerText('#card .history')));
   file.items.push(item('2a')); // another client saved the translated slot
   await toggle.click();
   await saved('Remove');
@@ -2514,6 +2543,8 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
   await page.fill('#album-q', '');
   await tile('A-1').click();
   await saved('Add');
+  await page.waitForSelector('#card .history');
+  status('no history borrowed from a different slot', /No daily/.test(await page.innerText('#card .history')));
   status('unpriced and no product', /Unpriced/.test(await panel.innerText()) && !(await panel.locator('a').count()));
   await toggle.click();
   await saved('Remove');
@@ -2528,6 +2559,10 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
     status('rows and filters fit at ' + width, !(await wide()) && await page.locator('#wants').evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     await shot('list-' + width);
   }
+  await rows.filter({ hasText: '#10 ·' }).locator('.want-open').click();
+  await page.waitForSelector('#card .windows');
+  status('Wantlist reuses exact history without fetching again', data.asked === 1 && /25%/.test(await page.innerText('#card .windows')));
+  await close();
   await filter('Owned').click();
   status('localized copy acquired by exact number', await rows.count() === 1 && /#2a.*Owned/.test(await rows.innerText()));
   await rows.locator('.want-open').click();
@@ -2840,7 +2875,7 @@ const PARTS = {
   moves: { check: checkMoves, made: () => movedCollection().D },
   price: { check: checkPrice, made: () => costsCollection().D },
   rulings: { check: checkRulings, made: rulingsCollection },
-  want: { check: checkWants, made: () => albumExample().D },
+  want: { check: checkWants, made: () => ({ ...albumExample().D, value: daysOf(MOVED_DAYS) }) },
   sets: { check: checkSets, made: () => albumExample().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
