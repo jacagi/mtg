@@ -17,6 +17,9 @@ finish. They use weekly Scryfall EUR references, regular first and foil as a fal
 Check the date and unpriced count next to a subtotal. Shipping is excluded. Cardmarket
 links open product pages where available. No seller offers are collected.
 
+In Collection and Sets, tick **Legendary** to see cards with that supertype on
+either face. You can combine it with the other filters.
+
 Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
 name, set or date, and see them as cards or as a list. The figures at the top filter them
 too: tap a color or a set there. Tap a card to read what it does, to see how its price changed

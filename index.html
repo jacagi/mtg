@@ -335,7 +335,7 @@ main{padding-block:0 56px;min-height:55vh}
 
 /* Filters and compact cards in collector number order. Missing slots are drawn
    in grey. Scryfall photographs are always shown unaltered and unobstructed. */
-#album-controls .search{flex:1}
+#album-controls .search{flex:1 1 160px}
 #album-filters button{font-weight:700}
 #album-filters span{font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
 .album-caption{margin:14px 0;font-size:14px;color:var(--muted)}
@@ -354,6 +354,8 @@ main{padding-block:0 56px;min-height:55vh}
 .album-card.wanted .name::before{content:'★ ';color:var(--accent)}
 .album-card .name{margin-top:3px;font-size:14px;font-weight:700}
 @media(max-width:760px){
+  #album-controls .search{flex-basis:100%}
+  #album-scope{flex:1;min-width:0}
   #album-filters{flex:1 1 100%}
   #album-filters button{flex:1 1 auto;padding:0 4px;gap:5px}
 }
@@ -620,6 +622,7 @@ main{padding-block:0 56px;min-height:55vh}
 .named select,.addrow select{width:100%}
 @media(max-width:560px){.named{grid-template-columns:minmax(0,1fr) 142px}}
 .tick{display:flex;align-items:flex-start;gap:10px;margin-top:14px;color:var(--muted);font-size:14px;cursor:pointer}
+.controls .tick{align-items:center;margin:0;min-height:var(--ctl);color:var(--ink);font-weight:600}
 .tick b{color:var(--ink);font-size:15px}
 .tick input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent)}
 .emode{margin-top:18px}
@@ -985,6 +988,7 @@ footer a{color:inherit}
       <div class="chips" id="colors" role="group" aria-label="Color"></div>
       <select id="set" aria-label="Set"></select>
       <select id="rarity" aria-label="Rarity"></select>
+      <label class="tick"><input type="checkbox" id="legendary">Legendary</label>
       <select id="finish" aria-label="Finish"></select>
       <select id="binder" aria-label="Binder" hidden></select>
       <select id="deck" aria-label="Deck" hidden></select>
@@ -999,6 +1003,7 @@ footer a{color:inherit}
       <option value="all">All printings</option>
       <option value="main">Main set</option>
     </select>
+    <label class="tick"><input type="checkbox" id="album-legendary">Legendary</label>
     <div class="seg" id="album-filters" role="group" aria-label="Cards in your collection">
       <button type="button" data-filter="all">All <span></span></button>
       <button type="button" data-filter="owned">Owned <span></span></button>
@@ -1161,7 +1166,7 @@ const show = D => {
     use.boards.set(e.board, (use.boards.get(e.board) || 0) + e.qty);
   }
   const state = {
-    q: '', set: '', rarity: '', finish: '', binder: '', deck: '', colors: new Set(), shown: PAGE,
+    q: '', set: '', rarity: '', legendary: false, finish: '', binder: '', deck: '', colors: new Set(), shown: PAGE,
     sort: store.get('sort') || 'value',
     view: store.get('view') || 'grid',
     currency: store.get('currency') || D.currency || 'USD',
@@ -1177,9 +1182,13 @@ const show = D => {
     const v = (card.prices || {})[state.currency.toLowerCase() + (finish === 'nonfoil' ? '' : '_' + finish)];
     return v == null ? null : v;
   };
+  // Browsing counts either face. Commander eligibility still uses the front only.
+  const hasLegendary = c => /\bLegendary\b/.test(c.type_line || '');
+  const isLegendary = c => hasLegendary(c) || c.faces?.some(hasLegendary);
   const matchesCard = (c, terms) => {
     if (state.set && c.set !== state.set) return false;
     if (state.rarity && c.rarity !== state.rarity) return false;
+    if (state.legendary && !isLegendary(c)) return false;
     if (state.colors.size) {
       if (!c.colors) return false;
       let hit = false;
@@ -1472,7 +1481,14 @@ const show = D => {
       e.preventDefault();  // in a card's panel, Escape puts the box away first, and the arrows don't go to the next card
       choose(by ? Math.max(0, Math.min(end, (shown < 0 ? end : shown) + by)) : -1);
     });
-    new ResizeObserver(() => { if (plot.clientWidth && plot.clientWidth !== width) draw(); }).observe(plot);
+    new ResizeObserver(() => {
+      if (!plot.clientWidth || plot.clientWidth === width) return;
+      draw();
+      // The first measurement can use a narrower fallback font.
+      if (document.fonts.status === 'loading') document.fonts.ready.then(() => {
+        if (plot.isConnected && plot.clientWidth) draw();
+      });
+    }).observe(plot);
     return plot;
   };
   // What the collection was worth on some days, with a dot where cards came or went.
@@ -5281,6 +5297,8 @@ const show = D => {
     if (scope.hidden) album.scope = 'all';
     scope.value = album.scope;
     q.value = album.q;
+    const legendary = $('album-legendary');
+    legendary.checked = album.legendary;
     $('album-controls').hidden = $('album-summary').hidden = false;
     const draw = () => {
       const area = album.scope === 'main' ? main : list;
@@ -5295,7 +5313,7 @@ const show = D => {
       $('album-owned').textContent = num.format(have);
       $('album-missing').textContent = num.format(total - have);
       const terms = album.q.toLowerCase().split(/\s+/).filter(Boolean);
-      const found = area.filter(g => terms.every(t => {
+      const found = area.filter(g => (!album.legendary || isLegendary(g.card)) && terms.every(t => {
         const n = g.card.collector_number.toLowerCase();
         if (t[0] === '#') return n === t.slice(1);
         const word = fold(t);
@@ -5323,6 +5341,7 @@ const show = D => {
     };
     q.oninput = () => { album.q = q.value; draw(); };
     scope.onchange = () => { album.scope = scope.value; draw(); };
+    legendary.onchange = () => { album.legendary = legendary.checked; draw(); };
     for (const b of filters.children) b.onclick = () => { album.filter = b.dataset.filter; draw(); };
     draw();
   };
@@ -5334,7 +5353,7 @@ const show = D => {
     const code = id || history.state?.set || (albumSets.has(state.set) ? state.set : album.code || choices[0]?.[0]);
     const set = albumSets.get(code);
     if (!id && set) history.replaceState({...history.state, set: code}, '');  // back to this same album
-    if (album.code !== code) album = {code, filter: 'all', scope: 'all', q: ''};
+    if (album.code !== code) album = {code, filter: 'all', scope: 'all', legendary: false, q: ''};
     select.replaceChildren(...choices.map(([k, s]) => new Option(s.name + ' (' + k.toUpperCase() + ')', k)));
     select.value = set ? code : '';
     select.parentElement.hidden = !choices.length;
@@ -5367,7 +5386,7 @@ const show = D => {
 
   // The filters that are on: in their lists and chips, and in the overview's colors and sets.
   const marks = () => {
-    const chosen = FILTERS.filter(id => state[id]).length + (state.colors.size ? 1 : 0);
+    const chosen = FILTERS.filter(id => state[id]).length + (state.colors.size ? 1 : 0) + Number(state.legendary);
     for (const id of FILTERS) $(id).classList.toggle('on', !!state[id]);
     $('colors').classList.toggle('some', state.colors.size > 0);
     for (const b of document.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', String(state.colors.has(b.dataset.color)));
@@ -5530,10 +5549,12 @@ const show = D => {
   });
   $('clear').addEventListener('click', () => {
     for (const id of ['q', ...FILTERS]) state[id] = $(id).value = '';
+    state.legendary = $('legendary').checked = false;
     state.colors.clear();
     update();
     $('q').focus({preventScroll: true});
   });
+  $('legendary').addEventListener('change', e => { state.legendary = e.target.checked; update(); });
   $('show-filters').addEventListener('click', () => {
     $('show-filters').setAttribute('aria-expanded', String($('filters').classList.toggle('open')));
   });

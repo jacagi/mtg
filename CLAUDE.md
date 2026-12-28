@@ -74,6 +74,14 @@ three attempts. Refresh explicitly to see changes from other devices. On an
 uncertain outcome keep the last readable list and require a refresh before
 another write. Never embed user data in the page, URLs, logs or browser tests.
 
+## Legendary cards
+
+Collection and Sets each have a Legendary checkbox. `isLegendary` looks for the
+whole word in the loaded `type_line` or any face's type line. Keep `isA` separate
+for deck rules that use the front. Clear filters resets Collection's checkbox.
+Changing sets resets the album's checkbox. Like search, it narrows the ownership
+counts without changing progress. Run the `legendary` and `sets` browser checks.
+
 ## Set albums
 
 `renderSets` lists codes from collection items with confirmed copies. The private
