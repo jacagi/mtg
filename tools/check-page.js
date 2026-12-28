@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
+// The parts are `look`, `legendary`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -410,6 +410,37 @@ const collectionOf = (made, decks, prefix) => {
     }))),
   };
 };
+const legendaryCollection = () => collectionOf([
+  { name: 'Check Captain', type_line: 'Legendary Creature ? Elf', rarity: 'rare' },
+  { name: 'Check Ring', type_line: 'Legendary Artifact' },
+  { name: 'Check Walker', type_line: 'Legendary Planeswalker ? Check' },
+  { name: 'Check Keep', type_line: 'Legendary Land' },
+  { name: 'Check Day // Check Night', type_line: 'Sorcery // Legendary Creature ? Wolf' },
+  { name: 'Check Dawn // Check Dusk', type_line: 'Legendary Enchantment // Land' },
+  { name: 'Legendary Tale', type_line: 'Sorcery', oracle_text: 'Create a legendary token.', rarity: 'rare' },
+  { name: 'Check Elf', type_line: 'Creature ? Elf', rarity: 'rare' },
+].map(c => ({ colors: [], ...c })), [], 'legendary');
+
+async function checkLegendary(page, label, data, { shot, wide }) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const box = page.locator('#legendary'), tiles = page.locator('#list .tile .name');
+  if (await page.isVisible('#show-filters')) await page.click('#show-filters');
+  await box.check();
+  const names = await tiles.allTextContents();
+  check(label + ': all legendary types and either face match, ignoring names and rules text',
+    same(names.sort(), data.cards.slice(0, 6).map(c => c.name).sort()), names);
+  check(label + ': the filter fits and counts as one', !(await wide()) && await page.textContent('#filters-on') === '1');
+  await shot('filtered');
+  await page.selectOption('#rarity', 'rare');
+  check(label + ': rarity narrows the results', same(await tiles.allTextContents(), ['Check Captain'])
+    && await page.textContent('#filters-on') === '2');
+  await page.click('#view-table');
+  check(label + ': the list keeps both filters', await page.locator('#list tbody tr').count() === 1);
+  await page.click('#clear');
+  check(label + ': clearing restores all cards and controls', !(await box.isChecked()) && !(await page.inputValue('#rarity'))
+    && !(await page.textContent('#filters-on')) && !(await page.isVisible('#clear')) && await page.locator('#list tbody tr').count() === 8);
+}
+
 const rulingsCollection = () => collectionOf(['Check A Notes', 'Check B Empty', 'Check C Slow', 'Check D Failure'].map(name => ({
   name, type_line: 'Sorcery', mana_cost: '{U}', cmc: 1, colors: ['U'], color_identity: ['U'], oracle_text: 'Draw a card.',
 })), [], 'rulings');
@@ -426,7 +457,7 @@ const albumExample = () => {
   const first = card(1, '1', 'Check Compass');
   const two = card(2, '2', 'Check Day // Check Night', { faces: [
     { name: 'Check Day', image: image(2), oracle_text: 'Front of the card.' },
-    { name: 'Check Night', image: image(2, 'back'), oracle_text: 'Back of the card.' },
+    { name: 'Check Night', type_line: 'Legendary Artifact', image: image(2, 'back'), oracle_text: 'Back of the card.' },
   ] });
   const variant = card(3, '2a', 'Check Mountain', { type_line: 'Basic Land — Mountain' });
   const guess = card(4, '3', 'Check Guessed'), deck = card(5, '4', 'Check Deck');
@@ -787,7 +818,8 @@ async function checkCosts(page, label, data) {
 async function run(browser, label, options, part) {
   const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
-  const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
+  // The expected dates, prices and percentages below use US English.
+  const ctx = await browser.newContext({ ...options, locale: 'en-US', deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
   if (part === 'sets' || part === 'want' || part === 'builder') {
     data.traffic = [];
     ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
@@ -856,7 +888,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['update', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
+      if (!['legendary', 'update', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -1855,12 +1887,12 @@ async function checkShared(page, label, data, { shot, wide, hash }) {
   await go('#decks/shared-2/edit');
   await until(() => !!document.querySelector('#results .erow'));
   plan.push(await ticked(), await cancel());
-  await page.locator('.tick').click();
+  await page.locator('#ed-plan').click();
   plan.push(await ticked(), await cancel());
   await page.reload();
   await until(() => !!document.querySelector('#results .erow'));
   plan.push(await ticked(), /Your unsaved changes/.test(await text('.note')));
-  await page.locator('.tick').click();
+  await page.locator('#ed-plan').click();
   plan.push(await ticked(), await cancel());
   check(`${label}: a deck can be only a plan, which is a change like any other`, same(plan, [true, 'Cancel', false, 'Cancel', true, 'Discard changes', true, true, false, 'Cancel']), plan);
   await button('As a list');
@@ -2762,6 +2794,10 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   status('Owned filters numbers and leaves the denominator alone', await numbers() === '1 2a 10★' && await count() === '3/8' && await filter('owned').getAttribute('aria-pressed') === 'true');
   await filter('missing').click();
   status('Missing leaves out every owned number', await numbers() === '2 3 4 10 A-1');
+  const legendary = page.locator('#album-legendary');
+  await legendary.check();
+  status('Legendary finds a missing back face without changing progress', await numbers() === '2' && await count() === '3/8');
+  await legendary.uncheck();
   await filter('all').click();
   await scope.selectOption('main');
   status('Main set uses the printed range only, excluding suffixes and variants', await numbers() === '1 2 3 4' && await count() === '1/4');
@@ -2816,12 +2852,14 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   let release;
   const held = new Promise(done => { release = done; });
   await page.route(slow, r => held.then(() => r.fallback()));
+  await legendary.check();
   const request = page.waitForRequest(slow);
   await picker.selectOption('big');
   const waiting = await request;
   await picker.selectOption('tst');
   await ready('1');
   release();
+  status('switching sets clears Legendary', !(await legendary.isChecked()) && await tiles.count() === 8);
   const response = await waiting.response();
   if (response) await response.finished();
   await page.unroute(slow);
@@ -2933,6 +2971,7 @@ async function checkRulings(page, label, data, { shot, wide }) {
 
 // The parts of the check that run on their own, and the made-up collection they open.
 const PARTS = {
+  legendary: { check: checkLegendary, made: legendaryCollection },
   rules: { check: checkRules, made: rulesCollection },
   mana: { check: checkMana, made: manaCollection },
   builder: { check: checkBuilder, made: builderCollection },
@@ -2949,10 +2988,10 @@ const PARTS = {
 };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--lang=en-US'] });
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['legendary', ' legendary'], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
