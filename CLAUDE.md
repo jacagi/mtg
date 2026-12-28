@@ -52,6 +52,28 @@ address names, so the back button works there too. The decks come from `decks` a
 has it in any printing or language (the same `oracle_id`), and a card can be in several
 decks (see "Shared cards").
 
+## Wantlist
+
+`#wantlist` belongs to Sets. Entering either view loads the private
+`data/wantlist.json` and `docs/set-prices.json` once per page session. Local
+previews read the ignored filenames beside index.html and disable writes.
+Use `node tools/check-page.js ../mtg-data /tmp/mtg-check want sets` for the
+browser tests. They use fictitious cards, prices, product IDs and GitHub replies.
+
+A version 1 target stores the lowercase set, exact number string, catalog ID and
+display name. Count a slot once across languages and finishes. Reuse confirmed
+album holdings, including after a new inventory loads. Look up prices by catalog
+ID even if the panel displays a localized copy. Rows in the weekly snapshot give
+the ID, regular and foil EUR cents and Cardmarket product ID. Null means unknown.
+The visible price date is the source date. Keep estimates independent of the
+collection currency, historical value, search and ownership filters.
+
+Validate the Contents response before editing. Save the versioned list with
+the last SHA, replaying only the requested add or removal on conflict, up to
+three attempts. Refresh explicitly to see changes from other devices. On an
+uncertain outcome keep the last readable list and require a refresh before
+another write. Never embed user data in the page, URLs, logs or browser tests.
+
 ## Set albums
 
 `renderSets` lists codes from collection items with confirmed copies. The private

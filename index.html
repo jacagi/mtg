@@ -145,6 +145,29 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 
 /* A set's album. The picker opens the browser's own list, including on phones. */
 .album-hero{padding-block:14px 22px}
+.want-line,.want-status,.want-price{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+.want-line{justify-content:space-between;margin-top:12px}
+.want-status:not(:empty){margin-block:8px;font-size:14px}
+.want-price{font-variant-numeric:tabular-nums;font-weight:600}
+.want-price a{color:var(--accent);padding-block:9px}
+#album-cost{display:grid;flex:1 1 150px;gap:3px;font-size:14px}
+#album-cost small{color:var(--band-muted);font-size:13px}
+#album-cost strong,.band #want-link{color:var(--gold)}
+#want-panel{padding-bottom:14px;border-bottom:1px solid var(--line)}
+.want-summary{background:var(--panel);border-radius:var(--r);padding:16px;margin-bottom:18px;display:grid;gap:6px}
+.want-summary,.want-row{color:var(--muted);font-size:14px}
+.want-summary strong{font-size:18px;color:var(--ink)}
+#wants{max-width:850px;margin:0 auto 40px}
+.want-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 24px;padding-block:13px;border-bottom:1px solid var(--line)}
+.want-open{background:none;color:var(--ink);font-size:16px;font-weight:650;border:0;padding:6px 0;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.want-open:hover{color:var(--accent)}
+@media(max-width:620px){
+  #wants .seg{display:flex}
+  #wants .seg button{flex:auto;padding-inline:2px;font-size:13px}
+  .want-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .want-row .btn{grid-area:1/2;padding-inline:10px}
+  .want-row .want-price{grid-column:1/-1}
+}
 .album-top,.album-tally,.album-caption,.album-label{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .album-top{color:var(--band-muted);font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
 .album-top .album-change{position:relative;gap:4px;padding:0 11px;color:var(--gold);letter-spacing:normal;text-transform:none;font-size:14px}
@@ -328,6 +351,7 @@ main{padding-block:0 56px;min-height:55vh}
 .album-label{margin-top:7px;gap:4px;line-height:1.4;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap;overflow-wrap:anywhere}
 .album-label b{display:inline-flex;align-items:center;gap:3px;color:var(--good)}
 .album-label .i{width:1.3em;height:1.3em;stroke-width:3;padding:1px;border-radius:50%;background:var(--good);color:var(--bg)}
+.album-card.wanted .name::before{content:'★ ';color:var(--accent)}
 .album-card .name{margin-top:3px;font-size:14px;font-weight:700}
 @media(max-width:760px){
   #album-filters{flex:1 1 100%}
@@ -928,6 +952,11 @@ footer a{color:inherit}
       <div class="album-track" aria-hidden="true"><i id="album-fill"></i></div>
       <div class="album-tally"><span><b id="album-owned"></b> owned</span><span><b id="album-missing"></b> missing</span></div>
     </div>
+    <div class="want-line">
+      <div id="album-cost"></div>
+      <a class="btn" id="want-link" href="#wantlist">Wantlist</a>
+    </div>
+    <div id="want-note"></div>
   </section>
 </div>
 
@@ -1831,6 +1860,7 @@ const show = D => {
     const parts = c.faces && c.faces.length > 1 ? c.faces : [c];
     if (parts.length === 1 && c.mana_cost) head.append(rich(c.mana_cost, el('span', 'mana')));
     about.append(head);
+    if (g.album) about.append(wantPanel(g));
     if (c.printed_name) {
       const aka = el('p', 'aka', c.printed_name);
       const local = mine.list.find(r => !r.other && r.lang && r.lang !== 'en');
@@ -2623,7 +2653,7 @@ const show = D => {
     };
     page.append(guide('Your cards', [
       ['Collection', 'Search and filter your cards, compare copies and follow the value of your collection over time.'],
-      ['Sets', 'Browse each set by collector number to see which printings you own and which are missing.'],
+      ['Sets', 'Browse each set by collector number to see which printings you own and which are missing. Open a card to add it to your private Wantlist and check EUR estimates.'],
       ['Decks', 'Build or import a deck, check its format rules and see which cards are missing or shared with other decks.'],
     ]), guide('Where the data comes from', [
       ['mtg-data', 'This private repository builds the collection from Moxfield and ManaBox exports. The app reads the collection, decks, set catalogs and price history through GitHub’s API.'],
@@ -4739,6 +4769,7 @@ const show = D => {
   // Fetch only the requested file, from a code in the collection. Concurrent
   // requests share the same promise. A failed load can be tried again.
   const catalogFor = code => {
+    if (!/^[a-z0-9]{2,6}$/.test(code)) return Promise.reject(new Error());
     if (!catalogs.has(code)) {
       const file = 'sets/' + code + '.json';
       const load = LOCAL ? fetch(file, {cache: 'no-cache'}).then(r => r.ok ? r.text() : Promise.reject(failure(r.status, '')))
@@ -4748,7 +4779,7 @@ const show = D => {
         if (data.version !== 1 || data.code !== code || !name || typeof name !== 'string' || !Array.isArray(cards) || !cards.length
           || data.count != null && data.count !== cards.length
           || size != null && (!Number.isInteger(size) || size <= 0)) throw new Error();
-        const seen = new Set(), {copies} = albumSets.get(code);
+        const seen = new Set(), copies = albumSets.get(code)?.copies || new Map();
         const list = cards.map(c => {
           const n = c.collector_number;
           if (!n || typeof n !== 'string' || seen.has(n) || c.set && c.set !== code) throw new Error();
@@ -4760,7 +4791,7 @@ const show = D => {
           if (card.faces) card.faces = card.faces.map(f => ({...f, image: albumImage(f.image)}));
           if (typeof card.scryfall_uri !== 'string' || !card.scryfall_uri.startsWith('https://scryfall.com/')) card.scryfall_uri = '';
           const text = [c.name, c.printed_name, c.type_line, ...(copy?.names || [])].map(s => fold(s || '')).join(' ');
-          return {album: true, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
+          return {album: true, catalogId: c.id, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
             main: /^\d+$/.test(n) && +n >= 1 && +n <= size};
         }).sort((a, b) => natural.compare(a.card.collector_number, b.card.collector_number));
         return {name, list, size, incomplete: [...copies.keys()].some(n => !seen.has(n))};
@@ -4771,6 +4802,244 @@ const show = D => {
     }
     return catalogs.get(code);
   };
+  // A target is one album slot. The catalog ID picks the price even if the
+  // collection supplies a translated card for the dialog.
+  const targetOf = g => ({set: g.card.set, number: g.card.collector_number, id: g.catalogId, name: g.card.name});
+  const slotKey = item => item.set + '/' + item.number;
+  const acquired = item => albumSets.get(item.set)?.copies.has(item.number);
+  const wantFile = 'contents/data/wantlist.json';
+  let wantList, references, loadingWants = false, loadingPrices = false, savingWant = false;
+  let wantError = '', priceError = false, wantFilter = 'All', albumArea = [];
+  const localJson = async file => {
+    const response = await fetch(file, {cache: 'no-cache'});
+    if (!response.ok) throw new Error();
+    return response.json();
+  };
+  const readWants = async () => {
+    let sha, file;
+    if (LOCAL) file = await localJson('wantlist.json');
+    else {
+      const response = await api('GET', wantFile + '?ref=master');
+      sha = response.sha;
+      if (!sha || response.encoding !== 'base64') throw new Error();
+      const bytes = Uint8Array.from(atob(response.content), c => c.charCodeAt(0));
+      file = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+    }
+    if (file.version !== 1 || !Array.isArray(file.items)) throw new Error();
+    const items = new Map();
+    for (const it of file.items) {
+      if (!['set', 'number', 'name', 'id'].every(k => typeof it[k] === 'string' && it[k])
+        || !/^[a-z0-9]{2,6}$/.test(it.set) || items.has(slotKey(it))) throw new Error();
+      items.set(slotKey(it), it);
+    }
+    return {sha, file, items};
+  };
+  const loadWants = async () => {
+    if (loadingWants || savingWant) return;
+    loadingWants = true;
+    wantError = '';
+    updateWants();
+    try {
+      wantList = await readWants();
+    } catch {
+      wantError = wantList ? 'Refresh failed. Showing the last loaded list.' : 'Could not load the private Wantlist.';
+    } finally {
+      loadingWants = false;
+      updateWants();
+    }
+  };
+  // Compare the file SHA on every write. On conflict replay just the user's
+  // intent against the latest list, including edits from another device.
+  const saveWant = async (item, add) => {
+    if (LOCAL || savingWant || loadingWants || !wantList) return;
+    savingWant = true;
+    wantError = '';
+    updateWants();
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const items = new Map(wantList.items), key = slotKey(item);
+        if (items.has(key) === add) return;
+        if (add) items.set(key, item); else items.delete(key);
+        const file = {...wantList.file, items: [...items.values()]};
+        try {
+          const result = await api('PUT', wantFile, {
+            branch: 'master', sha: wantList.sha, message: 'Update wantlist', content: base64(JSON.stringify(file) + '\n'),
+          });
+          if (!result.content?.sha) throw new Error();
+          wantList = {items, file, sha: result.content.sha};
+          return;
+        } catch (e) {
+          if (![409, 422].includes(e.status) || attempt >= 2) throw e;
+          wantList = await readWants();
+        }
+      }
+    } catch (e) {
+      wantError = [401, 403, 404].includes(e.status) ? 'Not saved. Check write access to the private repository.'
+        : 'Could not confirm the change. Refresh the list before trying again.';
+    } finally {
+      savingWant = false;
+      updateWants();
+    }
+  };
+  const loadReferences = async () => {
+    if (loadingPrices) return;
+    loadingPrices = true;
+    priceError = false;
+    updateWants();
+    try {
+      const data = LOCAL ? await localJson('set-prices.json') :
+        JSON.parse(await api('GET', 'contents/docs/set-prices.json?ref=master', null, true));
+      if (data.version !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || !Array.isArray(data.cards)) throw new Error();
+      const prices = new Map();
+      for (const row of data.cards) {
+        if (!Array.isArray(row) || row.length !== 4 || typeof row[0] !== 'string' || prices.has(row[0])
+          || row.slice(1).some(n => n !== null && (!Number.isSafeInteger(n) || n <= 0))) throw new Error();
+        const [id, normal, foil, product] = row;
+        prices.set(id, {amount: normal ?? foil, foil: !normal && !!foil, product});
+      }
+      references = {prices, date: data.date};
+    } catch {
+      priceError = true;
+    } finally {
+      loadingPrices = false;
+      updateWants();
+    }
+  };
+  const startWants = () => {
+    if (!wantList && !wantError) loadWants();
+    if (!references && !priceError) loadReferences();
+  };
+  const eur = new Intl.NumberFormat(undefined, {style: 'currency', currency: 'EUR'});
+  const estimate = ids => {
+    if (!ids.length) return 'Complete';
+    if (!references) return loadingPrices ? 'Loading prices…' : 'Prices unavailable';
+    let cents = 0, unknown = 0, foils = 0;
+    for (const id of ids) {
+      const ref = references.prices.get(id);
+      if (!ref?.amount) unknown++;
+      else {
+        cents += ref.amount;
+        if (ref.foil) foils++;
+      }
+    }
+    const sum = cents ? (unknown ? 'Subtotal ' : '≈ ') + eur.format(cents / 100) : '';
+    return [sum, unknown && num.format(unknown) + ' unpriced', foils && num.format(foils) + ' foil'].filter(Boolean).join(' · ');
+  };
+  const priceLine = id => {
+    const ref = references?.prices.get(id), line = el('span', 'want-price');
+    line.append(ref?.amount ? eur.format(ref.amount / 100) + (ref.foil ? ' foil' : '') : loadingPrices ? 'Loading…' : 'Unpriced');
+    if (ref?.product) {
+      const link = el('a', '', 'Cardmarket');
+      linkTo(link, 'https://www.cardmarket.com/en/Magic/Products?idProduct=' + ref.product);
+      link.rel = 'noopener noreferrer';
+      line.append(link);
+    }
+    return line;
+  };
+  const priceDate = () => references ? 'Scryfall · ' + day(references.date) : '';
+  const wantStatus = () => {
+    const note = attrs(el('div', 'want-status'), {role: 'status'});
+    if (wantError) {
+      const reload = button('btn', 'Refresh');
+      reload.onclick = loadWants;
+      note.append(wantError, reload);
+    } else if (loadingWants || savingWant) note.append(savingWant ? 'Saving…' : 'Loading Wantlist…');
+    else if (LOCAL) note.append('Read-only preview');
+    if (priceError) {
+      const retry = button('btn', 'Retry prices');
+      retry.onclick = loadReferences;
+      note.append('Prices unavailable.', retry);
+    }
+    return note;
+  };
+  const wantButton = (item, remove = false) => {
+    const present = wantList?.items.has(slotKey(item));
+    const b = button('btn' + (present ? '' : ' primary'), remove ? 'Remove' : present ? 'Remove from Wantlist' : 'Add to Wantlist');
+    b.disabled = LOCAL || !wantList || loadingWants || savingWant || !!wantError;
+    b.onclick = () => saveWant(item, !present);
+    return b;
+  };
+  const wantPanel = g => {
+    const item = targetOf(g), panel = attrs(el('div'), {id: 'want-panel'});
+    const line = el('div', 'want-line');
+    line.append(wantButton(item), priceLine(item.id));
+    panel.append(line, el('div', 'facts', [item.set.toUpperCase() + ' #' + item.number, acquired(item) ? 'Owned' : 'Missing', priceDate()].filter(Boolean).join(' · ')), wantStatus());
+    return panel;
+  };
+  const markWant = (tile, code) => {
+    const present = wantList?.items.has(code + '/' + tile.dataset.number);
+    tile.classList.toggle('wanted', !!present);
+    const label = tile.getAttribute('aria-label').replace(/, on Wantlist$/, '');
+    tile.setAttribute('aria-label', label + (present ? ', on Wantlist' : ''));
+  };
+  const updateWants = () => {
+    $('want-link').textContent = 'Wantlist' + (wantList ? ' · ' + num.format(wantList.items.size) : '');
+    if (dialog.open && $('want-panel')) $('want-panel').replaceWith(wantPanel(around.list[around.at]));
+    if (showing === 'wantlist') drawWants();
+    if (showing?.startsWith('sets')) {
+      for (const tile of document.querySelectorAll('#album-grid .album-card')) markWant(tile, album.code);
+      const cost = $('album-cost');
+      cost.replaceChildren();
+      if (albumArea.length) {
+        const ids = albumArea.filter(g => !g.qty).map(g => g.catalogId);
+        cost.append(el('strong', '', 'To complete · ' + estimate(ids)), el('small', '', priceDate()));
+      }
+      $('want-note').replaceChildren(...(wantError || priceError ? [wantStatus()] : []));
+    }
+  };
+  const drawWants = () => {
+    const reload = button('btn', 'Refresh list');
+    reload.disabled = loadingWants || savingWant;
+    reload.onclick = loadWants;
+    const head = pageHead('Wantlist', backTo('Sets', album.code ? 'sets/' + album.code : 'sets'),
+      'Add a printing from its card in Sets. Acquired cards stay here until you remove them.', reload);
+    const page = attrs(el('div'), {id: 'wants'});
+    $('results').replaceChildren(head, page);
+    page.append(wantStatus());
+    if (!wantList) return;
+    const all = [...wantList.items.values()].sort((a, b) => natural.compare(a.set, b.set) || natural.compare(a.number, b.number));
+    if (!all.length) {
+      page.append(el('p', 'empty', 'Your Wantlist is empty.'));
+      return;
+    }
+    const missing = all.filter(it => !acquired(it)), owned = all.filter(acquired);
+    const summary = el('div', 'want-summary');
+    summary.append(el('strong', '', counted(missing.length, 'missing printing') + ' · ' + estimate(missing.map(it => it.id))),
+      el('div', '', priceDate()), el('div', '', 'Album and list estimates use one copy per missing number, any language. Regular EUR first, foil if needed. Shipping excluded.'));
+    const filters = attrs(el('div', 'seg'), {role: 'group', 'aria-label': 'Wantlist status'});
+    const groups = {All: all, Missing: missing, Owned: owned};
+    for (const [name, group] of Object.entries(groups)) {
+      const b = attrs(button('', name + ' ' + num.format(group.length)), {'aria-pressed': name === wantFilter});
+      b.onclick = () => { wantFilter = name; drawWants(); };
+      filters.append(b);
+    }
+    page.append(summary, filters);
+    if (!groups[wantFilter].length) page.append(el('p', 'empty', 'No cards match this filter.'));
+    for (const item of groups[wantFilter]) {
+      const row = el('div', 'want-row'), text = el('div'), open = button('want-open', item.name);
+      const detail = item.set.toUpperCase() + ' #' + item.number + (acquired(item) ? ' · ✓ Owned' : ' · Missing');
+      const info = el('div', '', detail);
+      open.onclick = async () => {
+        open.disabled = true;
+        try {
+          const data = await catalogFor(item.set);
+          const g = data.list.find(g => g.card.collector_number === item.number);
+          if (!g) throw new Error();
+          if (open.isConnected && !dialog.open) openCard(g);
+        } catch {
+          info.textContent = detail + ' · Card unavailable. Tap to retry.';
+        } finally {
+          open.disabled = false;
+        }
+      };
+      text.append(open, info);
+      const remove = wantButton(item, true);
+      remove.setAttribute('aria-label', 'Remove ' + item.name + ' ' + detail);
+      row.append(text, priceLine(item.id), remove);
+      page.append(row);
+    }
+  };
+
   const albumCard = (g, list) => {
     const c = g.card, n = c.collector_number, status = g.qty ? num.format(g.qty) + ' owned' : 'Missing';
     const a = attrs(el('a', 'tile album-card ' + (g.qty ? 'owned' : 'missing')), {
@@ -4794,6 +5063,7 @@ const show = D => {
       a.append(art);
       label.append(el('span', '', '○ ' + status));
     }
+    markWant(a, c.set);
     a.append(label, el('div', 'name', c.name));
     return a;
   };
@@ -4833,6 +5103,10 @@ const show = D => {
     $('album-controls').hidden = $('album-summary').hidden = false;
     const draw = () => {
       const area = album.scope === 'main' ? main : list;
+      if (albumArea !== area) {
+        albumArea = area;
+        updateWants();
+      }
       const total = area.length, have = area.filter(g => g.qty).length;
       $('album-progress').textContent = num.format(have) + ' / ' + num.format(total);
       $('album-percent').textContent = albumPercent.format(have / total);
@@ -4872,6 +5146,9 @@ const show = D => {
     draw();
   };
   const renderSets = async id => {
+    albumArea = [];
+    startWants();
+    updateWants();
     const select = $('album-set'), choices = [...albumSets].sort((a, b) => a[1].name.localeCompare(b[1].name));
     const code = id || history.state?.set || (albumSets.has(state.set) ? state.set : album.code || choices[0]?.[0]);
     const set = albumSets.get(code);
@@ -4939,20 +5216,20 @@ const show = D => {
     to.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   };
   // Where the page is: the collection (no address), what it was worth (#value), updating it (#update), the
-  // albums (#sets, #sets/<code>), decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
+  // albums (#sets, #sets/<code>, #wantlist), decks (#decks), a deck (#decks/<id>), the editor (#decks/new, #decks/<id>/edit), or importing a list
   // (#decks/new/import), or About (#about).
   // Going from one to another adds a step to the browser's history, so back returns; the step
   // remembers where it came from.
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return ['value', 'update', 'decks', 'sets', 'about'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
+    return ['value', 'update', 'decks', 'sets', 'wantlist', 'about'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
   };
   let showing = null;
   const paint = () => {
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks', 'wantlist', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
     albumMore?.disconnect();
@@ -4963,7 +5240,7 @@ const show = D => {
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
-    const section = v.startsWith('decks') ? 'decks' : mode === 'sets' || mode === 'about' ? mode : 'collection';
+    const section = mode === 'wantlist' ? 'sets' : v.startsWith('decks') ? 'decks' : mode === 'sets' || mode === 'about' ? mode : 'collection';
     for (const tab of $('tabs').children) {
       if (tab.id === 'tab-' + section) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     }
@@ -4978,6 +5255,10 @@ const show = D => {
     if (mode === 'about') {
       document.title = 'About · Magic collection';
       renderAbout();
+    } else if (mode === 'wantlist') {
+      document.title = 'Wantlist · Magic collection';
+      startWants();
+      drawWants();
     } else if (mode === 'sets') {
       document.title = 'Sets · Magic collection';
       renderSets(v.slice(5).toLowerCase());
@@ -5021,6 +5302,7 @@ const show = D => {
   navTo($('trend'), 'value');
   navTo($('tab-collection'), '');
   navTo($('tab-sets'), 'sets');
+  navTo($('want-link'), 'wantlist');
   navTo($('tab-decks'), 'decks');
   navTo($('tab-about'), 'about');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
@@ -5162,7 +5444,7 @@ const fetchCollection = async token => {
 };
 // Empty cards, while the collection is on its way.
 const wait = () => {
-  if (/^#(decks|sets|update|value)/.test(location.hash)) return;
+  if (/^#(decks|sets|wantlist|update|value)/.test(location.hash)) return;
   const box = el('div', 'grid skel');
   for (let n = 0; n < 12; n++) {
     const tile = el('div', 'tile');

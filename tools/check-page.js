@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `editor` and `update`: all
+// The parts are `look`, `rules`, `mana`, `ideas`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -788,7 +788,7 @@ async function run(browser, label, options, part) {
   const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
   const deckCount = (readCollection(data.collection).decks || []).length;
   const ctx = await browser.newContext({ ...options, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
-  if (part === 'sets') {
+  if (part === 'sets' || part === 'want') {
     data.traffic = [];
     ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
     await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -856,7 +856,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['update', 'value', 'moves', 'price', 'rulings', 'sets'].includes(part)) await page.click('#tab-decks');
+      if (!['update', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -1871,7 +1871,7 @@ async function checkValue(page, label, data, { shot, wide, hash }) {
   const boxes = [['€50.00', 'Mar 1, 2026', '100 cards'], ['€52.50', 'Mar 2, 2026', '+€2.50 from prices', '100 cards'], ['€52.50', 'Mar 3, 2026', '€0.00 from prices', '100 cards'],
     ['€61.00', 'Mar 5, 2026', '−€1.50 from prices', '+€10.00 from cards', '130 cards (30 more)'], ['€58.00', 'Mar 6, 2026', '€0.00 from prices', '−€3.00 from cards', '120 cards (10 fewer)']];
   const size = page.viewportSize(), drawnFor = width => page.setViewportSize({ width, height: size.height }).then(() =>
-    until(w => innerWidth === w && Math.abs(document.querySelector('.plot svg').getAttribute('width') - document.querySelector('.plot').clientWidth) < 1, width));
+    until(w => innerWidth === w && Math.abs(document.querySelector('.plot svg')?.getAttribute('width') - document.querySelector('.plot').clientWidth) < 1, width));
   if (phone) await drawnFor(320);
   // Points at a place in the curve, and says where the line and the box are then.
   const point = async x => {
@@ -2448,6 +2448,141 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   await data.building;
 }
 
+async function checkWants(page, label, data, { shot, wide, hash }) {
+  const { tst } = albumExample();
+  const card = n => tst.cards.find(c => c.collector_number === n);
+  const item = n => ({ set: 'tst', id: card(n).id, name: card(n).name, number: n });
+  const refs = { version: 1, date: '2026-11-23', cards: [
+    [card('1').id, 999, null, null], [card('2').id, null, 220, null],
+    [card('10').id, 115, 900, 123], [card('2a').id, 888, null, null],
+  ] };
+  data.albums = new Map([['docs/sets/tst.json', tst], ['docs/set-prices.json', refs]]);
+  const status = (what, ok) => check(label + ': ' + what, ok);
+  const rows = page.locator('.want-row'), cost = page.locator('#album-cost'), summary = page.locator('.want-summary');
+  const toggle = page.locator('#want-panel button').first(), panel = page.locator('#want-panel');
+  const filter = name => page.locator('#wants .seg button').filter({ hasText: name });
+  const close = async () => { await page.click('#card-close'); await page.waitForTimeout(150); };
+  const tile = n => page.locator('#album-grid [data-number="' + n + '"]');
+  const saved = text => page.waitForFunction(t => {
+    const b = document.querySelector('#want-panel button');
+    return b && !b.disabled && b.textContent.includes(t);
+  }, text);
+  const reload = () => page.getByRole('button', { name: 'Refresh list' }).click();
+  let file = { version: 1, items: [] }, puts = 0, reads = 0, fail = 0, offline = false, invalid = false;
+  // Emulate the private Contents API, including the file revision supplied by a second device.
+  await page.route('**/contents/data/wantlist.json*', async route => {
+    const req = route.request(), headers = { 'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT' };
+    const send = (status, json) => route.fulfill({ status, headers, json });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (offline) return route.abort();
+    const bytes = () => Buffer.from(JSON.stringify(file));
+    if (req.method() === 'GET') {
+      reads++;
+      return send(200, { sha: blobSha(bytes()), encoding: 'base64',
+        content: (invalid ? Buffer.from('{"version":2}') : bytes()).toString('base64') });
+    }
+    puts++;
+    const body = req.postDataJSON();
+    if (req.method() !== 'PUT' || body.branch !== 'master' || !body.sha) return send(400, {});
+    if (fail || body.sha !== blobSha(bytes())) return send(fail || 409, {});
+    file = JSON.parse(Buffer.from(body.content, 'base64').toString());
+    return send(200, { content: { sha: blobSha(bytes()) } });
+  });
+  status('no eager reads', !data.traffic.some(r => /wantlist|set-prices/.test(r.url())));
+  await page.click('#tab-sets');
+  await cost.getByText(/3[.,]35/).waitFor();
+  status('one per missing slot, EUR, foil fallback, omissions and date', /3 unpriced.*1 foil/.test(await cost.innerText())
+    && /2026/.test(await cost.innerText()) && !(await wide()));
+  await page.selectOption('#album-scope', 'main');
+  status('scope changes cost', /2[.,]20.*2 unpriced/.test(await cost.innerText()));
+  await page.selectOption('#album-scope', 'all');
+  await page.fill('#album-q', '#10');
+  status('search leaves estimate alone', /3[.,]35/.test(await cost.innerText()));
+  await tile('10').click();
+  await saved('Add');
+  status('another number of the same card is missing with the exact product link',
+    /Missing/.test(await panel.innerText()) && (await panel.locator('a').getAttribute('href')) === 'https://www.cardmarket.com/en/Magic/Products?idProduct=123');
+  file.items.push(item('2a')); // another client saved the translated slot
+  await toggle.click();
+  await saved('Remove');
+  status('a conflict preserves the other edit and replays just the add', puts === 2 && reads === 2
+    && file.items.map(i => i.number).join(',') === '2a,10' && file.items[1].id === card('10').id);
+  await shot('card');
+  await close();
+  status('grid marks the exact target', /on Wantlist/.test(await tile('10').getAttribute('aria-label')));
+  await page.fill('#album-q', '');
+  await tile('A-1').click();
+  await saved('Add');
+  status('unpriced and no product', /Unpriced/.test(await panel.innerText()) && !(await panel.locator('a').count()));
+  await toggle.click();
+  await saved('Remove');
+  await close();
+  await page.click('#want-link');
+  await rows.first().waitFor();
+  status('list excludes acquired cards from the subtotal', await hash() === '#wantlist' && await rows.count() === 3
+    && /2 missing.*1[.,]15.*1 unpriced/.test(await summary.innerText()) && !(await page.locator('.want-open em').count()));
+  const original = page.viewportSize();
+  for (const width of original.width === 390 ? [320, 375, 390] : [1280]) {
+    await page.setViewportSize({ ...original, width });
+    status('rows and filters fit at ' + width, !(await wide()) && await page.locator('#wants').evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+    await shot('list-' + width);
+  }
+  await filter('Owned').click();
+  status('localized copy acquired by exact number', await rows.count() === 1 && /#2a.*Owned/.test(await rows.innerText()));
+  await rows.locator('.want-open').click();
+  await saved('Remove');
+  status('translated panel still references the catalog ID', /8[.,]88/.test(await panel.innerText()));
+  await toggle.click();
+  await saved('Add');
+  await close();
+  await filter('Missing').click();
+  status('removal survives closing the panel', await rows.count() === 2 && file.items.length === 2);
+  fail = 403;
+  await rows.first().locator('.btn').click();
+  await page.locator('#wants').getByText(/Not saved/).waitFor();
+  status('read-only access retains list', await rows.count() === 2 && file.items.length === 2);
+  fail = 0;
+  offline = true;
+  await reload();
+  await page.locator('#wants').getByText(/Refresh failed/).waitFor();
+  status('offline keeps cached entries readable', await rows.count() === 2 && await rows.first().locator('.btn').isDisabled());
+  offline = false;
+  invalid = true;
+  await reload();
+  await page.locator('#wants').getByText(/Refresh failed/).waitFor();
+  status('unknown schema is protected', await rows.first().locator('.btn').isDisabled());
+  invalid = false;
+  await reload();
+  await page.waitForSelector('.want-row .btn:enabled');
+  const before = puts;
+  fail = 409;
+  await rows.first().locator('.btn').click();
+  await page.locator('#wants').getByText(/Could not confirm/).waitFor();
+  status('bounded conflict retries', puts === before + 3 && file.items.length === 2);
+  fail = 0;
+  await reload();
+  await page.waitForSelector('.want-row .btn:enabled');
+  file.items.push(item('10★'));
+  await rows.filter({ hasText: '#10 ·' }).locator('.btn').click();
+  await page.waitForFunction(() => document.querySelectorAll('.want-row').length === 1);
+  status('concurrent remove preserves the star variant', file.items.length === 2 && file.items.some(i => i.number === '10★'));
+  status('one snapshot and no external credentials, pricing API or marketplace traffic',
+    data.traffic.filter(r => r.url().includes('set-prices')).length === 1 && data.traffic.every(r =>
+      (!r.headers().authorization || new URL(r.url()).origin === 'https://api.github.com') &&
+      !r.url().includes('cardmarket.com') && (!r.url().includes('api.scryfall.com') || r.url().endsWith('/rulings'))));
+  data.albums.delete('docs/set-prices.json');
+  await page.reload();
+  await page.getByText(/Prices unavailable/).first().waitFor();
+  status('cold load at the saved URL without prices', await rows.count() === 2 && await hash() === '#wantlist');
+  data.albums.set('docs/set-prices.json', refs);
+  await page.getByRole('button', { name: 'Retry prices' }).click();
+  await summary.getByText(/2026/).waitFor();
+  status('unknown prices are never shown as zero', /1 unpriced/.test(await summary.innerText()) && !/0[.,]00/.test(await summary.innerText()));
+  await page.click('#tab-collection');
+  status('returns to the collection', await page.isVisible('#list .tile'));
+}
+
 async function checkSets(page, label, data, { shot, wide, hash }) {
   const { tst, big, alt } = albumExample();
   data.albums = new Map([['docs/sets/tst.json', tst], ['docs/sets/big.json', big]]);
@@ -2705,6 +2840,7 @@ const PARTS = {
   moves: { check: checkMoves, made: () => movedCollection().D },
   price: { check: checkPrice, made: () => costsCollection().D },
   rulings: { check: checkRulings, made: rulingsCollection },
+  want: { check: checkWants, made: () => albumExample().D },
   sets: { check: checkSets, made: () => albumExample().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
@@ -2714,7 +2850,7 @@ const PARTS = {
   const browser = await chromium.launch();
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();

@@ -6,6 +6,17 @@ The **Sets** tab shows an album for each set with confirmed copies. Browse by co
 number or filter the album to see which printings you have and which are missing.
 **About** explains what you can do with the collection and where the data comes from.
 
+In **Sets**, open a card and choose **Add to Wantlist**. A star marks it in the album.
+**Wantlist** shows targets across sets, with **Missing** and **Owned** filters. Use
+**Refresh list** to see changes from another device. Saving needs write access to the
+private data repository. The list stays readable with read-only access.
+
+The album estimate covers its selected range, even while searching. Both estimates
+count one copy per missing collector number, including variants, in any language or
+finish. They use weekly Scryfall EUR references, regular first and foil as a fallback.
+Check the date and unpriced count next to a subtotal. Shipping is excluded. Cardmarket
+links open product pages where available. No seller offers are collected.
+
 Search the cards, filter them by set, color, rarity, finish and deck, sort them by value,
 name, set or date, and see them as cards or as a list. The figures at the top filter them
 too: tap a color or a set there. Tap a card to read what it does, to see how its price changed
