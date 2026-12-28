@@ -61,6 +61,15 @@ changes and deletes decks:
   collection that go with it, each with the reason and a button that adds it: those that share
   something with the commander or the deck, those that many Commander decks play, and lands.
   For a Commander deck without a commander, they are cards that can be one.
+- **Build around** lets you pick a core card already in the main deck, command zone
+  or companion slot. In Commander choose your commander first. Suggestions match
+  rules text and creature types in either direction. Review the cards together
+  before adding one with **+**. Only **Save deck** writes the deck to GitHub.
+- **Free copies only** hides cards needed elsewhere when none are left for you.
+  **Deck check** counts confirmed copies across languages and finishes, including
+  demand from the sideboard. It separates missing copies from those you would
+  need to move from another active deck. Expand it to review printings and
+  optionally show available Cardmarket product links. Nothing goes into Wantlist.
 - **Statistics**, on a deck, are its mana curve, its average mana value, how many lands it has
   beside how many such decks usually have, and how much its cards need each color beside how
   many of its lands make it. Tap a bar or a color to see its cards. The editor shows them too,
