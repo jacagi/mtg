@@ -156,7 +156,7 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
       ctx.fillRect(0, 1200, c.width, 160);
       ctx.fillStyle = 'white';
       ctx.fillText('MSH', 62, 1314);
-      ctx.fillText('C 0253a', 62, 1290);
+      ctx.fillText('L 0253a', 62, 1290);
       return [png, other, c.toDataURL().split(',')[1]];
     });
     await click('Use camera');
