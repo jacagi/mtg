@@ -772,6 +772,26 @@ main{padding-block:0 56px;min-height:55vh}
 .scan-fields label{font-size:14px;font-weight:600}
 .scan-fields label:first-child{grid-column:1/-1}
 .scan-fields input{width:100%;min-width:0;font-size:16px;display:block;margin-top:4px}
+.scan-batch{max-width:720px;margin:0 auto 56px;overflow-wrap:anywhere}
+.scan-batch .btn{min-height:44px}
+.scan-batch .hint{margin:6px 0 12px}
+.scan-summary{background:var(--panel);padding:16px;border-radius:14px;margin:16px 0}
+.scan-summary strong{display:block;font-size:19px}
+.scan-entry{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:12px;padding-block:16px;border-top:1px solid var(--line)}
+.scan-entry .art{width:64px;align-self:start}
+.scan-entry .art .frame{font-size:9px;gap:3px;padding:4px}
+.scan-entry .fart{font-size:12px}
+.scan-entry .acts{grid-column:1/-1;align-items:center;gap:8px}
+.scan-entry .btn{padding-inline:11px}
+@media(max-width:379px){
+  .scan-entry .acts{display:grid;grid-template-columns:44px 1fr 1fr 44px}
+  .scan-entry .btn:not(.step),.scan-entry output{grid-column:span 2}
+}
+.scan-entry .step{width:44px;font-size:20px}
+.scan-entry output{min-width:2ch;text-align:center;font-weight:700}
+.scan-entry small{display:block;color:var(--muted);margin-top:4px}
+.scan-edit{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+@media(min-width:700px){.scan-entry{grid-template-columns:64px 1fr auto}.scan-entry .acts{grid-column:3}}
 .scan-result{overflow-wrap:anywhere}
 .scan-result:not(:empty){margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .scan-result .btn{width:100%;margin-top:6px;padding-block:9px}
@@ -4071,7 +4091,7 @@ const show = D => {
     right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
     left.append(status, box, input);
     page.append(left, right);
-    const scan = el('a', 'btn', 'Scan a card · MSH');
+    const scan = el('a', 'btn', 'Scan a card · MSH' + (batch.size ? ' · Resume batch' : ''));
     navTo(scan, 'scan');
     $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.', scan), page);
     start();
@@ -4080,14 +4100,16 @@ const show = D => {
     if (file) read(file);
   };
 
-  // Single-card preview. Only the explicit catalog read uses GitHub. Keep the
-  // original photo, pixels, OCR output and selection within this view's lifetime.
+  // Confirmed printings live only in this page's memory. Navigating within
+  // the app keeps the batch, but never keeps the camera, photo or reader.
+  const batch = new Map();
+  const warnBatch = e => { e.preventDefault(); e.returnValue = true; };
   let leaveScan;
   const scanNumber = raw => raw.trim().replace(/^#\s*/, '').replace(/^0+(?=\d)/, '').toLowerCase();
   const scanFields = (title, number, code) => {
-    const n = number.toUpperCase().trim().match(/^(?:[CURMPST]\s*)?([0-9O]{3,4}[A-Z★]?)$/);
+    const n = number.toUpperCase().trim().match(/^(?:[CURMPSTL]\s*)?([0-9O]{3,4})([A-Z★]?)$/);
     const set = code.toUpperCase().trim().match(/^([A-Z0-9]{2,6})(?:\s|[•·★]|$)/);
-    return {name: title.trim().replace(/\s+/g, ' '), number: n ? scanNumber(n[1].replace(/O/g, '0')) : '', code: set?.[1] || ''};
+    return {name: title.trim().replace(/\s+/g, ' '), number: n ? scanNumber(n[1].replace(/O/g, '0') + n[2]) : '', code: set?.[1] || ''};
   };
   const scanMatch = (list, fields) => {
     const code = fields.code.trim().toUpperCase(), n = scanNumber(fields.number), name = fold(fields.name);
@@ -4111,7 +4133,7 @@ const show = D => {
   const scanReader = () => {
     const base = new URL('ocr/6.0.1/', location.href).href;
     const worker = new Worker(base + 'worker.min.js');
-    let id = 0, cancel, stopped = false;
+    let id = 0, cancel, stopped = false, initialized = false;
     const run = (action, payload) => new Promise((resolve, reject) => {
       if (stopped) return reject(new Error('Reader stopped'));
       const jobId = String(++id);
@@ -4128,9 +4150,12 @@ const show = D => {
     return {
       stop() { stopped = true; worker.terminate(); cancel?.(); },
       async read(strips) {
-        await run('load', {options: {corePath: base + 'core.js', lstmOnly: true}});
-        await run('loadLanguage', {langs: 'eng', options: {langPath: base, cacheMethod: 'none', gzip: true}});
-        await run('initialize', {langs: 'eng', oem: 1, config: {}});
+        if (!initialized) {
+          await run('load', {options: {corePath: base + 'core.js', lstmOnly: true}});
+          await run('loadLanguage', {langs: 'eng', options: {langPath: base, cacheMethod: 'none', gzip: true}});
+          await run('initialize', {langs: 'eng', oem: 1, config: {}});
+          initialized = true;
+        }
         const result = [];
         for (const [canvas, letters] of strips) {
           const png = await new Promise(resolve => canvas.toBlob(resolve));
@@ -4177,20 +4202,30 @@ const show = D => {
     const tip = el('p', 'hint', 'Correct any field or search manually. A name can have several versions.');
     right.append(title, tip, form, check, result);
     page.append(left, right);
+    const review = btn('Review batch'), panel = attrs(el('div', 'scan-batch'), {id: 'scan-batch'});
     const heading = pageHead('Scan a card', backTo('Update', 'update'),
-      'Experimental · Marvel Super Heroes (MSH) only. Photos stay on this device. Nothing is added to your collection.');
-    $('results').replaceChildren(heading, page);
+      'Marvel Super Heroes · Photos stay here. Your batch lasts until reload and never changes the collection.', review);
+    const editBar = el('div', 'scan-edit'), editLabel = el('b'), cancelEdit = btn('Cancel replacement');
+    editBar.append(editLabel, cancelEdit);
+    panel.hidden = editBar.hidden = true;
+    $('results').replaceChildren(heading, editBar, page, panel);
+    let editing, idleTimer, reading = false;
     let generation = 0, stream, source, reader, turn = 0, x = 0, y = 0, drag;
     const live = id => generation === id && page.isConnected;
     const stopCamera = () => {
       stream?.getTracks().forEach(track => track.stop());
       video.srcObject = stream = null;
     };
+    const stopReader = () => {
+      clearTimeout(idleTimer);
+      reader?.stop();
+      reader = null;
+      reading = false;
+    };
     const release = () => {
       generation++;
       stopCamera();
-      reader?.stop();
-      reader = null;
+      if (reading) stopReader();
       source?.close?.();
       source = drag = null;
       canvas.width = canvas.height = 0;
@@ -4215,14 +4250,126 @@ const show = D => {
       status.textContent = msg;
     };
     reset();
+    // The review and capture views are mutually exclusive. A correction
+    // replaces one copy only after the new printing has been reviewed.
+    const total = () => [...batch.values()].reduce((sum, row) => sum + row.qty, 0);
+    const countBatch = () => {
+      review.textContent = 'Review batch · ' + counted(total(), 'card');
+      review.hidden = !batch.size || !!editing;
+      if (batch.size) window.addEventListener('beforeunload', warnBatch);
+      else window.removeEventListener('beforeunload', warnBatch);
+    };
+    const drawSummary = summary => {
+      let priced = 0, cents = 0;
+      for (const {card, qty} of batch.values()) {
+        const ref = references?.prices.get(card.id);
+        if (ref?.amount) {
+          priced += qty;
+          cents += qty * ref.amount;
+        }
+      }
+      summary.replaceChildren();
+      const count = total();
+      summary.append(el('strong', '', counted(count, 'card') + ' · ' + counted(batch.size, 'printing')));
+      if (!count) return;
+      if (references) {
+        const value = priced ? (priced < count ? 'Subtotal ' : '≈ ') + eur.format(cents / 100) : 'Value unknown';
+        summary.append(el('p', '', value + ' · ' + priced + ' of ' + count + ' priced'),
+          el('div', 'hint', priceDate() + ' · Weekly EUR reference per copy. Regular price first, foil only when indicated. Finish and condition are unknown.'));
+      } else {
+        summary.append(el('p', '', loadingPrices ? 'Loading weekly prices…' : 'Prices unavailable. Value unknown.'));
+        if (priceError) {
+          const retryPrices = btn('Retry prices');
+          retryPrices.onclick = () => { loadReferences(); drawBatch(); };
+          summary.append(retryPrices);
+        }
+      }
+    };
+    const drawBatch = () => {
+      if (panel.hidden) return;
+      const next = btn('Scan another', 'primary'), clear = btn('Clear batch');
+      const buttons = el('div', 'acts'), summary = attrs(el('div', 'scan-summary'), {role: 'status'});
+      buttons.append(next, clear);
+      clear.disabled = !batch.size;
+      next.onclick = () => startCard();
+      clear.onclick = () => {
+        if (!window.confirm('Discard this batch of ' + counted(total(), 'card') + '?')) return;
+        batch.clear();
+        stopReader();
+        startCard();
+      };
+      panel.replaceChildren(pageHead('Review batch', null,
+        'Marvel Super Heroes · Temporary preview. Reloading or closing the page clears it. Nothing is saved to your collection.'), buttons, summary);
+      for (const row of batch.values()) {
+        const {card, qty} = row, n = card.collector_number;
+        const ref = references?.prices.get(card.id);
+        const entry = el('div', 'scan-entry'), info = el('div'), controls = el('div', 'acts');
+        const minus = btn('−', 'step'), plus = btn('+', 'step'), redo = btn('Rescan one'), drop = btn('Remove');
+        const detail = ref?.amount ? eur.format(ref.amount / 100) + ' each' + (ref.foil ? ' · foil reference' : '')
+          : loadingPrices ? 'Checking price…' : 'Price unknown';
+        info.append(el('b', '', card.name), el('small', '', 'MSH #' + n), el('small', '', detail));
+        minus.disabled = qty === 1;
+        minus.setAttribute('aria-label', 'One fewer #' + n);
+        plus.setAttribute('aria-label', 'One more #' + n);
+        const amount = el('output', '', String(qty));
+        const adjustQty = delta => {
+          row.qty += delta;
+          amount.textContent = String(row.qty);
+          minus.disabled = row.qty === 1;
+          countBatch();
+          drawSummary(summary);
+        };
+        minus.onclick = () => adjustQty(-1);
+        plus.onclick = () => adjustQty(1);
+        redo.onclick = () => startCard(row);
+        drop.onclick = () => {
+          if (!window.confirm('Remove ' + (row.qty === 1 ? 'one copy' : row.qty + ' copies') + ' of #' + n + ' from the batch?')) return;
+          batch.delete(n);
+          refreshBatch();
+        };
+        controls.append(minus, amount, plus, redo, drop);
+        entry.append(art(card, true), info, controls);
+        panel.append(entry);
+      }
+      drawSummary(summary);
+    };
+    const refreshBatch = () => { countBatch(); drawBatch(); };
+    const startCard = row => {
+      editing = row;
+      panel.hidden = true;
+      panel.replaceChildren();
+      heading.hidden = page.hidden = false;
+      editBar.hidden = !row;
+      if (row) editLabel.textContent = 'Replacing one copy of MSH #' + row.card.collector_number + ' · ' + row.card.name;
+      reset();
+      countBatch();
+      window.scrollTo(0, 0);
+    };
+    const showBatch = () => {
+      if (editing || source || stream || (!check.hidden && (check.disabled || name.value || number.value || code.value))) {
+        if (!window.confirm('Discard the current reading? Confirmed copies will stay in the batch.')) return;
+      }
+      editing = null;
+      reset();
+      heading.hidden = page.hidden = editBar.hidden = true;
+      panel.hidden = false;
+      if (!references && !priceError) loadReferences();
+      refreshBatch();
+      window.scrollTo(0, 0);
+    };
+    panel.addEventListener('pricesready', drawBatch);
+    cancelEdit.onclick = review.onclick = showBatch;
+    countBatch();
     const pause = () => {
-      if (source || stream || reader || check.disabled && !check.hidden) reset('Paused. Try again when ready.');
+      stopReader();
+      if (source || stream || check.disabled && !check.hidden) reset('Paused. Try again when ready.');
     };
     const visibility = () => { if (document.hidden) pause(); };
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', pause);
     leaveScan = () => {
       release();
+      stopReader();
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', pause);
       leaveScan = null;
@@ -4357,13 +4504,41 @@ const show = D => {
             result.replaceChildren(item);
             if (variants.length > 1) result.append(el('p', 'hint', 'Other numbers for this name · ' + variants.filter(n => n !== '#' + c.collector_number).join(', ')));
             result.append(el('p', 'hint', 'Compare the art and number. Finish and condition are not assessed.'), confirm);
+            const n = c.collector_number, existing = batch.get(n);
+            if (editing) confirm.textContent = 'Replace one #' + editing.card.collector_number + ' with #' + n;
+            if (existing && existing !== editing) {
+              const warning = el('b', '', 'Already in batch · ' + existing.qty + ' × #' + n + '. Is this a separate copy?');
+              result.insertBefore(warning, confirm);
+              if (!editing) {
+                confirm.textContent = 'Add another copy';
+                const skip = btn('Skip this reading');
+                skip.onclick = () => startCard();
+                result.append(skip);
+              }
+            } else if (!editing) {
+              result.insertBefore(el('p', 'hint', 'Confirm to add one copy to this temporary batch.'), confirm);
+            }
             confirm.onclick = () => {
+              if (!live(id)) return;
+              if (!editing || editing !== existing) {
+                if (editing && --editing.qty === 0) batch.delete(editing.card.collector_number);
+                if (existing) existing.qty++;
+                else batch.set(n, {card: c, qty: 1});
+              }
+              const replaced = !!editing;
+              editing = null;
+              editBar.hidden = true;
+              countBatch();
               release();
               mode('done');
               status.textContent = '';
-              const again = btn('Scan another');
-              again.onclick = () => reset();
-              result.append(item, el('p', '', 'Preview confirmed. Nothing saved.'), again);
+              const again = btn('Scan another'), next = btn('Next with camera', 'primary'), see = btn('View batch');
+              again.onclick = () => startCard();
+              next.onclick = () => camera.click();
+              see.onclick = showBatch;
+              result.append(item, el('p', '', (replaced ? 'Replacement confirmed. ' : 'Preview confirmed. ')
+                + counted(total(), 'card') + ' in batch. Nothing saved.'), next, again, see);
+              right.scrollIntoView({block: 'start'});
             };
           };
           if (matches.length === 1) show(matches[0]);
@@ -4404,16 +4579,19 @@ const show = D => {
       return crop;
     };
     read.onclick = async () => {
+      if (reading || !source) return;
+      reading = true;
+      clearTimeout(idleTimer);
       changed();
       const id = generation;
       name.value = code.value = number.value = '';
       mode('reading');
-      status.textContent = 'Reading locally… First use downloads the English reader (about 7 MB).';
+      status.textContent = reader ? 'Reading locally…' : 'Reading locally… First use downloads the English reader (about 7 MB).';
       try {
-        reader = scanReader();
+        reader ||= scanReader();
         const fields = await reader.read([
           [strip(.073, .052, .74, .046, false), ''],
-          [strip(.057, .932, .115, .020, true), '0123456789CURMPST'],
+          [strip(.057, .932, .115, .020, true), '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz★'],
           [strip(.057, .952, .066, .019, true), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
         ]);
         if (!live(id)) return;
@@ -4422,12 +4600,15 @@ const show = D => {
         code.value = fields.code;
         status.textContent = 'Check the reading below. You can adjust the frame and read again.';
       } catch {
-        if (live(id)) status.textContent = 'Reader unavailable. Read the card manually or try again.';
+        if (live(id)) {
+          stopReader();
+          status.textContent = 'Reader unavailable. Read the card manually or try again.';
+        }
         return;
       } finally {
         if (live(id)) {
-          reader?.stop();
-          reader = null;
+          reading = false;
+          if (reader) idleTimer = setTimeout(stopReader, 90000);
           mode('adjust');
         }
       }
@@ -5487,6 +5668,7 @@ const show = D => {
       loadingPrices = false;
       updateWants();
       $('deck-stock')?.dispatchEvent(new Event('pricesready'));
+      $('scan-batch')?.dispatchEvent(new Event('pricesready'));
     }
   };
   const startWants = () => {
