@@ -142,11 +142,13 @@ it works for the owner ("Updating the collection").
   their IDs (`filesNow`), and not with collection.js, which may be older. It compares by name,
   and then by printing, finish, language and condition (`changesOf`), whose names differ
   between the apps (`langKeys`, `wear`). An export here is checked to be replaced if the new
-  one has at least half of its cards. The visitor can change that.
+  one has at least half of its cards. Manual supplements and scanner batches
+  are excluded from preselection. The visitor can change ordinary replacements.
 - **Saving.** `commit` puts all the changes in one commit, through GitHub's Git database API:
   the new files, a tree with them, the commit, and the branch moved to it. If the branch moved
   meanwhile, GitHub turns that down (422), and `commit` starts again on top, four times at
-  most. The export is saved byte for byte. If the exports there are no longer the ones that
+  most for ordinary updates. Scanner commits and imports with scanner sources
+  instead require their reviewed parent. The export is saved byte for byte. If the exports there are no longer the ones that
   the page showed, it shows the changes again instead of saving.
 - **Prices.** `data/refresh.txt` asks mtg-data's build to get every card again. The page writes
   it with each export, or alone from "Update the prices", but only when the prices are from
@@ -407,9 +409,9 @@ the verified files in `ocr/6.0.1/` with GitHub Pages after each push to `master`
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
 don't use SVG icons: redraw them if it changes.
 
-### Temporary MSH scan batch
+### MSH batch review and optional save
 
-`#scan` is a read-only route reached from Update. Keep the MSH catalog entry
+Open `#scan` from Update. Preview is read-only. Keep the MSH catalog entry
 separate from the copy shown in Sets so a translated printing cannot change the
 match. Keep suffixes, reject conflicting evidence, and let the user choose between
 duplicate names. Never trust OCR to determine finish, condition or ownership.
@@ -430,12 +432,42 @@ Keep the confirmed batch inside `show` only. Group by exact MSH collector number
 and copy count. A repeated printing requires a deliberate extra copy. A replacement
 moves one copy only after confirmation. Switching views keeps confirmed rows in
 this tab. Reload or tab eviction loses them even if the browser skips the unload
-warning. Never put them in storage, URLs, logs or a write request.
+warning. Never put drafts in storage, URLs or logs. Only the explicitly reviewed
+CSV may leave the page for the private repository. Keep OCR output and pixels out
+of every request.
 
 Opening Review batch reuses the existing `loadReferences` cache and prices by
 catalog ID. Multiply positive EUR cents by quantity, show the date and priced
 copy count, and label a foil fallback. With incomplete coverage show a subtotal,
-or unknown if there are no priced copies. Keep price failures retryable.
+or unknown if there are no priced copies. At the final review use only the
+selected finish and report missing prices. Never infer a purchase price.
+
+**Write boundary.** Keep every group blank until the user chooses language,
+finish and condition. Require the total for each printing to match the batch.
+Compare the catalog IDs and numbers with the current Git tree and verify that
+the built collection lists every source at its current blob SHA. Only the final
+confirmation writes an additive `data/raw/scan_<uuid>.csv`. Keep the UUID column
+so the Python reader can distinguish two legitimate identical batches. Its
+Scryfall ID identifies the catalog printing. The existing build can localize it
+from the explicit language. Do not set purchase or account fields.
+
+**Recovery.** Before publishing the commit, record only filename, blob SHA,
+parent and commit in `mtg-collection.scan-pending`. If the ref update loses its
+reply, compare those IDs against GitHub. Retry only an unchanged, verified
+single-file addition with the original parent. No force or automatic rebase.
+With a different blob at the same path, stop and inspect the source history.
+After a verified save, the existing build watcher checks the source SHA.
+An overdue build needs investigation, never another batch. See README for undo.
+
+**CSV imports.** Never offer scanner files as ordinary replacements. Manual
+supplements start unchecked. Exclude renamed scanner exports, reject unreadable
+or modified scanner schemas, and ask about possible overlaps separately. Match
+by exact printing and copy details. A missing or conflicting identifier cannot
+justify retiring a scan. One incoming copy covers at most one scanned copy, even
+across several files. Explicit zero keeps all copies. In one non-forced commit,
+write the original export bytes and the reviewed remaining rows or remove fully
+transferred files. Any head change with active scan sources requires re-review.
+Remind users to reload older clients and avoid direct uploads to raw. Keep price failures retryable.
 
 For a check using Playwright Chromium, stage a fresh directory outside the checkout.
 
@@ -473,11 +505,12 @@ a missing price where available. Lock the phone during a capture, return and
 check that the camera stopped and confirmed rows remain if the tab survived.
 Time matched images with a new worker and a reused worker separately.
 
-Require a correct final tally, no silent additions, and no photo or credential
-leak before considering phase 3. Reconciliation and inventory writes need separate
-approval and a design that compares a fresh inventory with each source, resolves
-duplicates and asks for explicit review of the printing, quantity, language,
-finish and condition before a conflict-checked save.
+Require a correct final tally, no silent additions and no photo or credential
+leak. Stop the physical trial at Review addition. Exercise writes only against
+the mocked GitHub API with `node tools/check-page.js <mtg-data> <screenshots> batch`.
+This check uses temporary synthetic exports, the real offline Python build,
+a second browser page, stale heads and dropped replies on either side of the
+ref update. Keep screenshots outside both repositories.
 
 ## Do the work yourself
 
