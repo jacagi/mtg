@@ -756,6 +756,8 @@ main{padding-block:0 56px;min-height:55vh}
 .scanner section{min-width:0;scroll-margin-top:112px}
 .scanner section+section{border-radius:16px;padding:18px;background:var(--panel);align-self:start}
 .scanner h2{margin:0}
+.scan-set{display:block;margin-bottom:16px;font-size:14px;font-weight:600}
+.scan-set select{display:block;width:100%;min-height:44px;font-size:16px;margin-top:5px}
 .scanner .hint{margin:9px 0 12px}
 .scanner .btn{min-height:44px;overflow-wrap:anywhere}
 .scanner .acts .btn{flex:auto}
@@ -806,7 +808,8 @@ main{padding-block:0 56px;min-height:55vh}
 .scan-result{overflow-wrap:anywhere}
 .scan-result:not(:empty){margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .scan-result .btn{width:100%;margin-top:6px;padding-block:9px}
-.scan-item .art{width:42%;flex:none}
+.scan-item>.art,.scan-item>.pic{width:42%;flex:none}
+.scan-item .pic .btn{padding-inline:4px;white-space:normal}
 .scan-item .frame{font-size:11px}
 .scan-item .fart{font-size:14px}
 .scan-item>div+div{min-width:0;font-size:14px}
@@ -3853,7 +3856,7 @@ const show = D => {
       const detail = Number.isSafeInteger(qty) && /^[1-9]\d*$/.test(get('qty'))
         && ROW.finish.some(k => row.has(k) && row.get(k) != null)
         && /^(|0|1|true|false|y|n|yes|no|foil|non[- ]?foil|normal|regular|etched|etched foil)$/i.test(get('finish'))
-        && (!row.get('scryfallid') || UUID.test(row.get('scryfallid')));
+        && ['scryfallid', 'scryfallcardid'].every(k => !row.get(k) || String(row.get(k)).toLowerCase() === id);
       return (name || id) && qty > 0 && {name, id, qty, detail, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
         finish: finishOf(get('finish')), lang: get('lang'), condition: get('condition'), binder: get('binder') || around.binder || '', kind: get('kind').toLowerCase() || around.kind || ''};
     });
@@ -3912,10 +3915,10 @@ const show = D => {
   const scanCSV = (path, rows) => {
     const quote = v => '"' + String(v).replace(/"/g, '""') + '"';
     const header = 'Quantity,Name,Set Code,Collector Number,Scryfall ID,Language,Finish,Condition,Scan Batch\n';
-    return header + rows.map(c => [c.qty, c.name, 'msh', c.number, c.id, c.lang, c.finish, c.condition,
+    return header + rows.map(c => [c.qty, c.name, c.set, c.number, c.id, c.lang, c.finish, c.condition,
       path.slice(RAW.length + 5, -4)].map(quote).join(',') + '\n').join('');
   };
-  const validScan = c => c.name && c.set === 'msh' && c.number && UUID.test(c.id)
+  const validScan = c => c.name && SET.test(c.set) && c.number && UUID.test(c.id)
     && Number.isSafeInteger(c.qty) && c.qty > 0 && scanLanguages.includes(c.lang)
     && Object.hasOwn(FINISH, c.finish) && scanConditions.includes(c.condition);
   const readSource = async ([path, sha]) => {
@@ -3933,39 +3936,48 @@ const show = D => {
       goodlightlyplayed: 'lightlyplayed', mp: 'moderatelyplayed', pl: 'played', hp: 'heavilyplayed',
       po: 'poor', dmg: 'damaged'})[key] || key;
   };
-  const scanKey = c => [c.number, c.finish, langKeys[squash(c.lang)] || squash(c.lang), normalizedWear(c.condition)].join('|');
-  // The same physical copy cannot be claimed by two batches. Only a fully
-  // identified row contributes capacity. Uncertain rows require review too.
+  const printingKey = c => JSON.stringify([c.set, c.collector_number ?? c.number, c.id]);
+  const scanKey = c => JSON.stringify([printingKey(c), c.finish, langKeys[squash(c.lang)] || squash(c.lang), normalizedWear(c.condition)]);
+  // An export without IDs can identify a unique scanned slot. Never resolve a
+  // conflicting ID, a translated ID or an ambiguous slot just by name/number.
   const reconcile = (sources, incoming, changed) => {
     const area = el('section', 'reconcile'), choices = [], limits = new Map();
     const scans = sources.filter(s => s.scan), scanned = scans.flatMap(s => s.cards);
-    const byId = new Map(scanned.map(c => [c.id, c.number]));
-    const uncertain = new Set(), possible = new Set();
-    for (const c of incoming) {
-      const idNumber = byId.get(c.id), local = cards.get(c.id);
-      const known = idNumber || (local?.set === 'msh' && local.collector_number);
-      if (c.set && c.set !== 'msh' && !known) continue;
-      const n = known || (c.set === 'msh' && c.number);
-      if (!n) { uncertain.add('*'); continue; }
-      possible.add(scanNumber(n));
-      if ((c.set && c.set !== 'msh') || (c.number && c.number !== n) || (c.id && !known)
-          || !c.detail || !c.lang || !c.condition) {
-        uncertain.add(scanNumber(n));
-        if (c.number) uncertain.add(scanNumber(c.number));
+    const bySlot = new Map(), byId = new Map(), possible = new Set(), approximate = new Set();
+    const nearby = c => c.set + '/' + scanNumber(c.number);
+    for (const c of scanned) {
+      const slot = slotKey(c);
+      if (!bySlot.has(slot)) bySlot.set(slot, new Set());
+      bySlot.get(slot).add(c.id);
+      if (byId.has(c.id) && byId.get(c.id) !== slot) byId.set(c.id, null);
+      else byId.set(c.id, slot);
+    }
+    for (const c of scanned.length ? incoming : []) {
+      const slot = slotKey(c), ids = bySlot.get(slot);
+      const local = cards.get(c.id);
+      if (local) possible.add(slotKey({set: local.set, number: local.collector_number}));
+      if (byId.has(c.id)) possible.add(byId.get(c.id) || '*');
+      if (!c.set || !c.number) {
+        possible.add(c.set ? c.set + '/' : '*');
         continue;
       }
-      if (c.kind === 'list') continue;
-      const key = scanKey({...c, number: n});
+      possible.add(slot);
+      // Padded numbers and case changes warrant a warning, never a transfer.
+      if (!ids) { approximate.add(nearby(c)); continue; }
+      const id = c.id || (ids.size === 1 && [...ids][0]);
+      if (!id || byId.get(id) !== slot || !c.detail || !c.lang || !c.condition || c.kind === 'list') continue;
+      const key = scanKey({...c, id});
       limits.set(key, (limits.get(key) || 0) + c.qty);
     }
     for (const source of scans) {
       for (const c of source.cards) {
-        const n = scanNumber(c.number), key = scanKey(c), max = Math.min(c.qty, limits.get(key) || 0);
-        if (!possible.has(n) && !uncertain.has(n) && !uncertain.has('*')) continue;
+        const key = scanKey(c), max = Math.min(c.qty, limits.get(key) || 0);
+        if (!possible.has(slotKey(c)) && !approximate.has(nearby(c))
+            && !possible.has(c.set + '/') && !possible.has('*')) continue;
         const label = el('label', 'transfer'), input = attrs(el('input'), {type: 'text', inputmode: 'numeric',
           autocomplete: 'off', placeholder: '0–' + max});
-        label.append(el('b', '', c.name + ' · MSH #' + c.number),
-          el('small', '', source.path.slice(RAW.length)),
+        label.append(el('b', '', c.name + ' · ' + c.set.toUpperCase() + ' #' + c.number),
+          el('small', '', source.path.slice(RAW.length)), el('small', '', 'Catalog ID · ' + c.id),
           el('span', '', c.qty + ' × ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
           el('span', '', max ? 'Already included in this export (0–' + max + ')' : 'No verified match. Enter 0 only if these copies are separate.'),
           input);
@@ -4137,6 +4149,7 @@ const show = D => {
       const olds = sources.filter(o => !o.scan), scans = sources.filter(o => o.scan);
       const transfers = reconcile(scans, fresh.cards, () => show());
       const mine = new Set(fresh.cards.map(nameKey)), total = totalOf(fresh.cards);
+      const incomingSets = new Set(fresh.cards.map(c => c.set).filter(Boolean));
       const shared = list => new Set(list.map(nameKey).filter(k => mine.has(k))).size, names = list => new Set(list.map(nameKey)).size;
       const what = el('div', 'files'), text = el('div'), from = el('fieldset'), hint = el('p', 'hint'), result = el('div', 'result'), sum = el('p', 'sum'), rest = el('div');
       sum.setAttribute('aria-live', 'polite');
@@ -4146,8 +4159,10 @@ const show = D => {
       from.append(el('legend', '', olds.length > 1 ? 'Which exports does it replace?' : 'Does it replace the one from before?'));
       for (const o of olds) {
         const label = el('label'), box = el('input'), t = el('span');
-        // One that has at least half of its cards is a newer version of it.
-        Object.assign(box, {type: 'checkbox', checked: !manualFile(o.path) && shared(o.cards) >= names(o.cards) / 2});
+        // During scan reconciliation a same-name reprint must not preselect
+        // an export from a different set for removal.
+        const covered = !scans.length || o.cards.every(c => incomingSets.has(c.set));
+        Object.assign(box, {type: 'checkbox', checked: !manualFile(o.path) && covered && shared(o.cards) >= names(o.cards) / 2});
         box.addEventListener('change', () => show());
         t.append(el('b', '', bare(o.path)), ' ' + counted(totalOf(o.cards), 'card'));
         label.append(box, t);
@@ -4245,7 +4260,7 @@ const show = D => {
     right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
     left.append(status, box, input);
     page.append(left, right);
-    const scan = el('a', 'btn', 'Scan a card · MSH' + (receipt() ? ' · Check save' : batch.size ? ' · Resume batch' : ''));
+    const scan = el('a', 'btn', 'Scan a card' + (receipt() ? ' · Check save' : batch.size ? ' · Resume batch' : ''));
     navTo(scan, 'scan');
     $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.', scan), page);
     start();
@@ -4257,29 +4272,44 @@ const show = D => {
   // Confirmed printings live only in this page's memory. Navigating within
   // the app keeps the batch, but never keeps the camera, photo or reader.
   const batch = new Map();
+  let scanSet = '', scanIndex;
+  // Directory metadata includes dormant catalogs. Use the album index for
+  // labels and for local previews. Never request a file named by OCR text.
+  const indexedSets = async () => {
+    if (LOCAL) return [...albumSets.keys()];
+    if (!scanIndex) scanIndex = api('GET', 'contents/docs/sets?ref=master').then(files => {
+      const codes = files.filter(f => f.type === 'file' && /^[a-z0-9]{2,6}\.json$/.test(f.name))
+        .map(f => f.name.slice(0, -5));
+      if (!codes.length) throw new Error();
+      return codes;
+    }).catch(e => { scanIndex = null; throw e; });
+    return scanIndex;
+  };
+  const orderedBatch = () => [...batch.values()].sort((a, b) => a.card.set.localeCompare(b.card.set)
+    || natural.compare(a.card.collector_number, b.card.collector_number));
   const warnBatch = e => { e.preventDefault(); e.returnValue = true; };
   let leaveScan;
   const scanNumber = raw => raw.trim().replace(/^#\s*/, '').replace(/^0+(?=\d)/, '').toLowerCase();
   const scanFields = (title, number, code) => {
-    const n = number.toUpperCase().trim().match(/^(?:[CURMPSTL]\s*)?([0-9O]{3,4})([A-Z★]?)$/);
+    const n = number.toUpperCase().trim().match(/^(?:[CURMPSTL]\s*)?([0-9O]{3,4})([A-Z★†Φ]?)$/);
     const set = code.toUpperCase().trim().match(/^([A-Z0-9]{2,6})(?:\s|[•·★]|$)/);
     return {name: title.trim().replace(/\s+/g, ' '), number: n ? scanNumber(n[1].replace(/O/g, '0') + n[2]) : '', code: set?.[1] || ''};
   };
-  const scanMatch = (list, fields) => {
+  const scanMatch = (list, fields, label) => {
     const code = fields.code.trim().toUpperCase(), n = scanNumber(fields.number), name = fold(fields.name);
-    if (code && code !== 'MSH') return {message: 'Only MSH is supported. Check the set code.'};
     if ((fields.number.trim() && !n) || (fields.name.trim() && !name))
       return {message: 'Check the name and collector number or clear the unreadable field.'};
     if (!n && !name) return {message: 'Enter a collector number or card name.'};
-    const names = c => [c.name, c.printed_name, ...c.name.split(' // ')].filter(Boolean).map(fold);
+    const names = c => [c.name, c.printed_name, ...c.name.split(' // '),
+      ...(c.faces || []).flatMap(f => [f.name, f.printed_name])].filter(Boolean).map(fold);
     let matches = list.filter(c => !n || scanNumber(c.collector_number) === n);
-    if (!matches.length) return {message: 'Number not found in MSH. Check the digits and any suffix.'};
+    if (!matches.length) return {message: 'Number not found in ' + label + '. Check the digits and any suffix.'};
     const exact = matches.filter(c => names(c).includes(name));
     if (n && name && !exact.length) return {message: 'Name and number disagree. Correct one or clear the name to check the number.'};
     if (exact.length) matches = exact;
     else if (!n) matches = name.length < 3 ? [] : matches.filter(c => names(c).some(s => s.includes(name)));
     if (!matches.length) return {message: 'No match. Try the printed number or at least three letters.'};
-    return {matches, strong: code === 'MSH' && !!n && !!name && exact.length === 1};
+    return {matches, strong: code === label && !!n && !!name && exact.length === 1};
   };
 
   // Tesseract.js 6.0.1 worker protocol. No vendor script runs in the page
@@ -4377,16 +4407,28 @@ const show = D => {
   };
   // The cached album may predate a catalog correction. Check the exact
   // printing against the same Git snapshot used for the final commit.
+  const validCatalog = (data, code) => {
+    if (data.version !== 1 || data.code !== code || !Array.isArray(data.cards) || !data.cards.length
+        || data.count != null && data.count !== data.cards.length) return false;
+    const ids = new Set(), numbers = new Set();
+    for (const c of data.cards) {
+      const n = c.collector_number;
+      if (!UUID.test(c.id) || c.id !== c.id.toLowerCase() || ids.has(c.id) || (c.set && c.set !== code)
+          || !c.name || c.name !== c.name.trim() || !n || n !== n.trim() || numbers.has(n)) return false;
+      numbers.add(n);
+      ids.add(c.id);
+    }
+    return true;
+  };
   const freshCollection = async (now, rows) => {
-    const sha = now.files.get('docs/sets/msh.json');
-    if (!sha) throw failure(-1, 'The MSH catalog is unavailable. Try again later.');
-    const catalog = JSON.parse(await api('GET', 'git/blobs/' + sha, null, true));
-    if (catalog.version !== 1 || catalog.code !== 'msh' || !Array.isArray(catalog.cards)
-        || !rows.every(row => {
-          const matches = catalog.cards.filter(c => c.id === row.id || c.collector_number === row.number);
-          return matches.length === 1 && matches[0].id === row.id && matches[0].collector_number === row.number
-            && matches[0].name === row.name;
-        })) throw failure(-1, 'The MSH catalog changed. Reload and check the printings before saving.');
+    for (const code of new Set(rows.map(c => c.set))) {
+      const sha = now.files.get('docs/sets/' + code + '.json'), label = code.toUpperCase();
+      if (!sha) throw failure(-1, 'The ' + label + ' catalog is unavailable. Try again later.');
+      const catalog = JSON.parse(await api('GET', 'git/blobs/' + sha, null, true));
+      if (!validCatalog(catalog, code) || !rows.filter(c => c.set === code).every(row =>
+        catalog.cards.some(c => c.id === row.id && c.collector_number === row.number && c.name === row.name)))
+        throw failure(-1, 'The ' + label + ' catalog changed. Reload and check the printings before saving.');
+    }
     const data = await fetchCollection(store.get('token'));
     const sources = new Map(data.sources?.map(s => [RAW + s.file, s.sha]));
     const files = exportsIn(now.files);
@@ -4414,6 +4456,28 @@ const show = D => {
     const status = attrs(el('p', 'hint'), {role: 'status', id: 'scan-status'});
     actions.append(camera, gallery, file, take, read, retry);
     left.append(frame, adjust, actions, status);
+    const selector = attrs(el('select'), {id: 'scan-set'}), chooseSet = el('label', 'scan-set', 'Set to search');
+    chooseSet.append(selector);
+    const indexNote = el('small', 'hint');
+    chooseSet.append(indexNote);
+    left.prepend(chooseSet);
+    const options = codes => {
+      selector.replaceChildren(new Option('Choose a set', ''));
+      for (const key of codes.sort()) {
+        const label = albumSets.get(key)?.name;
+        selector.add(new Option(key.toUpperCase() + (label && label !== key.toUpperCase() ? ' · ' + label : ''), key));
+      }
+      if (!codes.includes(scanSet)) scanSet = '';
+      selector.value = scanSet;
+    };
+    selector.add(new Option('Loading sets…', ''));
+    indexedSets().then(codes => {
+      if (page.isConnected) options(codes);
+    }).catch(() => {
+      if (!page.isConnected) return;
+      options([...albumSets.keys()]);
+      indexNote.textContent = 'Index unavailable. Showing owned sets only. Reopen Scan to retry.';
+    });
     const title = el('h2', '', 'Check the printing'), form = el('div', 'scan-fields');
     const field = (id, label, max, hint) => {
       const input = attrs(el('input'), {id: 'scan-' + id, type: 'text', autocomplete: 'off', autocorrect: 'off',
@@ -4424,14 +4488,14 @@ const show = D => {
       return input;
     };
     const name = field('name', 'Card name', 140, 'Name or part of it');
-    const code = field('code', 'Set code', 6, 'MSH only'), number = field('number', 'Collector no.', 12, 'e.g. 0253');
+    const code = field('code', 'Printed code', 6, 'Optional'), number = field('number', 'Collector no.', 12, 'e.g. 0253');
     const check = btn('Find printing'), result = attrs(el('div', 'scan-result'), {role: 'status'});
     const tip = el('p', 'hint', 'Correct any field or search manually. A name can have several versions.');
     right.append(title, tip, form, check, result);
     page.append(left, right);
     const review = btn('Review batch'), panel = attrs(el('div', 'scan-batch'), {id: 'scan-batch'});
     const heading = pageHead('Scan a card', backTo('Update', 'update'),
-      'Marvel Super Heroes · Photos stay here. Review your temporary batch before choosing whether to save it.', review);
+      'Photos stay here. Choose the set and check each printing. Review your temporary batch before choosing whether to save it.', review);
     const editBar = el('div', 'scan-edit'), editLabel = el('b'), cancelEdit = btn('Cancel replacement');
     editBar.append(editLabel, cancelEdit);
     panel.hidden = editBar.hidden = true;
@@ -4469,7 +4533,7 @@ const show = D => {
       retry.hidden = state === 'start';
       tip.hidden = form.hidden = check.hidden = state === 'done';
       title.textContent = state === 'done' ? 'Printing preview' : 'Check the printing';
-      for (const c of [check, name, code, number]) c.disabled = !['start', 'adjust'].includes(state);
+      for (const c of [check, name, code, number, selector]) c.disabled = !['start', 'adjust'].includes(state);
     };
     const reset = (msg = 'Use a single upright card in even light, or type its details.') => {
       release();
@@ -4532,18 +4596,21 @@ const show = D => {
         startCard();
       };
       panel.replaceChildren(pageHead('Review batch', null,
-        'Marvel Super Heroes · Reloading loses unsaved copies. Only the final save adds them to the collection.'), buttons, summary);
-      for (const row of batch.values()) {
-        const {card, qty} = row, n = card.collector_number;
+        'Reloading loses unsaved copies. Only the final save adds them to the collection.'), buttons, summary);
+      let previous;
+      for (const row of orderedBatch()) {
+        const {card, qty} = row, n = card.collector_number, set = card.set.toUpperCase();
+        if (previous !== set) panel.append(el('h2', '', set + ' · ' + card.set_name));
+        previous = set;
         const ref = references?.prices.get(card.id);
         const entry = el('div', 'scan-entry'), info = el('div'), controls = el('div', 'acts');
         const minus = btn('−', 'step'), plus = btn('+', 'step'), redo = btn('Rescan one'), drop = btn('Remove');
         const detail = ref?.amount ? eur.format(ref.amount / 100) + ' each' + (ref.foil ? ' · foil reference' : '')
           : loadingPrices ? 'Checking price…' : 'Price unknown';
-        info.append(el('b', '', card.name), el('small', '', 'MSH #' + n), el('small', '', detail));
+        info.append(el('b', '', card.name), el('small', '', set + ' #' + n), el('small', '', detail));
         minus.disabled = qty === 1;
-        minus.setAttribute('aria-label', 'One fewer #' + n);
-        plus.setAttribute('aria-label', 'One more #' + n);
+        minus.setAttribute('aria-label', 'One fewer ' + set + ' #' + n);
+        plus.setAttribute('aria-label', 'One more ' + set + ' #' + n);
         const amount = el('output', '', String(qty));
         const adjustQty = delta => {
           row.qty += delta;
@@ -4556,8 +4623,8 @@ const show = D => {
         plus.onclick = () => adjustQty(1);
         redo.onclick = () => startCard(row);
         drop.onclick = () => {
-          if (!window.confirm('Remove ' + (row.qty === 1 ? 'one copy' : row.qty + ' copies') + ' of #' + n + ' from the batch?')) return;
-          batch.delete(n);
+          if (!window.confirm('Remove ' + (row.qty === 1 ? 'one copy' : row.qty + ' copies') + ' of #' + n + ' (' + set + ') from the batch?')) return;
+          batch.delete(printingKey(card));
           refreshBatch();
         };
         controls.append(minus, amount, plus, redo, drop);
@@ -4573,7 +4640,10 @@ const show = D => {
       panel.replaceChildren();
       heading.hidden = page.hidden = false;
       editBar.hidden = !row;
-      if (row) editLabel.textContent = 'Replacing one copy of MSH #' + row.card.collector_number + ' · ' + row.card.name;
+      if (row) {
+        scanSet = selector.value = row.card.set;
+        editLabel.textContent = 'Replacing one copy of ' + scanSet.toUpperCase() + ' #' + row.card.collector_number + ' · ' + row.card.name;
+      }
       reset();
       countBatch();
       window.scrollTo(0, 0);
@@ -4698,6 +4768,11 @@ const show = D => {
       result.replaceChildren();
     };
     form.oninput = changed;
+    selector.onchange = () => {
+      scanSet = selector.value;
+      changed();
+      if (name.value || number.value || code.value) lookup(false);
+    };
     const realign = () => {
       changed();
       name.value = code.value = number.value = '';
@@ -4720,29 +4795,54 @@ const show = D => {
     const lookup = async automatic => {
       const id = ++generation;
       const fields = {name: name.value, code: code.value, number: number.value};
-      result.textContent = 'Checking MSH…';
+      const selected = selector.value, label = selected.toUpperCase(), evidence = fields.code.trim().toLowerCase();
+      if (!selected || evidence && evidence !== selected) {
+        result.textContent = !selected ? 'Choose a set to search.' : 'Set code conflicts with ' + label + '. Verify the printed set.';
+        if (automatic) right.scrollIntoView({block: 'start'});
+        if (evidence && [...selector.options].some(o => o.value === evidence)) {
+          const use = btn('Search ' + evidence.toUpperCase());
+          use.onclick = () => {
+            if (!live(id)) return;
+            scanSet = selector.value = evidence;
+            lookup(false);
+          };
+          result.append(use);
+        }
+        return;
+      }
+      result.textContent = 'Checking ' + label + '…';
       try {
-        const data = await catalogFor('msh');
+        const data = await catalogFor(selected);
         if (!live(id)) return;
-        const {matches, message, strong} = scanMatch(data.list.map(g => g.catalogCard), fields);
+        const list = data.scanCards;
+        if (!list) {
+          result.textContent = 'Unsupported catalog. Check the printing IDs and numbers before scanning this set.';
+          return;
+        }
+        const {matches, message, strong} = scanMatch(list, fields, label);
         result.replaceChildren();
         if (message) result.textContent = message;
         else {
           const show = c => {
+            if ([...batch.values()].some(({card}) => card.id === c.id && card.set !== c.set)) {
+              result.textContent = 'Catalog ID already used by another set. Check both catalogs before continuing.';
+              return;
+            }
             const info = el('div'), confirm = btn('Confirm preview', 'primary');
-            const variants = data.list.filter(g => g.catalogCard.name === c.name).map(g => '#' + g.catalogCard.collector_number);
+            const variants = list.filter(other => other.name === c.name).map(other => '#' + other.collector_number);
             const certainty = automatic && strong ? 'Strong match · name, set and number agree'
-              : automatic ? 'Needs review · verify MSH and the number' : 'Manual match · verify the card';
-            info.append(el('b', '', c.name), el('div', '', data.name + ' · MSH #' + c.collector_number),
+              : automatic ? 'Needs review · verify the set and number' : 'Manual match · verify the card';
+            info.append(el('b', '', c.name), el('div', '', data.name + ' · ' + label + ' #' + c.collector_number),
               el('div', 'hint', [cap(c.rarity), c.lang && 'Catalog ' + c.lang.toUpperCase()].filter(Boolean).join(' · ')),
-              el('div', 'hint', certainty));
+              el('div', 'hint', certainty), el('small', '', 'Catalog ID · ' + c.id));
             const item = el('div', 'scan-item');
-            item.append(art(c), info);
+            const sides = (c.faces || []).filter(f => f.image);
+            item.append(sides.length === 2 ? picture(c, '') : art(c), info);
             result.replaceChildren(item);
             if (variants.length > 1) result.append(el('p', 'hint', 'Other numbers for this name · ' + variants.filter(n => n !== '#' + c.collector_number).join(', ')));
-            result.append(el('p', 'hint', 'Compare the art and number. Finish and condition are not assessed.'), confirm);
-            const n = c.collector_number, existing = batch.get(n);
-            if (editing) confirm.textContent = 'Replace one #' + editing.card.collector_number + ' with #' + n;
+            result.append(el('p', 'hint', 'Verify art, set, exact number and catalog ID. Finish and condition are not assessed.'), confirm);
+            const n = c.collector_number, key = printingKey(c), existing = batch.get(key);
+            if (editing) confirm.textContent = 'Replace ' + editing.card.set.toUpperCase() + ' #' + editing.card.collector_number + ' with ' + label + ' #' + n;
             if (existing && existing !== editing) {
               const warning = el('b', '', 'Already in batch · ' + existing.qty + ' × #' + n + '. Is this a separate copy?');
               result.insertBefore(warning, confirm);
@@ -4758,9 +4858,9 @@ const show = D => {
             confirm.onclick = () => {
               if (!live(id)) return;
               if (!editing || editing !== existing) {
-                if (editing && --editing.qty === 0) batch.delete(editing.card.collector_number);
+                if (editing && --editing.qty === 0) batch.delete(printingKey(editing.card));
                 if (existing) existing.qty++;
-                else batch.set(n, {card: c, qty: 1});
+                else batch.set(key, {card: c, qty: 1});
               }
               const replaced = !!editing;
               editing = null;
@@ -4791,7 +4891,7 @@ const show = D => {
         }
         if (automatic) right.scrollIntoView({block: 'start'});
       } catch {
-        if (live(id)) result.textContent = 'MSH catalog unavailable. Check access and connection, then try Find printing again.';
+        if (live(id)) result.textContent = label + ' catalog unavailable. Check access and connection, then try Find printing again.';
       }
     };
     check.onclick = () => lookup(false);
@@ -4828,8 +4928,8 @@ const show = D => {
         reader ||= scanReader();
         const fields = await reader.read([
           [strip(.073, .052, .74, .046, false), ''],
-          [strip(.057, .932, .115, .020, true), '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz★'],
-          [strip(.057, .952, .066, .019, true), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
+          [strip(.057, .932, .115, .020, true), '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz★†Φ'],
+          [strip(.057, .952, .066, .019, true), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'],
         ]);
         if (!live(id)) return;
         name.value = fields.name;
@@ -4914,7 +5014,7 @@ const show = D => {
     const checkout = () => {
       preparing = true;
       stopReader();
-      const groups = [...batch.values()].map(({card, qty}) => ({card, qty}));
+      const groups = orderedBatch().map(({card, qty}) => ({card, qty}));
       const form = el('div', 'scan-details'), status = attrs(el('div', 'estatus'), {role: 'status'});
       const back = btn('Back to batch'), reviewSources = btn('Review addition', 'primary');
       const tell = teller(status);
@@ -4935,17 +5035,17 @@ const show = D => {
           choose('Language', 'lang', scanLanguages, language);
           choose('Finish', 'finish', Object.keys(FINISH), f => FINISH[f]);
           choose('Condition', 'condition', scanConditions, condition);
-          const qty = attrs(el('input'), {type: 'number', min: 1, max: batch.get(c.collector_number).qty, step: 1,
+          const qty = attrs(el('input'), {type: 'number', min: 1, max: batch.get(printingKey(c)).qty, step: 1,
             'aria-label': 'Copies', inputmode: 'numeric'});
           qty.value = g.qty;
           qty.oninput = () => { g.qty = qty.valueAsNumber; };
           inputs.prepend(qty);
-          line.append(el('b', '', c.name + ' · MSH #' + c.collector_number),
+          line.append(el('b', '', c.name + ' · ' + c.set.toUpperCase() + ' #' + c.collector_number),
             el('small', '', 'Catalog ID · ' + c.id), inputs);
-          if (batch.get(c.collector_number).qty > 1) {
+          if (batch.get(printingKey(c)).qty > 1) {
             const split = btn('Split one copy');
             split.onclick = () => {
-              if (!Number.isInteger(g.qty) || g.qty <= 1 || g.qty > batch.get(c.collector_number).qty)
+              if (!Number.isInteger(g.qty) || g.qty <= 1 || g.qty > batch.get(printingKey(c)).qty)
                 return tell(true, 'Choose a group with at least two copies.');
               g.qty--;
               groups.splice(groups.indexOf(g) + 1, 0, {card: c, qty: 1});
@@ -4963,7 +5063,7 @@ const show = D => {
         totalOf(groups.filter(g => g.card === card)) !== qty);
       reviewSources.onclick = async () => {
         const rows = groups.map(g => ({qty: g.qty, name: g.card.name, number: g.card.collector_number,
-          id: g.card.id, set: 'msh', lang: g.lang, finish: g.finish, condition: g.condition}));
+          id: g.card.id, set: g.card.set, lang: g.lang, finish: g.finish, condition: g.condition}));
         if (problem(rows)) return tell(true, 'Choose language, finish and condition for every group. Copies must match each batch quantity.');
         if (LOCAL) return tell(true, 'Local previews cannot save.');
         if (panel.inert || !form.isConnected) return;
@@ -4990,12 +5090,12 @@ const show = D => {
           for (const c of rows) {
             const present = totalOf(latest.items.filter(i => {
               const card = latestCards.get(i.card);
-              return card?.set === 'msh' && card.collector_number === c.number;
+              return card?.set === c.set && card.collector_number === c.number;
             }));
             const line = el('div', 'scan-group');
-            line.append(el('b', '', c.name + ' · MSH #' + c.number), el('small', '', 'Catalog ID · ' + c.id),
+            line.append(el('b', '', c.name + ' · ' + c.set.toUpperCase() + ' #' + c.number), el('small', '', 'Catalog ID · ' + c.id),
               el('p', '', '+' + c.qty + ' · ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
-              el('small', '', 'This number, all versions · ' + present + ' → ' + (present + batch.get(c.number).qty)));
+              el('small', '', 'This number, all versions · ' + present + ' → ' + (present + batch.get(printingKey(c)).qty)));
             preview.append(line);
           }
           save.onclick = async () => {
@@ -5006,7 +5106,7 @@ const show = D => {
             receiptView('Saving one additional source…');
             let r;
             try {
-              await commit('Add reviewed MSH batch', () => ({[path]: csv}), now.head, (ids, made) => {
+              await commit('Add reviewed scan batch', () => ({[path]: csv}), now.head, (ids, made) => {
                 r = lockScan(batchFile, ids[path], now.head, made);
               });
               savedScan(r);
@@ -5944,7 +6044,7 @@ const show = D => {
       if (!f || typeof f !== 'object' || Array.isArray(f) || fields.some(k => f[k] != null && typeof f[k] !== 'string')) throw new Error();
     }
   };
-  // Fetch only the requested file for an album or the fixed MSH scanner. Concurrent
+  // Fetch only the requested file for an album or the scanner. Concurrent
   // requests share the same promise. A failed load can be tried again.
   const catalogFor = code => {
     if (!/^[a-z0-9]{2,6}$/.test(code)) return Promise.reject(new Error());
@@ -5970,11 +6070,13 @@ const show = D => {
           if (typeof card.scryfall_uri !== 'string' || !card.scryfall_uri.startsWith('https://scryfall.com/')) card.scryfall_uri = '';
           const text = [c.name, c.printed_name, c.type_line, ...(copy?.names || [])].map(s => fold(s || '')).join(' ');
           // Scans compare the catalog printing, even when the album shows a translated copy.
-          const catalogCard = code === 'msh' ? {...c, set: code, image: albumImage(c.image), cat: catOf(c)} : null;
+          const catalogCard = {...c, set: code, set_name: name, image: albumImage(c.image), cat: catOf(c)};
+          if (c.faces) catalogCard.faces = c.faces.map(f => ({...f, image: albumImage(f.image)}));
           return {album: true, catalogId: c.id, catalogCard, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
             main: /^\d+$/.test(n) && +n >= 1 && +n <= size};
         }).sort((a, b) => natural.compare(a.card.collector_number, b.card.collector_number));
-        return {name, list, size, incomplete: [...copies.keys()].some(n => !seen.has(n))};
+        const scanCards = validCatalog(data, code) ? list.map(g => g.catalogCard) : null;
+        return {name, list, scanCards, size, incomplete: [...copies.keys()].some(n => !seen.has(n))};
       }).catch(e => {
         catalogs.delete(code);
         throw e;

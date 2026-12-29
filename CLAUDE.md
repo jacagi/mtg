@@ -409,9 +409,26 @@ the verified files in `ocr/6.0.1/` with GitHub Pages after each push to `master`
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
 don't use SVG icons: redraw them if it changes.
 
-### MSH batch review and optional save
+### Multi-set scanner, batch review and optional save
 
-Open `#scan` from Update. Preview is read-only. Keep the MSH catalog entry
+Open `#scan` from Update. The private directory listing for `docs/sets` is the
+scanner's index. Cache its promise in memory, accept only lowercase alphanumeric
+codes of 2–6 characters with a JSON extension, and use the existing album
+index for labels. On listing failure, show the limited owned-set fallback and
+retry on reopening. Local previews use the album index alone. Refresh the page
+to discover new files. If the directory approaches GitHub's 1,000-entry limit,
+switch to a generated manifest or the Git tree before extending it further.
+
+Require a deliberate set choice. Use the printed code only to suggest a listed
+set and stop on a conflict. Fetch only that catalog via `catalogFor`. Invalidate
+stale matches on a change. Check unique lowercase printing UUIDs and exact
+collector numbers before offering a preview. Number normalization is for
+candidate search only. Explicit confirmation always uses the original catalog
+fields including symbols and suffixes. Support manual face names and reuse
+`picture` with sanitized CDN images for reversible cards. OCR still targets the
+modern English layout. An older frame or missing symbol needs a manual check.
+
+Preview is read-only. Keep the original catalog entry
 separate from the copy shown in Sets so a translated printing cannot change the
 match. Keep suffixes, reject conflicting evidence, and let the user choose between
 duplicate names. Never trust OCR to determine finish, condition or ownership.
@@ -428,8 +445,9 @@ The page uses the pinned Tesseract.js 6.0.1 worker protocol directly, with the
 the token. Keep the worker, core and language URLs same-origin. Verify the npm
 SHA-512 pins and licenses when updating. A bad archive must stop the build.
 
-Keep the confirmed batch inside `show` only. Group by exact MSH collector number
-and copy count. A repeated printing requires a deliberate extra copy. A replacement
+Keep the confirmed batch inside `show` only. Group by set, exact collector number
+and catalog UUID. Sort the review by set and number. A repeated printing requires
+a deliberate extra copy. A replacement
 moves one copy only after confirmation. Switching views keeps confirmed rows in
 this tab. Reload or tab eviction loses them even if the browser skips the unload
 warning. Never put drafts in storage, URLs or logs. Only the explicitly reviewed
@@ -444,7 +462,8 @@ selected finish and report missing prices. Never infer a purchase price.
 
 **Write boundary.** Keep every group blank until the user chooses language,
 finish and condition. Require the total for each printing to match the batch.
-Compare the catalog IDs and numbers with the current Git tree and verify that
+Recheck each distinct catalog once by blob SHA in the same Git tree. Require
+the reviewed names, IDs and numbers to match within their own set. Verify that
 the built collection lists every source at its current blob SHA. Only the final
 confirmation writes an additive `data/raw/scan_<uuid>.csv`. Keep the UUID column
 so the Python reader can distinguish two legitimate identical batches. Its
@@ -460,11 +479,17 @@ After a verified save, the existing build watcher checks the source SHA.
 An overdue build needs investigation, never another batch. See README for undo.
 
 **CSV imports.** Never offer scanner files as ordinary replacements. Manual
-supplements start unchecked. Exclude renamed scanner exports, reject unreadable
+supplements start unchecked. With active scans, suppress name-based replacement
+suggestions for exports containing set codes missing from the incoming file.
+Exclude renamed scanner exports, reject unreadable
 or modified scanner schemas, and ask about possible overlaps separately. Match
-by exact printing and copy details. A missing or conflicting identifier cannot
-justify retiring a scan. One incoming copy covers at most one scanned copy, even
-across several files. Explicit zero keeps all copies. In one non-forced commit,
+by exact set, number, printing ID, finish, language and condition. Keep the
+existing header and batch UUID column so single-set MSH sources round-trip
+unchanged. With no ID in a Moxfield export, accept only a unique scanned ID for
+the exact set and number. Missing slots, padded lookalikes and conflicting or
+translated IDs give no transfer credit. Never match across sets by name. One
+incoming copy covers at most one scanned copy, even across several files.
+Explicit zero keeps all copies. In one non-forced commit,
 write the original export bytes and the reviewed remaining rows or remove fully
 transferred files. Any head change with active scan sources requires re-review.
 Remind users to reload older clients and avoid direct uploads to raw. Keep price failures retryable.
@@ -480,7 +505,7 @@ node tools/check-scan.js "$preview"
 
 This uses synthetic cards and the real reader behind intercepted HTTPS requests.
 For a private desktop preview, copy `docs/collection.js`, `docs/set-prices.json`
-and `docs/sets/msh.json`
+and the desired `docs/sets/<code>.json` files
 from mtg-data into the same relative paths under the preview root, omitting
 `docs/`. Serve only on loopback with
 `python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"` and open
@@ -488,8 +513,9 @@ from mtg-data into the same relative paths under the preview root, omitting
 serve only the public build over trusted HTTPS on an approved, isolated preview
 origin. Use the normal sign-in with read-only access on that trusted origin.
 
-Before expanding scope, try 30 physical MSH cards including alternate art and
-foils, plus five other-set controls. Repeat in diffuse light and with glare.
+Try 30 physical cards spread across several sets, including reprints, double
+faces, symbols, alternate art and foils. Add five wrong-set controls. Repeat
+in diffuse light and with glare.
 Manually tally first-read exact set and number, incorrect strong matches, and
 the share needing correction or a retry. Time Read card to result, separating
 first download from repeat median and p95. Record no photos or tokens. Suggested
@@ -497,8 +523,9 @@ targets are at least 90% exact in diffuse light, zero false strong matches,
 at most 20% requiring correction and repeat p95 under 5 seconds. Report glare
 separately. A small trial cannot establish general accuracy.
 
-For the batch trial, include two copies of one printing and another variant of
-the same name. Repeat one capture by mistake and skip it, add a legitimate copy,
+For the batch trial, mix sets. Include two copies of one printing and another
+variant of the same name. Check that changing sets and replacing one copy keeps
+the correct counts for both printings. Repeat one capture by mistake and skip it, add a legitimate copy,
 replace a single copy, cancel a correction, adjust counts and remove a row.
 Compare the final batch against a hand tally. Check the dated subtotal including
 a missing price where available. Lock the phone during a capture, return and
@@ -510,7 +537,9 @@ leak. Stop the physical trial at Review addition. Exercise writes only against
 the mocked GitHub API with `node tools/check-page.js <mtg-data> <screenshots> batch`.
 This check uses temporary synthetic exports, the real offline Python build,
 a second browser page, stale heads and dropped replies on either side of the
-ref update. Keep screenshots outside both repositories.
+ref update. The mixed batch check reuses the same name and number in separate
+sets and verifies a partial transfer alongside a legacy batch and a manual file.
+Keep screenshots outside both repositories.
 
 ## Do the work yourself
 
