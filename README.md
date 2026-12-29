@@ -132,12 +132,51 @@ takes out that entire row. **Clear batch** discards all rows after confirmation.
 The estimate uses the same weekly Scryfall EUR references as Sets. Each copy
 counts once. A foil fallback is labeled and says nothing about your card's finish.
 The date and coverage appear with the estimate. A subtotal omits unpriced copies.
-Only the private MSH catalog and weekly price file are needed for the batch.
-Reference art comes from Scryfall's image CDN. Read-only access is enough.
+Once you choose the finishes, **Review addition** uses only matching finish
+prices. An unavailable foil or etched price stays unknown.
+Reference art comes from Scryfall's image CDN. Read-only access is enough to
+scan and review. An estimate is never recorded as a purchase.
 
-The batch stays in memory while you browse the app in this tab. **Reloading or
-closing the page loses the batch.** Mobile browsers may also discard background
-tabs. No changes are made to your inventory.
+### Saving a batch
+
+Unsaved cards stay in memory in this tab. Reloading, closing the page or losing
+a background tab discards the draft. To add cards, open **Review batch → Prepare
+to save**. Choose language, finish and condition for every group. Use **Split one
+copy** when copies differ. The quantities must add up to the original count.
+
+**Review addition** checks the current collection and catalog. Compare the MSH
+number and catalog ID, the increase per printing and the new total. Confirm that
+these are additional physical copies. Only **Save batch to collection** writes
+a new CSV to the private repository. It needs Contents read and write. A change
+on another device requires another review.
+
+If the connection drops, use **Check save status**. **Retry same commit** is
+available only after verification. Never rescan a batch to retry it. A saved
+source may take a few minutes to appear. Check the build status in the banner
+and the scanner files under **Update**. For a failed build, fix or rerun the
+build without adding another file.
+
+### Later exports and recovery
+
+Use the updated **Update** page for subsequent Moxfield or ManaBox exports.
+Reload old tabs first. Keep supplemental manual files unless you deliberately
+replace them. Scanner files are separate. For each possible overlap, enter the
+number of physical copies already included in the incoming file. Use **0** to
+keep all scanned copies if the exported ones are separate. If one of three
+copies is now in the export, enter **1** and two remain in the batch. A single
+exported copy cannot cover two batches.
+
+If details are missing or conflict, correct the export before transferring
+copies. Verify the new total before **Update the collection**. The export and
+any scanner adjustments are one commit. Uploading directly to GitHub skips
+these checks.
+
+To undo a mistake, identify the private source commit by its filename. Check
+for subsequent imports involving that file. If untouched, revert that single
+source commit in the private repository and let the build run. After later
+edits, compare the affected sources with their previous versions and restore
+only the outstanding quantities together in a reviewed commit. Restoring a
+whole batch after a transfer can double count copies.
 
 ## The access token
 

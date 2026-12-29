@@ -2,7 +2,7 @@
 //
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
-// The parts are `look`, `legendary`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor` and `update`: all
+// The parts are `look`, `legendary`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor`, `update` and `batch`: all
 // of them, unless some are named, as while working on one.
 //
 // It opens index.html from this repository as if it were https://jacagi.github.io/mtg/, and
@@ -670,7 +670,7 @@ function github(route, data) {
     if (request.method() === 'GET') {
       if (kind === 'ref') return id === 'heads/master' ? json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: now.head } }) : no();
       if (!asked) return no();
-      if (kind === 'commits') return json(200, { sha: id, tree: { sha: asked.tree } });
+      if (kind === 'commits') return json(200, { sha: id, tree: { sha: asked.tree }, parents: asked.parents?.map(sha => ({sha})) });
       if (kind === 'trees') {
         return json(200, { sha: id, truncated: false, tree: [{ path: 'data', mode: '040000', type: 'tree', sha: '0' }, ...[...asked].map(([path, sha]) => ({ path, mode: '100644', type: 'blob', sha }))]
           .filter(f => url.searchParams.get('recursive') || !f.path.includes('/')) });
@@ -690,6 +690,8 @@ function github(route, data) {
     }
     if (request.method() === 'POST' && kind === 'commits') return json(201, { sha: data.keep({ tree: body.tree, parents: body.parents, message: body.message }) });
     if (request.method() !== 'PATCH' || kind !== 'refs' || id !== 'heads/master') return no();
+    if (body.force) throw new Error('Unexpected forced update');
+    if (data.dropPatch === 'before') { data.dropPatch = ''; return route.abort(); }
     const made = data.objects.get(body.sha);
     if (!made || !made.message || made.parents.length !== 1) return json(422, { message: 'Object does not exist' });
     if (made.parents[0] !== now.head || (data.moves && data.moves--)) return json(422, { message: 'Update is not a fast forward' });
@@ -702,6 +704,7 @@ function github(route, data) {
     }
     data.writes.push({ method: 'COMMIT', message: made.message, changed });
     if (Object.keys(changed).some(f => /^data\/(decks|raw)\/|^data\/refresh\.txt$/.test(f))) data.workflow(); // its `paths`
+    if (data.dropPatch === 'after') { data.dropPatch = ''; return route.abort(); }
     return json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: body.sha } });
   }
   const [, file] = /^\/repos\/jacagi\/mtg-data\/contents\/(.+)$/.exec(url.pathname) || [];
@@ -820,7 +823,7 @@ async function run(browser, label, options, part) {
   const deckCount = (readCollection(data.collection).decks || []).length;
   // The expected dates, prices and percentages below use US English.
   const ctx = await browser.newContext({ ...options, locale: 'en-US', deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
-  if (part === 'sets' || part === 'want' || part === 'builder') {
+  if (part === 'sets' || part === 'want' || part === 'builder' || part === 'batch') {
     data.traffic = [];
     ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
     await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -888,7 +891,7 @@ async function run(browser, label, options, part) {
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
     check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
     if (loaded && part) {
-      if (!['legendary', 'update', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
+      if (!['legendary', 'update', 'batch', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
@@ -2969,6 +2972,226 @@ async function checkRulings(page, label, data, { shot, wide }) {
   await close();
 }
 
+// Exercise the same form, Git database operations and offline Python build
+// as Update. Every export, printing and token here is fictional.
+async function checkBatch(page, label, data, {shot, wide}) {
+  const [base] = data.cards;
+  const card = {...base, name: 'Test, Variant', set: 'msh', collector_number: '7a', id: '11111111-1111-4111-8111-111111111111'};
+  data.albums = new Map([
+    ['docs/sets/msh.json', {version: 1, name: 'Test MSH', code: 'msh', cards: [card]}],
+    ['docs/set-prices.json', {version: 1, date: '2026-02-10', cards: [[card.id, 125, 300, null]]}],
+  ]);
+  const catalogPath = path.join(data.dir, 'docs/sets/msh.json');
+  fs.mkdirSync(path.dirname(catalogPath), {recursive: true});
+  const catalogText = JSON.stringify(data.albums.get('docs/sets/msh.json'));
+  fs.writeFileSync(catalogPath, catalogText);
+  const raw = file => path.join(data.dir, 'data/raw', file);
+  const cache = path.join(data.dir, 'data/cards.json'), saved = JSON.parse(fs.readFileSync(cache));
+  saved.cards[card.id] = {...card, fetched: '2026-01-02'};
+  saved.lookups['set:msh:7a'] = card.id;
+  fs.writeFileSync(cache, JSON.stringify(saved));
+  const pass = (what, ok) => check(label + ': ' + what, ok);
+  const tap = name => page.getByRole('button', {name, exact: true}).click();
+  const see = text => page.getByText(text, {exact: false}).first().waitFor({timeout: 30000});
+  const upload = (text, name = 'latest.csv') => page.setInputFiles('#up-file', {name, mimeType: 'text/csv', buffer: Buffer.from(text)});
+  const show = async () => {
+    await page.click('#to-update');
+    await page.click('a[href="#scan"]');
+    await page.fill('#scan-number', '7a');
+    await tap('Find printing');
+    await tap('Confirm preview');
+    await tap('View batch');
+    await tap('One more #7a');
+    await tap('One more #7a');
+    await tap('Prepare to save');
+  };
+  const details = async (probe = false) => {
+    await tap('Split one copy');
+    for (const [i, selections] of [['en', 'nonfoil', 'near_mint'], ['es', 'foil', 'lightly_played']].entries())
+      for (const [j, value] of selections.entries())
+        await page.locator('.scan-group').nth(i).locator('select').nth(j).selectOption(value);
+    if (probe) {
+      fs.writeFileSync(catalogPath, catalogText.replace('7a', '7b'));
+      await tap('Review addition');
+      await see('MSH catalog changed');
+      fs.writeFileSync(catalogPath, catalogText);
+      fs.writeFileSync(raw('new-source.csv'), moxfield([[2, 4]]));
+      await tap('Review addition');
+      await see('build is pending');
+      fs.unlinkSync(raw('new-source.csv'));
+      pass('stale catalog and unbuilt sources block review', !data.writes.length);
+    }
+    await tap('Review addition');
+    await see('Save batch to collection');
+    pass('additional copies require a separate confirmation', await page.getByRole('button', {name: 'Save batch to collection'}).isDisabled());
+    await page.check('.scan-agree input');
+  };
+  const commit = () => tap('Save batch to collection');
+  const writes = () => data.traffic.filter(r => r.method() !== 'GET');
+  const count = () => readCollection(data.collection).items.reduce((sum, i) => sum + i.qty, 0);
+  const paths = () => Object.keys(data.writes.at(-1).changed);
+  if (label.startsWith('phone')) await page.setViewportSize({width: 320, height: 740});
+  await show();
+  await tap('Review addition');
+  await see('Choose language');
+  pass('no defaults, fits, no publication', !(await wide()) && !writes().length);
+  await details(true);
+  pass('new totals, price and coverage before commit', !(await wide()) && !writes().length
+    && /2 → 5 cards/.test(await page.innerText('#scan-batch')) && /€5[.]50 · 3 of 3 priced/.test(await page.innerText('#scan-batch')));
+  await tap('Edit details');
+  await page.locator('.scan-group').nth(1).getByLabel('Finish').selectOption('etched');
+  await tap('Review addition');
+  await see('Save batch to collection');
+  pass('no fallback for an unspecified reference', /Subtotal €2[.]50 · 2 of 3 priced/.test(await page.innerText('#scan-batch')));
+  await tap('Edit details');
+  await page.locator('.scan-group').nth(1).getByLabel('Finish').selectOption('foil');
+  await tap('Review addition');
+  await page.check('.scan-agree input');
+  await shot('review-scan');
+  await commit();
+  await see('Contents read and write');
+  pass('reader cannot add', !data.writes.length);
+  await page.evaluate(t => localStorage.setItem('mtg-collection.token', t), WRITER);
+  const again = async () => {
+    await tap('Review batch');
+    await tap('Prepare to save');
+    await details();
+  };
+  await again();
+  const simultaneous = path.join(data.dir, 'data/another.txt');
+  fs.writeFileSync(simultaneous, 'different head');
+  await commit();
+  await see('GitHub changed');
+  pass('stale head stops before publishing', !data.writes.length);
+  await again();
+  data.moves = 1;
+  await commit();
+  await see('No batch saved');
+  pass('move at PATCH does not rebase', !data.writes.length);
+  await again();
+  const other = await page.context().newPage();
+  await other.goto('https://jacagi.github.io/mtg/#scan');
+  await other.fill('#scan-number', '7a');
+  const press = name => other.getByRole('button', {name, exact: true}).click();
+  for (const name of ['Find printing', 'Confirm preview', 'View batch', 'Prepare to save']) await press(name);
+  for (const [i, value] of ['en', 'nonfoil', 'near_mint'].entries())
+    await other.locator('.scan-group select').nth(i).selectOption(value);
+  await press('Review addition');
+  await other.check('.scan-agree input');
+  data.dropPatch = label.startsWith('phone') ? 'before' : 'after';
+  await page.getByRole('button', {name: 'Save batch to collection'}).evaluate(b => { b.click(); b.click(); });
+  if (label.startsWith('phone')) {
+    await see('Retry same commit');
+    pass('lost before publication preserves one prepared commit', !data.writes.length);
+    const pending = await page.evaluate(() => JSON.parse(localStorage.getItem('mtg-collection.scan-pending')));
+    pass('receipt contains only Git identifiers', Object.keys(pending).sort().join() === 'commit,file,parent,sha');
+    fs.writeFileSync(raw(pending.file), 'different bytes');
+    await tap('Retry same commit');
+    await see('different contents');
+    pass('a reused ID cannot overwrite different contents', !data.writes.length && fs.readFileSync(raw(pending.file), 'utf8') === 'different bytes');
+    fs.unlinkSync(raw(pending.file));
+    await page.reload();
+    await tap('Check save status');
+    await tap('Retry same commit');
+  }
+  await see('Source verified');
+  await press('Save batch to collection');
+  await other.getByText('GitHub changed', {exact: false}).waitFor();
+  await other.close();
+  pass('second session must review after the first wins', data.writes.length === 1);
+  await data.building;
+  const file = fs.readdirSync(raw('')).find(n => n.startsWith('scan_'));
+  const csv = fs.readFileSync(raw(file), 'utf8');
+  pass('lost reply and double tap add exactly once', data.writes.length === 1 && paths().length === 1 && count() === 5);
+  pass('mixed details reach the build with suffix, no purchase or derived data', csv.includes('"7a"') && !/price|image/i.test(csv)
+    && readCollection(data.collection).items.some(c => c.qty === 1 && c.lang === 'es' && c.finish === 'foil' && c.condition === 'lightly_played'));
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  await page.reload();
+  await see('Scanner batches');
+  pass('scan separate from removable sources', !(await wide()) && !await page.getByRole('button', {name: 'Take it out: ' + file}).count());
+  await upload(csv, 'renamed.csv');
+  await see('Scanner files cannot be imported');
+  const update = page.getByRole('button', {name: 'Update the collection', exact: true});
+  const fields = page.locator('.transfer input');
+  await upload('Name,Count\nTest,1\n');
+  await fields.first().waitFor();
+  await fields.first().fill('1');
+  await fields.last().fill('0');
+  pass('ambiguous rows cannot retire scans', await update.isDisabled());
+  await upload('Name,Count,Edition,Collector Number\nTest,1,oth,7a\n');
+  await update.waitFor();
+  pass('other set is independent', !await fields.count() && await update.isEnabled());
+  const head = 'Name,Count,Edition,Collector Number,Foil,Condition,Language\n';
+  const one = '"Test, Variant",1,msh,7a,,Near Mint,English\n';
+  const manual = fs.readFileSync(raw('manual_test.csv'), 'utf8');
+  const second = 'scan_22222222-2222-4222-8222-222222222222.csv';
+  fs.writeFileSync(raw(second), csv.replaceAll(file.slice(5, -4), second.slice(5, -4)));
+  await upload(head + one);
+  await fields.nth(3).waitFor();
+  for (const [i, qty] of ['1', '0', '1', '0'].entries()) await fields.nth(i).fill(qty);
+  pass('two batches cannot consume one exported copy', await update.isDisabled());
+  fs.unlinkSync(raw(second));
+  await upload(head + one);
+  await fields.first().waitFor();
+  pass('no batch checkbox and manual source kept', !await page.locator('fieldset').getByText(file).count() &&
+    !await page.locator('fieldset label').filter({hasText: 'manual_test'}).locator('input').isChecked() && await update.isDisabled());
+  await fields.last().fill('1');
+  await fields.first().fill('0');
+  pass('different finish, language and wear cannot transfer', await update.isDisabled());
+  await fields.last().fill('0');
+  await fields.first().fill('2');
+  pass('cannot claim more copies than the export', await update.isDisabled());
+  await fields.first().fill('0');
+  pass('explicit zero keeps all copies', /6 cards/.test(await page.innerText('.update .sum')));
+  await fields.first().fill('1');
+  pass('quantity control fits several digits', await fields.first().evaluate(e => e.clientWidth > 65));
+  pass('one included copy offsets one addition', /5 cards/.test(await page.innerText('.update .sum')) && !(await wide()));
+  await shot('reconcile');
+  fs.writeFileSync(simultaneous, 'another update');
+  await update.click();
+  await see('Check the sources');
+  pass('conflict preserves both sources', data.writes.length === 1 && !fs.existsSync(raw('latest.csv')) && csv === fs.readFileSync(raw(file), 'utf8'));
+  await upload(head + one);
+  await fields.first().fill('1');
+  await fields.last().fill('0');
+  await update.click();
+  await page.waitForURL('https://jacagi.github.io/mtg/');
+  await data.building;
+  pass('partial transfer in a single commit', count() === 5 && data.writes.length === 2 && paths().includes('data/raw/latest.csv')
+    && paths().includes('data/raw/' + file) && fs.readFileSync(raw(file), 'utf8').includes('"1","Test, Variant"'));
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  const full = 'Name,Quantity,Set code,Collector number,Foil,Condition,Language,Scryfall ID\n'
+    + '"Test, Variant",2,msh,7a,normal,near_mint,en,' + card.id + '\n'
+    + '"Test, Variant",1,msh,7a,foil,light_played,es,' + card.id + '\n';
+  await upload(full, 'combined.csv');
+  data.dropPatch = 'after';
+  await fields.first().fill('1');
+  await fields.last().fill('1');
+  await update.click();
+  await page.waitForURL('https://jacagi.github.io/mtg/');
+  await data.building;
+  pass('full transfer removes only the reviewed source and selected export', data.writes.length === 3 && count() === 5
+    && !fs.existsSync(raw(file)) && !fs.existsSync(raw('latest.csv')) && fs.readFileSync(raw('manual_test.csv'), 'utf8') === manual);
+  // A separately acquired batch with identical copies must survive zero transfer.
+  fs.writeFileSync(raw(second), csv.replaceAll(file.slice(5, -4), second.slice(5, -4)));
+  const identical = fs.readFileSync(raw(second), 'utf8');
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  await upload(head + one, 'separate.csv');
+  await fields.first().waitFor();
+  for (const b of await page.locator('.update fieldset input').all()) await b.uncheck();
+  await fields.first().fill('0');
+  await fields.last().fill('0');
+  await update.click();
+  await page.waitForURL('https://jacagi.github.io/mtg/');
+  await data.building;
+  pass('explicit zero saves only the new export and retains the entire batch', data.writes.length === 4 && count() === 9
+    && fs.readFileSync(raw(second), 'utf8') === identical && !paths().includes('data/raw/' + second));
+  pass('no generated files, history, decks or Wantlist in any source commit', data.writes.every(w => Object.keys(w.changed).every(f => f.startsWith('data/raw/') || f === 'data/refresh.txt')));
+  pass('no remote lookup, photo or credential leakage', data.traffic.every(r =>
+    (!r.headers().authorization || r.url().startsWith('https://api.github.com/repos/jacagi/mtg-data/'))
+    && !r.url().includes('api.scryfall.com') && !/image\/|data:/.test(r.postData() || '')));
+}
+
 // The parts of the check that run on their own, and the made-up collection they open.
 const PARTS = {
   legendary: { check: checkLegendary, made: legendaryCollection },
@@ -2985,13 +3208,14 @@ const PARTS = {
   sets: { check: checkSets, made: () => albumExample().D },
   editor: { check: editDecks },
   update: { check: checkUpdate, made: manaCollection, exports: EXPORTS },
+  batch: { check: checkBatch, made: manaCollection, exports: {'base.csv': moxfield([[1, 2]]), 'manual_test.csv': moxfield([[1, 3]])} },
 };
 
 (async () => {
   const browser = await chromium.launch({ args: ['--lang=en-US'] });
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
-    const parts = [['look', ''], ['legendary', ' legendary'], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update']] : [])].filter(([part]) => !only.length || only.includes(part));
+    const parts = [['look', ''], ['legendary', ' legendary'], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update'], ['batch', ' batch']] : [])].filter(([part]) => !only.length || only.includes(part));
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();
