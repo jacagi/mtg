@@ -407,7 +407,7 @@ the verified files in `ocr/6.0.1/` with GitHub Pages after each push to `master`
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
 don't use SVG icons: redraw them if it changes.
 
-### Single-card scan preview
+### Temporary MSH scan batch
 
 `#scan` is a read-only route reached from Update. Keep the MSH catalog entry
 separate from the copy shown in Sets so a translated printing cannot change the
@@ -417,11 +417,25 @@ The candidate uses the existing CDN image helper. No Scryfall API calls are need
 
 Capture requires a secure context and an explicit tap. Keep the photo and extracted
 text in this view only. Stop tracks on capture, cancel, page hide and navigation.
-Only three cropped strips go to the local worker. Terminate it after each read.
+Only three cropped strips go to the local worker. Initialize once per worker
+and run one read at a time. Keep it warm for up to 90 seconds after a successful
+read. Terminate on cancellation of an active read, failure, clearing the batch,
+hiding the page or leaving the scanner. Ignore late results and stop late streams.
 The page uses the pinned Tesseract.js 6.0.1 worker protocol directly, with the
 6.0.0 LSTM core and English 1.0.0 data. No vendor script runs in the page with
 the token. Keep the worker, core and language URLs same-origin. Verify the npm
 SHA-512 pins and licenses when updating. A bad archive must stop the build.
+
+Keep the confirmed batch inside `show` only. Group by exact MSH collector number
+and copy count. A repeated printing requires a deliberate extra copy. A replacement
+moves one copy only after confirmation. Switching views keeps confirmed rows in
+this tab. Reload or tab eviction loses them even if the browser skips the unload
+warning. Never put them in storage, URLs, logs or a write request.
+
+Opening Review batch reuses the existing `loadReferences` cache and prices by
+catalog ID. Multiply positive EUR cents by quantity, show the date and priced
+copy count, and label a foil fallback. With incomplete coverage show a subtotal,
+or unknown if there are no priced copies. Keep price failures retryable.
 
 For a check using Playwright Chromium, stage a fresh directory outside the checkout.
 
@@ -433,7 +447,8 @@ node tools/check-scan.js "$preview"
 ```
 
 This uses synthetic cards and the real reader behind intercepted HTTPS requests.
-For a private desktop preview, copy `docs/collection.js` and `docs/sets/msh.json`
+For a private desktop preview, copy `docs/collection.js`, `docs/set-prices.json`
+and `docs/sets/msh.json`
 from mtg-data into the same relative paths under the preview root, omitting
 `docs/`. Serve only on loopback with
 `python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"` and open
@@ -450,10 +465,19 @@ targets are at least 90% exact in diffuse light, zero false strong matches,
 at most 20% requiring correction and repeat p95 under 5 seconds. Report glare
 separately. A small trial cannot establish general accuracy.
 
-Future work requires separate approval. Phase 2 would group reviewed scans into
-a temporary session with duplicate checks and undo. Phase 3 would compare that
-session with a fresh inventory and offer an explicit, conflict-checked save after
-reviewing printings, finishes and quantities.
+For the batch trial, include two copies of one printing and another variant of
+the same name. Repeat one capture by mistake and skip it, add a legitimate copy,
+replace a single copy, cancel a correction, adjust counts and remove a row.
+Compare the final batch against a hand tally. Check the dated subtotal including
+a missing price where available. Lock the phone during a capture, return and
+check that the camera stopped and confirmed rows remain if the tab survived.
+Time matched images with a new worker and a reused worker separately.
+
+Require a correct final tally, no silent additions, and no photo or credential
+leak before considering phase 3. Reconciliation and inventory writes need separate
+approval and a design that compares a fresh inventory with each source, resolves
+duplicates and asks for explicit review of the printing, quantity, language,
+finish and condition before a conflict-checked save.
 
 ## Do the work yourself
 
