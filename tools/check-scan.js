@@ -18,9 +18,9 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
 (async () => {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+    const context = await browser.newContext({viewport: {width: 390, height: 844}, locale: 'en-US', isMobile: true, hasTouch: true});
     const errors = [], assets = new Set();
-    let reads = 0, failReader = false;
+    let reads = 0, priceReads = 0, failReader = false;
     await context.route('**/*', route => {
       const req = route.request(), url = req.url(), auth = req.headers().authorization;
       if (!['GET', 'OPTIONS'].includes(req.method()) || req.postData() || url.includes('scanner-test')
@@ -31,6 +31,10 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
         return route.fulfill({headers, body: 'window.COLLECTION = ' + JSON.stringify(data) + ';'});
       if (url === api + 'sets/msh.json?ref=master')
         return route.fulfill({headers, status: ++reads === 1 ? 404 : 200, json: catalog});
+      if (url === api + 'set-prices.json?ref=master') {
+        const cards = [['example-253', 125, 250, null], ['example-253a', null, 200, null]];
+        return route.fulfill({headers, status: ++priceReads === 1 ? 503 : 200, json: {version: 1, date: '2026-01-02', cards}});
+      }
       if (url === root) return route.fulfill({path: path.join(site, 'index.html')});
       if (url.startsWith(root + 'icons/') || url.startsWith('https://fonts.googleapis.com/css2?'))
         return route.fulfill({contentType: 'text/css', body: ''});
@@ -45,7 +49,7 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
       return route.abort();
     });
     const p = await context.newPage();
-    p.setDefaultTimeout(8000);
+    p.setDefaultTimeout(15000);
     p.on('pageerror', e => errors.push(e.message));
     p.on('console', m => { if (/violates .*security policy/i.test(m.text())) errors.push('CSP violation'); });
     const click = name => p.getByRole('button', {name, exact: true}).click();
@@ -53,7 +57,7 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     const result = text => see('.scan-result', text);
     const storage = () => p.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
     const fit = async () => assert(await p.evaluate(() =>
-      document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scanner section')]
+      document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scanner section, .scan-entry, .scan-summary')]
         .every(e => e.scrollWidth <= e.clientWidth + 1)), 'Scanner exceeds the viewport');
     const find = async (name, number, code = 'MSH') => {
       await p.fill('#scan-name', name);
@@ -61,6 +65,17 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
       await p.fill('#scan-code', code);
       await click('Find printing');
     };
+    await p.addInitScript(() => {
+      window.liveReaders = window.starts = 0;
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          window.starts++;
+          window.liveReaders++;
+        }
+        terminate() { window.liveReaders--; super.terminate(); }
+      };
+    });
     await p.goto(root);
     await p.fill('#token', 'scanner-test');
     await p.press('#token', 'Enter');
@@ -136,7 +151,13 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
       ctx.fillRect(0, 1295, 140, 35);
       ctx.fillStyle = 'white';
       ctx.fillText('OTH', 62, 1314);
-      return [png, c.toDataURL().split(',')[1]];
+      const other = c.toDataURL().split(',')[1];
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 1200, c.width, 160);
+      ctx.fillStyle = 'white';
+      ctx.fillText('MSH', 62, 1314);
+      ctx.fillText('C 0253a', 62, 1290);
+      return [png, other, c.toDataURL().split(',')[1]];
     });
     await click('Use camera');
     await click('Try again');
@@ -174,24 +195,129 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     await result('Strong match');
     await fit();
     assert.equal(assets.size, 3);
-    await click('Try again');
+    await click('Confirm preview');
+    await result('2 cards in batch');
+    await click('Scan another');
 
     await upload(Buffer.from(samples[1], 'base64'));
     await click('Read card');
     await see('.scan-result', 'Only MSH', 60000);
     assert.equal(await p.locator('.scan-item').count(), 0);
+    await click('Try again');
+    await upload(Buffer.from(samples[2], 'base64'));
+    await click('Read card');
+    await see('#scan-status', 'Check the reading', 60000);
+    assert.equal(await p.inputValue('#scan-number'), '253a');
+    await result('Already in batch');
+    await click('Skip this reading');
+    assert.deepEqual(await p.evaluate(() => [window.starts, window.liveReaders]), [1, 1]);
+    await upload(Buffer.from(samples[0], 'base64'));
     await click('Read card');
     await click('Try again');
     assert.equal(await p.inputValue('#scan-number'), '');
+    assert.equal(await p.evaluate(() => window.liveReaders), 0);
     failReader = true;
     await upload(Buffer.from(samples[0], 'base64'));
     await click('Read card');
     await see('#scan-status', 'Reader unavailable');
     await find('', '253a');
     await result('Manual match');
-    await click('Confirm preview');
+    await result('Already in batch · 1 × #253a');
+    assert.equal(await p.getByText('Confirm preview', {exact: true}).count(), 0);
+    await click('Add another copy');
+    await result('3 cards in batch');
     assert(await p.evaluate(() => !document.querySelector('#scan-file').files.length && !document.querySelector('.scan-frame canvas').width));
+    assert.equal(priceReads, 0);
+    const batch = text => see('.scan-summary', text);
+    const entry = n => p.locator('.scan-entry').filter({has: p.getByText('MSH #' + n, {exact: true})});
+    const act = (n, action) => entry(n).getByRole('button', {name: action, exact: true}).click();
+    const accept = () => p.once('dialog', d => d.accept());
+    await click('View batch');
+    await batch('3 cards · 2 printings');
+    await batch('Prices unavailable');
+    assert.equal(await entry('253a').locator('output').innerText(), '2');
+    await click('Retry prices');
+    await batch('3 of 3 priced');
+    await batch('€5.25');
+    await batch('2026');
+    assert.match(await entry('253a').innerText(), /foil reference/);
+    for (const width of [320, 375, 390, 768, 1280]) {
+      await p.setViewportSize({width, height: 740});
+      await fit();
+    }
+    await p.setViewportSize({width: 320, height: 700});
+    await click('One more #253');
+    await batch('€6.50');
+    await click('One fewer #253');
+    await batch('€5.25');
+    await act('253a', 'Rescan one');
+    await find('', '7');
+    accept();
+    await click('Cancel replacement');
+    await batch('3 cards · 2 printings');
+    await act('253a', 'Rescan one');
+    await find('', '7');
+    await click('Replace one #253a with #7');
+    await click('View batch');
+    await batch('3 cards · 3 printings');
+    await batch('Subtotal €3.25 · 2 of 3 priced');
+    assert.match(await entry('7').innerText(), /Price unknown/);
+    await act('253', 'Rescan one');
+    await find('', '253a');
+    await result('Already in batch');
+    await click('Replace one #253 with #253a');
+    await click('View batch');
+    await batch('Subtotal €4.00 · 2 of 3 priced');
+    await act('253a', 'Remove'); // default dismissal
+    await batch('3 cards');
+    accept();
+    await act('253a', 'Remove');
+    await batch('Value unknown · 0 of 1 priced');
+    assert.doesNotMatch(await p.innerText('.scan-summary'), /€0/);
+    await click('Clear batch'); // default dismissal
+    await batch('1 card · 1 printing');
+    accept();
+    await click('Clear batch');
+    await p.waitForSelector('#scan-name');
+    assert.equal(await p.getByRole('button', {name: /Review batch/}).count(), 0);
+    assert.equal(priceReads, 2);
+    console.log('PASS duplicate warning, corrections, quantities, removal, reset and partial weekly prices');
+
+    failReader = false;
+    await p.clock.install();
+    await upload(Buffer.from(samples[0], 'base64'));
+    await click('Read card');
+    await see('.scan-result', 'Strong match', 60000);
+    await click('Confirm preview');
+    assert.equal(await p.evaluate(() => window.liveReaders), 1);
+    await p.clock.fastForward(91000);
+    assert.equal(await p.evaluate(() => window.liveReaders), 0);
+    await click('Next with camera');
+    await p.waitForSelector('video:visible');
+    await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await see('#scan-status', 'Paused');
+    assert(await p.evaluate(() => window.track.readyState === 'ended' && !window.liveReaders));
+    await click('Review batch · 1 card');
+    await batch('€1.25');
+    await click('Scan another');
+    await upload(Buffer.from(samples[0], 'base64'));
+    await click('Read card');
+    await see('.scan-result', 'Already in batch', 60000);
+    await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await see('#scan-status', 'Paused');
+    assert.equal(await p.evaluate(() => window.liveReaders), 0);
+    await upload(Buffer.from(samples[0], 'base64'));
+    await click('Read card');
+    await p.click('a[href="#update"]:visible');
+    assert.equal(await p.evaluate(() => window.liveReaders), 0);
+    await p.click('a[href="#scan"]');
+    await click('Review batch · 1 card');
+    await batch('1 card · 1 printing');
+    accept();
+    await click('Clear batch');
+    assert.equal(priceReads, 2);
     assert.equal(await storage(), before);
+    assert.deepEqual(await p.evaluate(async () => (await indexedDB.databases()).map(d => d.name)), []);
     assert.equal(reads, 2);
     assert.deepEqual(errors, []);
     console.log('PASS local OCR, cancellation, manual fallback, catalog reuse, storage and network checks');
