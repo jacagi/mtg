@@ -775,6 +775,17 @@ main{padding-block:0 56px;min-height:55vh}
 .scan-batch{max-width:720px;margin:0 auto 56px;overflow-wrap:anywhere}
 .scan-batch .btn{min-height:44px}
 .scan-batch .hint{margin:6px 0 12px}
+.scan-batch .row{display:flex;flex-wrap:wrap;gap:10px;margin-block:16px}
+.scan-batch .row .btn{flex:auto;max-width:100%}
+.scan-group,.reconcile .transfer{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.scan-group small,.transfer small{color:var(--muted)}
+.scan-group p{margin:0}
+.scan-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.scan-inputs select,.scan-inputs input,.transfer input{width:100%;min-width:0;min-height:44px;font-size:16px}
+.scan-agree{display:block;margin-top:18px}
+.reconcile{margin-block:16px}
+.reconcile .transfer input{max-width:8rem}
+@media(min-width:680px){.scan-inputs{grid-template-columns:85px 1fr 1fr 1.35fr}}
 .scan-summary{background:var(--panel);padding:16px;border-radius:14px;margin:16px 0}
 .scan-summary strong{display:block;font-size:19px}
 .scan-entry{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:12px;padding-block:16px;border-top:1px solid var(--line)}
@@ -839,7 +850,7 @@ div.files:focus{outline:none}
 .update fieldset{margin:24px 0 0;padding:0;border:0}
 .update legend{margin-bottom:8px;padding:0;font-weight:600}
 .update label{display:flex;align-items:flex-start;gap:10px;padding:5px 0;cursor:pointer}
-.update label input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
+.update fieldset label input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
 .update label b{font-weight:600;overflow-wrap:anywhere}
 .result{margin-top:24px}
 .result .sum{margin:0;font-size:19px;line-height:1.4}
@@ -3569,7 +3580,7 @@ const show = D => {
     return reply;
   };
   // What to say when GitHub turns something down, but for a token that may not do it.
-  const refusal = err => err.status === 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`;
+  const refusal = err => err.status <= 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`;
   // A deck's file.
   const github = (method, file, body) => api(method, 'contents/data/decks/' + encodeURIComponent(file) + (method === 'GET' ? '?ref=master' : ''),
     body && {...body, branch: 'master'});
@@ -3599,26 +3610,40 @@ const show = D => {
   const filesNow = async () => {
     const head = (await api('GET', 'git/ref/heads/master')).object.sha, {tree} = await api('GET', 'git/commits/' + head);
     const all = await api('GET', `git/trees/${tree.sha}?recursive=1`);
-    return {head, tree: tree.sha, files: new Map(all.tree.filter(f => f.type === 'blob').map(f => [f.path, f.sha]))};
+    if (all.truncated || !Array.isArray(all.tree)) throw failure(-1, 'GitHub returned an incomplete file list. Nothing can be saved.');
+    return {head, tree: tree.sha, modes: new Map(all.tree.map(f => [f.path, f.mode])), files: new Map(all.tree.filter(f => f.type === 'blob').map(f => [f.path, f.sha]))};
   };
   // Changes files in one commit, so that the build never finds half of a change. `changes` looks at the
   // files as they are now and gives the new ones, path -> content, or null for one to delete; or it gives
   // nothing, to stop. When the branch moves meanwhile, as when the workflow pushes a build, GitHub turns
-  // the commit down (422), and it is made again on top. Gives the IDs of the new files, or nothing.
-  const commit = async (message, changes) => {
+  // the commit down (422). Only ordinary updates may retry. A reviewed scanner transaction
+  // requires the exact original parent. Gives the IDs of the new files, or nothing.
+  const commit = async (message, changes, expectedHead, publishing) => {
     for (let n = 1; ; n++) {
-      const now = await filesNow(), list = changes(now.files), ids = {};
+      const now = await filesNow();
+      if (expectedHead && now.head !== expectedHead) throw failure(-1, 'GitHub changed. Review the sources again before saving.');
+      const list = changes(now.files), ids = {};
       if (!list) return null;
+      let submitted = false;
       try {
         for (const [path, content] of Object.entries(list)) {
           ids[path] = content === null ? null : (await api('POST', 'git/blobs', {content: base64(content), encoding: 'base64'})).sha;
         }
         const tree = await api('POST', 'git/trees', {base_tree: now.tree, tree: Object.entries(ids).map(([path, sha]) => ({path, mode: '100644', type: 'blob', sha}))});
         const made = await api('POST', 'git/commits', {message, tree: tree.sha, parents: [now.head]});
-        await api('PATCH', 'git/refs/heads/master', {sha: made.sha});
+        publishing?.(ids, made.sha);
+        submitted = true;
+        await api('PATCH', 'git/refs/heads/master', {sha: made.sha, force: false});
         return ids;
       } catch (err) {
-        if (![409, 422].includes(err.status) || n > 3) throw err;
+        // A lost import reply is a success only if every reviewed change is
+        // visible together. Scanner additions use their durable receipt below.
+        if (submitted && expectedHead && !publishing && (!err.status || err.status >= 500)) {
+          const after = await filesNow();
+          if (after.head !== now.head && Object.entries(ids).every(([path, sha]) =>
+            (after.files.get(path) || null) === sha)) return ids;
+        }
+        if (expectedHead || ![409, 422].includes(err.status) || n > 3) throw err;
         await new Promise(done => setTimeout(done, n * 1000));
       }
     }
@@ -3675,6 +3700,7 @@ const show = D => {
   const isIn = (p, data) => p.op === 'delete' ? !(data.decks || []).some(x => x.file === p.file)
     : p.op === 'prices' ? data.pricesFetched !== p.was
       : p.op === 'cards' ? !(data.sources || []).some(x => p.gone.includes(x.file)) && (!p.put || (data.sources || []).some(x => x.file === p.put && x.sha === p.sha))
+        && (p.scans || []).every(([file, sha]) => ((data.sources || []).find(s => s.file === file)?.sha || null) === sha)
         : (data.decks || []).some(x => x.file === p.file && x.sha === p.sha);
   const ofDeck = p => !['cards', 'prices'].includes(p.op);
   const doneText = p => ({cards: 'The collection is updated.', prices: 'The prices are updated.', delete: `“${p.name}” is deleted.`})[p.op] || `“${p.name}” is saved.`;
@@ -3824,12 +3850,16 @@ const show = D => {
     const read = rows.map(([row, around]) => {
       const get = what => cellOf(row, what), name = get('name'), id = get('id').toLowerCase(), either = get('set').toLowerCase();
       const qty = Math.trunc(Number((get('qty') || '1').replace(/,/g, '.')));
-      return (name || id) && qty > 0 && {name, id, qty, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
+      const detail = Number.isSafeInteger(qty) && /^[1-9]\d*$/.test(get('qty'))
+        && ROW.finish.some(k => row.has(k) && row.get(k) != null)
+        && /^(|0|1|true|false|y|n|yes|no|foil|non[- ]?foil|normal|regular|etched|etched foil)$/i.test(get('finish'))
+        && (!row.get('scryfallid') || UUID.test(row.get('scryfallid')));
+      return (name || id) && qty > 0 && {name, id, qty, detail, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
         finish: finishOf(get('finish')), lang: get('lang'), condition: get('condition'), binder: get('binder') || around.binder || '', kind: get('kind').toLowerCase() || around.kind || ''};
     });
     const all = read.filter(Boolean), listed = all.filter(c => c.kind === 'list');  // a list alone is taken as cards you have
     const found = listed.length < all.length ? all.filter(c => c.kind !== 'list') : all;
-    return found.length ? {cards: found, listed: found === all ? 0 : totalOf(listed), empty: read.length - all.length, problem: ''} : no('There are no cards in it.');
+    return found.length ? {cards: found, batch: rows.some(([r]) => r.has('scanbatch')), listed: found === all ? 0 : totalOf(listed), empty: read.length - all.length, problem: ''} : no('There are no cards in it.');
   };
   // What comes in, what goes, and what changes in another way, from some cards to others, by name.
   const langKeys = {chinesesimplified: 'zhs', chinesetraditional: 'zht',
@@ -3871,6 +3901,109 @@ const show = D => {
   const wanted = () => ({[REFRESH]: `New prices wanted on ${new Date().toISOString().slice(0, 19).replace('T', ' at ')} UTC\n`});
   // The exports that the build reads there: path and ID, in its order.
   const exportsIn = files => [...files].filter(([path]) => path.startsWith(RAW) && /\/[^/.][^/]*\.(csv|json)$/i.test(path)).sort();
+  // A batch ID is part of every row. parse_dir skips byte-identical exports,
+  // so two genuine batches of the same cards must have different bytes.
+  const reserved = name => /^scan_[\da-f-]{36}\.csv$/i.test(name);
+  const scanFile = path => path.startsWith(RAW) && reserved(path.slice(RAW.length));
+  const manualFile = path => /^data\/raw\/manual_/i.test(path);
+  const scanLanguages = ['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht'];
+  const scanConditions = ['mint', 'near_mint', 'excellent', 'good', 'lightly_played', 'moderately_played',
+    'played', 'heavily_played', 'poor', 'damaged'];
+  const scanCSV = (path, rows) => {
+    const quote = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const header = 'Quantity,Name,Set Code,Collector Number,Scryfall ID,Language,Finish,Condition,Scan Batch\n';
+    return header + rows.map(c => [c.qty, c.name, 'msh', c.number, c.id, c.lang, c.finish, c.condition,
+      path.slice(RAW.length + 5, -4)].map(quote).join(',') + '\n').join('');
+  };
+  const validScan = c => c.name && c.set === 'msh' && c.number && UUID.test(c.id)
+    && Number.isSafeInteger(c.qty) && c.qty > 0 && scanLanguages.includes(c.lang)
+    && Object.hasOwn(FINISH, c.finish) && scanConditions.includes(c.condition);
+  const readSource = async ([path, sha]) => {
+    const text = await api('GET', 'git/blobs/' + sha, null, true);
+    const parsed = readExport(path, text), scan = scanFile(path);
+    // Never rewrite a hand-edited, incomplete or renamed scanner file.
+    if (parsed.problem || (scan && (!parsed.cards.every(validScan) || text !== scanCSV(path, parsed.cards)))
+        || (!scan && parsed.batch)) throw failure(-1, 'A collection source needs inspection. Check its format and filename before importing.');
+    return {path, sha, cards: parsed.cards, scan, text};
+  };
+  const normalizedWear = c => {
+    const key = squash(c);
+    return ({m: 'mint', mt: 'mint', nm: 'nearmint', nmm: 'nearmint', ex: 'excellent', gd: 'good',
+      lp: 'lightlyplayed', sp: 'lightlyplayed', lightplayed: 'lightlyplayed', slightlyplayed: 'lightlyplayed',
+      goodlightlyplayed: 'lightlyplayed', mp: 'moderatelyplayed', pl: 'played', hp: 'heavilyplayed',
+      po: 'poor', dmg: 'damaged'})[key] || key;
+  };
+  const scanKey = c => [c.number, c.finish, langKeys[squash(c.lang)] || squash(c.lang), normalizedWear(c.condition)].join('|');
+  // The same physical copy cannot be claimed by two batches. Only a fully
+  // identified row contributes capacity. Uncertain rows require review too.
+  const reconcile = (sources, incoming, changed) => {
+    const area = el('section', 'reconcile'), choices = [], limits = new Map();
+    const scans = sources.filter(s => s.scan), scanned = scans.flatMap(s => s.cards);
+    const byId = new Map(scanned.map(c => [c.id, c.number]));
+    const uncertain = new Set(), possible = new Set();
+    for (const c of incoming) {
+      const idNumber = byId.get(c.id), local = cards.get(c.id);
+      const known = idNumber || (local?.set === 'msh' && local.collector_number);
+      if (c.set && c.set !== 'msh' && !known) continue;
+      const n = known || (c.set === 'msh' && c.number);
+      if (!n) { uncertain.add('*'); continue; }
+      possible.add(scanNumber(n));
+      if ((c.set && c.set !== 'msh') || (c.number && c.number !== n) || (c.id && !known)
+          || !c.detail || !c.lang || !c.condition) {
+        uncertain.add(scanNumber(n));
+        if (c.number) uncertain.add(scanNumber(c.number));
+        continue;
+      }
+      if (c.kind === 'list') continue;
+      const key = scanKey({...c, number: n});
+      limits.set(key, (limits.get(key) || 0) + c.qty);
+    }
+    for (const source of scans) {
+      for (const c of source.cards) {
+        const n = scanNumber(c.number), key = scanKey(c), max = Math.min(c.qty, limits.get(key) || 0);
+        if (!possible.has(n) && !uncertain.has(n) && !uncertain.has('*')) continue;
+        const label = el('label', 'transfer'), input = attrs(el('input'), {type: 'text', inputmode: 'numeric',
+          autocomplete: 'off', placeholder: '0–' + max});
+        label.append(el('b', '', c.name + ' · MSH #' + c.number),
+          el('small', '', source.path.slice(RAW.length)),
+          el('span', '', c.qty + ' × ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
+          el('span', '', max ? 'Already included in this export (0–' + max + ')' : 'No verified match. Enter 0 only if these copies are separate.'),
+          input);
+        area.append(label);
+        input.oninput = changed;
+        choices.push({c, key, input, max});
+      }
+    }
+    const note = attrs(el('p', 'hint'), {role: 'status'});
+    if (choices.length) {
+      area.prepend(el('h2', '', 'Check scanned copies'), el('p', '',
+        'Matching details cannot identify a physical copy. Enter how many from each batch are in this file. Enter 0 to keep all. If a match is uncertain, correct the export first.'));
+      area.append(note);
+    }
+    const review = () => {
+      const remaining = new Map(limits), removed = new Map(), edits = {};
+      let count = 0;
+      for (const {c, key, input, max} of choices) {
+        const qty = Number(input.value);
+        if (!/^(0|[1-9]\d*)$/.test(input.value) || qty > max || qty > (remaining.get(key) || 0)) {
+          note.textContent = 'Review all quantities. Each exported copy can cover only one scan.';
+          return null;
+        }
+        remaining.set(key, (remaining.get(key) || 0) - qty);
+        if (qty) { removed.set(c, qty); count += qty; }
+      }
+      const kept = [];
+      for (const source of scans) {
+        const rows = source.cards.map(c => ({...c, qty: c.qty - (removed.get(c) || 0)})).filter(c => c.qty);
+        kept.push(...rows);
+        if (source.cards.some(c => removed.has(c))) edits[source.path] = rows.length ? scanCSV(source.path, rows) : null;
+      }
+      note.textContent = counted(count, 'card') + ' will move from scans into the export. ' + counted(totalOf(kept), 'card') + ' will remain in scans.';
+      return {kept, edits};
+    };
+    return {area, review};
+  };
+
   const renderUpdate = () => {
     const page = el('div', 'bringin update'), left = el('div'), right = el('div', 'help'), box = el('div'), status = el('div', 'estatus');
     status.setAttribute('role', 'status');
@@ -3887,17 +4020,18 @@ const show = D => {
       return b;
     };
     // Saves something, says how it goes, and returns to the collection, where a line says that it is on its way.
-    const send = async (doing, message, changes, about) => {
+    const send = async (doing, message, changes, about, expectedHead) => {
       if (LOCAL) return tell(true, "This preview can't save. The collection is updated from the page on GitHub Pages.");
       box.inert = true;
       tell(false, doing);
       try {
-        const ids = await commit(message, changes);
+        const ids = await commit(message, changes, expectedHead);
         if (!ids) return;
         expect({...about(ids), at: Date.now()});
         leave('');
       } catch (err) {
-        if ([401, 403, 404].includes(err.status)) askToken(tell, err.status === 401, () => send(doing, message, changes, about));
+        if ([401, 403, 404].includes(err.status)) askToken(tell, err.status === 401, () => expectedHead ? tell(true, 'Review the export again before saving.') : send(doing, message, changes, about));
+        else if (expectedHead) tell(true, 'Check the sources on GitHub and choose the file again before retrying. ' + refusal(err));
         else tell(true, refusal(err));
       } finally {
         box.inert = false;
@@ -3911,10 +4045,15 @@ const show = D => {
       const drop = el('div', 'dropbox'), sources = D.sources || [];
       drop.append(el('p', '', 'Drop the export here, or'), choose(' primary', 'Choose the file'));
       const now = el('section', 'now'), list = el('ul', 'files');
+      const scans = el('ul', 'files');
       for (const s of sources) {
         const li = el('li'), text = el('div');
         text.append(el('b', '', s.file), el('span', '', counted(s.cards, 'card')));
         li.append(icon('file'), text);
+        if (reserved(s.file)) {
+          scans.append(li);
+          continue;
+        }
         if (sources.length > 1) {
           const out = button('linkbtn', 'Take it out');
           out.setAttribute('aria-label', `Take it out: ${s.file}`);
@@ -3923,7 +4062,7 @@ const show = D => {
             tell(false, `Take ${s.file} out? Its ${counted(s.cards, 'card')} ${s.cards === 1 ? 'goes' : 'go'} from the collection.`, row(yes, no));
             no.addEventListener('click', () => tell(false));
             yes.addEventListener('click', () => send('Taking it out…', `Take ${s.file} out of the collection`,
-              files => files.has(RAW + s.file) ? {[RAW + s.file]: null} : tell(true, 'It is out already. The page shows it once the collection is built again.'),
+              files => files.get(RAW + s.file) === s.sha ? {[RAW + s.file]: null} : tell(true, 'This source changed or is out already. Reload and review it again.'),
               () => ({op: 'cards', file: ':cards', gone: [s.file]})));
             yes.focus();
           });
@@ -3931,7 +4070,9 @@ const show = D => {
         }
         list.append(li);
       }
-      if (sources.length) now.append(el('h2', '', 'In the collection now'), list);
+      if (list.children.length) now.append(el('h2', '', 'In the collection now'), list);
+      if (scans.children.length) now.append(el('h2', '', 'Scanner batches'), scans,
+        el('p', 'hint', 'Review included copies when importing a new export. Batches are never preselected for replacement.'));
       const line = el('div', 'prices'), text = el('div'), again = button('btn', icon('turn'), 'Update the prices');
       const coming = waiting().some(p => !ofDeck(p) && Date.now() - p.at < LONG);  // later, something went wrong: this builds it again
       text.append(el('b', '', D.pricesFetched ? `From ${day(D.pricesFetched)}` : ''), el('span', '', coming ? 'New ones are on their way.'
@@ -3961,12 +4102,14 @@ const show = D => {
       const mine = ++turn, late = () => mine !== turn || !page.isConnected;  // another file was chosen, or the view was left
       const name = file.name.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').replace(/^[.\s]+/, '').trim() || 'export';
       tell(false, `Reading ${name}…`);
-      let bytes, fresh, olds;
+      let bytes, fresh, olds, snapshot;
+      if (box.querySelector('.result')) start();
       try {
         bytes = new Uint8Array(await file.arrayBuffer());
         const text = new TextDecoder().decode(bytes);
         fresh = readExport(name, text);
         if (late()) return;
+        if (reserved(name) || reserved(name + '.csv') || fresh.batch) return tell(true, 'Scanner files cannot be imported as exports.');
         if (fresh.problem && isList(text)) {
           const deck = btn('Import it as a deck', 'primary');
           deck.addEventListener('click', () => bring('', file));
@@ -3974,10 +4117,9 @@ const show = D => {
         }
         if (fresh.problem) return tell(true, `The page can't read ${name}. ${fresh.problem}`, 'Export your collection again as CSV, and choose that file as it is.');
         if (LOCAL) return tell(true, `${name} has ${counted(totalOf(fresh.cards), 'card')}. This preview can't compare or save it: the page on GitHub Pages does.`);
-        olds = await Promise.all(exportsIn((await filesNow()).files).map(async ([path, sha]) => {
-          const old = await api('GET', 'git/blobs/' + sha, null, true);
-          return {path, sha, same: old === text, cards: readExport(path, old).cards};
-        }));
+        snapshot = await filesNow();
+        olds = await Promise.all(exportsIn(snapshot.files).map(readSource));
+        for (const old of olds) old.same = old.text === text;
       } catch (err) {
         const known = 'status' in err;
         if (late()) return;
@@ -3988,10 +4130,12 @@ const show = D => {
       const twin = olds.find(o => o.same);
       if (twin) return tell(true, `This export is in the collection already, as ${bare(twin.path)}.`);
       tell(false);
-      preview(/\.(csv|json)$/i.test(name) ? name : name + '.csv', bytes, fresh, olds);
+      preview(/\.(csv|json)$/i.test(name) ? name : name + '.csv', bytes, fresh, olds, snapshot.head);
       return true;
     };
-    const preview = (name, bytes, fresh, olds) => {
+    const preview = (name, bytes, fresh, sources, head) => {
+      const olds = sources.filter(o => !o.scan), scans = sources.filter(o => o.scan);
+      const transfers = reconcile(scans, fresh.cards, () => show());
       const mine = new Set(fresh.cards.map(nameKey)), total = totalOf(fresh.cards);
       const shared = list => new Set(list.map(nameKey).filter(k => mine.has(k))).size, names = list => new Set(list.map(nameKey)).size;
       const what = el('div', 'files'), text = el('div'), from = el('fieldset'), hint = el('p', 'hint'), result = el('div', 'result'), sum = el('p', 'sum'), rest = el('div');
@@ -4003,7 +4147,7 @@ const show = D => {
       for (const o of olds) {
         const label = el('label'), box = el('input'), t = el('span');
         // One that has at least half of its cards is a newer version of it.
-        Object.assign(box, {type: 'checkbox', checked: shared(o.cards) >= names(o.cards) / 2});
+        Object.assign(box, {type: 'checkbox', checked: !manualFile(o.path) && shared(o.cards) >= names(o.cards) / 2});
         box.addEventListener('change', () => show());
         t.append(el('b', '', bare(o.path)), ' ' + counted(totalOf(o.cards), 'card'));
         label.append(box, t);
@@ -4013,7 +4157,16 @@ const show = D => {
       const save = btn('Update the collection', 'primary'), cancel = btn('Cancel'), acts = el('div', 'acts');
       const show = () => {
         const out = olds.filter(o => o.box.checked), stay = olds.filter(o => !o.box.checked).flatMap(o => o.cards);
-        const before = olds.flatMap(o => o.cards), after = [...stay, ...fresh.cards], was = totalOf(before), is = totalOf(after);
+        const reviewed = transfers.review();
+        save.disabled = !reviewed;
+        if (!reviewed) {
+          save.onclick = null;
+          sum.textContent = 'Complete the scanner review to see the new totals.';
+          rest.replaceChildren();
+          return;
+        }
+        const before = sources.flatMap(o => o.cards), after = [...stay, ...reviewed.kept, ...fresh.cards];
+        const was = totalOf(before), is = totalOf(after);
         const {added, gone, changed} = changesOf(before, after), lost = totalOf(gone);
         hint.textContent = out.length ? `Clear ${olds.length > 1 ? 'a box' : 'the box'} to keep those cards too, as for an export of only some cards.`
           : `Its cards are added to the ones here. Check ${olds.length > 1 ? 'a box' : 'the box'} if it is a newer export of the same cards.`;
@@ -4051,7 +4204,7 @@ const show = D => {
         rest.replaceChildren(...warnings, list, ...quiet);
         save.onclick = () => send('Saving…', `Update the collection from ${name}`, files => {
           // The exports there now have to be the ones this shows.
-          if (JSON.stringify(exportsIn(files)) !== JSON.stringify(olds.map(o => [o.path, o.sha]))) {
+          if (JSON.stringify(exportsIn(files)) !== JSON.stringify(sources.map(o => [o.path, o.sha]))) {
             read(new File([bytes], name)).then(ok => ok && tell(true, 'The exports on GitHub changed meanwhile. Look at this again before you save it.'));
             return null;
           }
@@ -4059,11 +4212,12 @@ const show = D => {
           const [, base, end] = /^(.*)(\.[^.]+)$/.exec(name), taken = new Set(olds.filter(o => !out.includes(o)).map(o => o.path.toLowerCase()));
           let to = RAW + name;
           for (let n = 2; taken.has(to.toLowerCase()); n++) to = `${RAW}${base} ${n}${end}`;
-          return {...Object.fromEntries(paths(out).map(path => [path, null])), [to]: bytes, ...(oldPrices() ? wanted() : {})};
+          return {...Object.fromEntries(paths(out).map(path => [path, null])), [to]: bytes, ...reviewed.edits, ...(oldPrices() ? wanted() : {})};
         }, ids => {
-          const to = Object.keys(ids).find(path => path.startsWith(RAW) && ids[path]);
-          return {op: 'cards', file: ':cards', put: bare(to), sha: ids[to], gone: paths(out).filter(path => path !== to).map(bare)};
-        });
+          const to = Object.keys(ids).find(path => path.startsWith(RAW) && !scanFile(path) && ids[path]);
+          return {op: 'cards', file: ':cards', put: bare(to), sha: ids[to], gone: paths(out).filter(path => path !== to).map(bare),
+            scans: Object.keys(reviewed.edits).map(path => [bare(path), ids[path]])};
+        }, scans.length ? head : null);
       };
       cancel.addEventListener('click', () => {
         tell(false);
@@ -4072,7 +4226,7 @@ const show = D => {
       });
       acts.append(save, cancel);
       if (olds.length) from.append(hint);
-      box.replaceChildren(what, ...(olds.length ? [from] : []), result, acts);
+      box.replaceChildren(what, ...(olds.length ? [from] : []), ...(scans.length ? [transfers.area] : []), result, acts);
       show();
       what.tabIndex = -1;  // the button that opened it is gone: go on from here
       what.focus({preventScroll: true});
@@ -4091,7 +4245,7 @@ const show = D => {
     right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
     left.append(status, box, input);
     page.append(left, right);
-    const scan = el('a', 'btn', 'Scan a card · MSH' + (batch.size ? ' · Resume batch' : ''));
+    const scan = el('a', 'btn', 'Scan a card · MSH' + (receipt() ? ' · Check save' : batch.size ? ' · Resume batch' : ''));
     navTo(scan, 'scan');
     $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.', scan), page);
     start();
@@ -4169,6 +4323,79 @@ const show = D => {
     };
   };
 
+  // The only durable receipt contains git identifiers. Never store a draft,
+  // card details, an access token or a photo here.
+  let batchFile, scanBusy = false;
+  const receiptKey = 'scan-pending';
+  const receipt = () => readStored(receiptKey);
+  const lockScan = (file, sha, parent, commit) => {
+    if (receipt()) throw failure(-1, 'Check the previous scan save first.');
+    const pending = {file, sha, parent, commit}, value = JSON.stringify(pending);
+    store.set(receiptKey, value);
+    if (store.get(receiptKey) !== value) throw failure(-1, 'Browser storage is unavailable. No source was published.');
+    return pending;
+  };
+  const unlockScan = r => {
+    if (receipt()?.commit === r.commit) store.remove(receiptKey);
+  };
+  const savedScan = r => {
+    if (batchFile === r.file) batch.clear();
+    if (!batch.size) window.removeEventListener('beforeunload', warnBatch);
+    batchFile = null;
+    if (!D.sources?.some(s => s.file === r.file && s.sha === r.sha))
+      expect({op: 'cards', file: r.file, put: r.file, sha: r.sha, gone: [], at: Date.now()});
+    unlockScan(r);
+  };
+  const scanError = err => !Number.isInteger(err.status) ? 'Could not verify the source or catalog. Check GitHub before retrying.'
+    : [401, 403, 404].includes(err.status)
+    ? 'Check access to mtg-data. Saving needs Contents read and write.' : refusal(err);
+  // Verify the actual branch, even after a dropped PATCH response. Retrying
+  // may publish only the same commit, with exactly one new scanner file.
+  const inspectScan = async r => {
+    if (!reserved(r.file) || ![r.parent, r.commit, r.sha].every(s => /^[0-9a-f]{40}$/.test(s)))
+      throw failure(-1, 'Invalid receipt. Check the source history before proceeding.');
+    const now = await filesNow(), path = RAW + r.file, found = now.files.get(path);
+    if (found === r.sha) return 'saved';
+    if (now.head !== r.parent) {
+      const comparison = await api('GET', 'compare/' + r.commit + '...' + now.head).catch(() => null);
+      if (comparison?.status === 'ahead') return 'retired';
+      if (found) throw failure(-1, 'This batch ID has different contents. Nothing will be overwritten. Check the source history.');
+      if (comparison?.status === 'diverged') return 'conflict';
+      throw failure(-1, 'The source may already have been reconciled. Check its history before proceeding.');
+    }
+    if (found) throw failure(-1, 'Unexpected batch file. Check the source history.');
+    const made = await api('GET', 'git/commits/' + r.commit);
+    if (made.parents?.length !== 1 || made.parents[0].sha !== now.head) throw failure(-1, 'Unexpected parent. Check the source history.');
+    const proposed = await api('GET', 'git/trees/' + made.tree.sha + '?recursive=1');
+    const blobs = proposed.tree.filter(f => f.type !== 'tree');
+    if (proposed.truncated || !blobs.some(f => f.path === path) || blobs.length !== now.files.size + 1
+        || !blobs.every(f => f.type === 'blob' && (f.path === path ? f.sha === r.sha && f.mode === '100644'
+          : f.sha === now.files.get(f.path) && f.mode === now.modes.get(f.path))))
+      throw failure(-1, 'The prepared commit cannot be verified.');
+    await readSource([path, r.sha]);
+    return 'retry';
+  };
+  // The cached album may predate a catalog correction. Check the exact
+  // printing against the same Git snapshot used for the final commit.
+  const freshCollection = async (now, rows) => {
+    const sha = now.files.get('docs/sets/msh.json');
+    if (!sha) throw failure(-1, 'The MSH catalog is unavailable. Try again later.');
+    const catalog = JSON.parse(await api('GET', 'git/blobs/' + sha, null, true));
+    if (catalog.version !== 1 || catalog.code !== 'msh' || !Array.isArray(catalog.cards)
+        || !rows.every(row => {
+          const matches = catalog.cards.filter(c => c.id === row.id || c.collector_number === row.number);
+          return matches.length === 1 && matches[0].id === row.id && matches[0].collector_number === row.number
+            && matches[0].name === row.name;
+        })) throw failure(-1, 'The MSH catalog changed. Reload and check the printings before saving.');
+    const data = await fetchCollection(store.get('token'));
+    const sources = new Map(data.sources?.map(s => [RAW + s.file, s.sha]));
+    const files = exportsIn(now.files);
+    if (!files.length || sources.size !== files.length || files.some(([path, sha]) => sources.get(path) !== sha)
+        || totalOf(data.items) !== data.sources.reduce((sum, s) => sum + s.cards, 0))
+      throw failure(-1, 'Sources changed or the build is pending. Wait for the collection to update, then review again.');
+    return data;
+  };
+
   const renderScan = () => {
     const page = el('div', 'scanner'), left = el('section'), right = el('section');
     const actions = el('div', 'acts'), camera = btn('Use camera', 'primary'), gallery = btn('Choose photo');
@@ -4204,7 +4431,7 @@ const show = D => {
     page.append(left, right);
     const review = btn('Review batch'), panel = attrs(el('div', 'scan-batch'), {id: 'scan-batch'});
     const heading = pageHead('Scan a card', backTo('Update', 'update'),
-      'Marvel Super Heroes · Photos stay here. Your batch lasts until reload and never changes the collection.', review);
+      'Marvel Super Heroes · Photos stay here. Review your temporary batch before choosing whether to save it.', review);
     const editBar = el('div', 'scan-edit'), editLabel = el('b'), cancelEdit = btn('Cancel replacement');
     editBar.append(editLabel, cancelEdit);
     panel.hidden = editBar.hidden = true;
@@ -4259,13 +4486,14 @@ const show = D => {
       if (batch.size) window.addEventListener('beforeunload', warnBatch);
       else window.removeEventListener('beforeunload', warnBatch);
     };
-    const drawSummary = summary => {
+    const drawSummary = (summary, rows) => {
       let priced = 0, cents = 0;
-      for (const {card, qty} of batch.values()) {
-        const ref = references?.prices.get(card.id);
-        if (ref?.amount) {
-          priced += qty;
-          cents += qty * ref.amount;
+      for (const entry of rows || batch.values()) {
+        const ref = references?.prices.get(rows ? entry.id : entry.card.id);
+        const amount = rows ? ref?.byFinish[entry.finish] : ref?.amount;
+        if (amount) {
+          priced += entry.qty;
+          cents += entry.qty * amount;
         }
       }
       summary.replaceChildren();
@@ -4275,31 +4503,36 @@ const show = D => {
       if (references) {
         const value = priced ? (priced < count ? 'Subtotal ' : '≈ ') + eur.format(cents / 100) : 'Value unknown';
         summary.append(el('p', '', value + ' · ' + priced + ' of ' + count + ' priced'),
-          el('div', 'hint', priceDate() + ' · Weekly EUR reference per copy. Regular price first, foil only when indicated. Finish and condition are unknown.'));
+          el('div', 'hint', priceDate() + (rows ? ' · Weekly EUR by selected finish. No adjustment for condition.'
+            : ' · Weekly EUR reference per copy. Regular price first, foil only when indicated. Finish and condition are unknown.')));
       } else {
         summary.append(el('p', '', loadingPrices ? 'Loading weekly prices…' : 'Prices unavailable. Value unknown.'));
         if (priceError) {
           const retryPrices = btn('Retry prices');
-          retryPrices.onclick = () => { loadReferences(); drawBatch(); };
+          retryPrices.onclick = () => { loadReferences(); drawSummary(summary, rows); };
           summary.append(retryPrices);
         }
       }
     };
     const drawBatch = () => {
-      if (panel.hidden) return;
+      if (panel.hidden || preparing) return;
       const next = btn('Scan another', 'primary'), clear = btn('Clear batch');
       const buttons = el('div', 'acts'), summary = attrs(el('div', 'scan-summary'), {role: 'status'});
-      buttons.append(next, clear);
+      const prepare = btn('Prepare to save');
+      prepare.disabled = !batch.size || LOCAL;
+      prepare.onclick = checkout;
+      buttons.append(next, prepare, clear);
       clear.disabled = !batch.size;
       next.onclick = () => startCard();
       clear.onclick = () => {
         if (!window.confirm('Discard this batch of ' + counted(total(), 'card') + '?')) return;
         batch.clear();
+        batchFile = null;
         stopReader();
         startCard();
       };
       panel.replaceChildren(pageHead('Review batch', null,
-        'Marvel Super Heroes · Temporary preview. Reloading or closing the page clears it. Nothing is saved to your collection.'), buttons, summary);
+        'Marvel Super Heroes · Reloading loses unsaved copies. Only the final save adds them to the collection.'), buttons, summary);
       for (const row of batch.values()) {
         const {card, qty} = row, n = card.collector_number;
         const ref = references?.prices.get(card.id);
@@ -4357,7 +4590,11 @@ const show = D => {
       refreshBatch();
       window.scrollTo(0, 0);
     };
-    panel.addEventListener('pricesready', drawBatch);
+    panel.addEventListener('pricesready', () => {
+      const summary = panel.querySelector('.scan-summary');
+      if (preparing && summary) summary.dispatchEvent(new Event('pricesready'));
+      else drawBatch();
+    });
     cancelEdit.onclick = review.onclick = showBatch;
     countBatch();
     const pause = () => {
@@ -4614,6 +4851,185 @@ const show = D => {
       }
       await lookup(true);
     };
+    // The batch stays editable until publication starts. Never use a stale
+    // price response to replace a form, or a late review to enable a save.
+    let preparing = false;
+    const receiptView = (message, retry) => {
+      preparing = true;
+      heading.hidden = page.hidden = editBar.hidden = true;
+      panel.hidden = false;
+      const r = receipt();
+      panel.replaceChildren(pageHead('Batch status', null, message));
+      if (r) panel.append(el('p', 'hint', r.file));
+      if (scanBusy) return;
+      if (r) {
+        const check = btn('Check save status'), again = btn('Retry same commit', 'primary');
+        check.onclick = () => resolveSave(false);
+        again.onclick = () => resolveSave(true);
+        panel.append(row(check, ...(retry ? [again] : [])));
+      } else {
+        const back = btn(batch.size ? 'Review batch' : 'Scan another');
+        back.onclick = () => { preparing = false; batch.size ? showBatch() : startCard(); };
+        panel.append(back);
+      }
+      window.scrollTo(0, 0);
+    };
+    const finishSave = (message, retry = false) => {
+      scanBusy = false;
+      if (panel.isConnected) receiptView(message, retry);
+      else $('scan-batch')?.dispatchEvent(new CustomEvent('scanstatus', {detail: {message, retry}}));
+    };
+    panel.addEventListener('scanstatus', e => receiptView(e.detail.message, e.detail.retry));
+    const resolveSave = async retry => {
+      const r = receipt();
+      if (scanBusy) return;
+      if (!r) return receiptView('The pending check was closed elsewhere. Verify the source before adding cards.');
+      scanBusy = true;
+      receiptView('Checking GitHub…');
+      try {
+        let outcome = await inspectScan(r);
+        if (outcome === 'retry' && retry) {
+          await api('PATCH', 'git/refs/heads/master', {sha: r.commit, force: false});
+          outcome = 'saved';
+        }
+        if (outcome === 'saved') {
+          savedScan(r);
+          finishSave('Source verified. Check the collection after the build. Do not add this batch again.');
+        } else if (outcome === 'retired') {
+          if (batchFile === r.file) {
+            batch.clear();
+            batchFile = null;
+            window.removeEventListener('beforeunload', warnBatch);
+          }
+          unlockScan(r);
+          finishSave('The original save is in Git history and the batch was later changed or removed. Check the current sources. Do not add it again.');
+        } else if (outcome === 'conflict') {
+          unlockScan(r);
+          finishSave('The branch changed. This batch was not applied. Review the sources again.');
+        } else finishSave('The branch has no copy yet. Retry only this verified commit.', true);
+      } catch (err) {
+        finishSave('Save not verified. Do not scan again. ' + scanError(err));
+      }
+    };
+    const checkout = () => {
+      preparing = true;
+      stopReader();
+      const groups = [...batch.values()].map(({card, qty}) => ({card, qty}));
+      const form = el('div', 'scan-details'), status = attrs(el('div', 'estatus'), {role: 'status'});
+      const back = btn('Back to batch'), reviewSources = btn('Review addition', 'primary');
+      const tell = teller(status);
+      const edit = () => {
+        panel.replaceChildren(pageHead('Copy details', null, 'Check each printing. Split copies with different details. No purchase amount is recorded.'),
+          form, status, row(back, reviewSources));
+        form.replaceChildren();
+        for (const g of groups) {
+          const line = el('div', 'scan-group'), c = g.card, inputs = el('div', 'scan-inputs');
+          const choose = (label, key, values, display) => {
+            const select = attrs(el('select'), {'aria-label': label});
+            select.add(new Option(label, ''));
+            for (const value of values) select.add(new Option(display(value), value));
+            select.value = g[key] || '';
+            select.onchange = () => { g[key] = select.value; };
+            inputs.append(select);
+          };
+          choose('Language', 'lang', scanLanguages, language);
+          choose('Finish', 'finish', Object.keys(FINISH), f => FINISH[f]);
+          choose('Condition', 'condition', scanConditions, condition);
+          const qty = attrs(el('input'), {type: 'number', min: 1, max: batch.get(c.collector_number).qty, step: 1,
+            'aria-label': 'Copies', inputmode: 'numeric'});
+          qty.value = g.qty;
+          qty.oninput = () => { g.qty = qty.valueAsNumber; };
+          inputs.prepend(qty);
+          line.append(el('b', '', c.name + ' · MSH #' + c.collector_number),
+            el('small', '', 'Catalog ID · ' + c.id), inputs);
+          if (batch.get(c.collector_number).qty > 1) {
+            const split = btn('Split one copy');
+            split.onclick = () => {
+              if (!Number.isInteger(g.qty) || g.qty <= 1 || g.qty > batch.get(c.collector_number).qty)
+                return tell(true, 'Choose a group with at least two copies.');
+              g.qty--;
+              groups.splice(groups.indexOf(g) + 1, 0, {card: c, qty: 1});
+              edit();
+            };
+            line.append(split);
+          }
+          form.append(line);
+        }
+        tell(false);
+        window.scrollTo(0, 0);
+      };
+      back.onclick = () => { preparing = false; drawBatch(); };
+      const problem = rows => !rows.every(validScan) || [...batch.values()].some(({card, qty}) =>
+        totalOf(groups.filter(g => g.card === card)) !== qty);
+      reviewSources.onclick = async () => {
+        const rows = groups.map(g => ({qty: g.qty, name: g.card.name, number: g.card.collector_number,
+          id: g.card.id, set: 'msh', lang: g.lang, finish: g.finish, condition: g.condition}));
+        if (problem(rows)) return tell(true, 'Choose language, finish and condition for every group. Copies must match each batch quantity.');
+        if (LOCAL) return tell(true, 'Local previews cannot save.');
+        if (panel.inert || !form.isConnected) return;
+        if (receipt()) return receiptView('Check the previous batch first.');
+        panel.inert = true;
+        tell(false, 'Checking sources…');
+        try {
+          const now = await filesNow(), latest = await freshCollection(now, rows);
+          if (!panel.isConnected) return;
+          batchFile ||= 'scan_' + crypto.randomUUID() + '.csv';
+          const path = RAW + batchFile, csv = scanCSV(path, rows);
+          if (now.files.has(path)) throw failure(-1, 'Batch ID already exists. Inspect the source before starting another batch.');
+          const preview = el('div', 'scan-details'), before = totalOf(latest.items);
+          const prices = el('div', 'scan-summary');
+          prices.addEventListener('pricesready', () => drawSummary(prices, rows));
+          drawSummary(prices, rows);
+          const checkCopy = attrs(el('input'), {type: 'checkbox'}), label = el('label', 'scan-agree');
+          label.append(checkCopy, ' These are additional physical copies. I checked the printings and counts.');
+          const change = btn('Edit details'), save = btn('Save batch to collection', 'primary');
+          save.disabled = true;
+          checkCopy.onchange = () => { save.disabled = !checkCopy.checked; };
+          change.onclick = edit;
+          const latestCards = new Map(latest.cards.map(c => [c.id, c]));
+          for (const c of rows) {
+            const present = totalOf(latest.items.filter(i => {
+              const card = latestCards.get(i.card);
+              return card?.set === 'msh' && card.collector_number === c.number;
+            }));
+            const line = el('div', 'scan-group');
+            line.append(el('b', '', c.name + ' · MSH #' + c.number), el('small', '', 'Catalog ID · ' + c.id),
+              el('p', '', '+' + c.qty + ' · ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
+              el('small', '', 'This number, all versions · ' + present + ' → ' + (present + batch.get(c.number).qty)));
+            preview.append(line);
+          }
+          save.onclick = async () => {
+            if (scanBusy || !checkCopy.checked || !save.isConnected) return;
+            if (receipt()) return receiptView('Check the previous batch first.');
+            scanBusy = true;
+            save.disabled = true;
+            receiptView('Saving one additional source…');
+            let r;
+            try {
+              await commit('Add reviewed MSH batch', () => ({[path]: csv}), now.head, (ids, made) => {
+                r = lockScan(batchFile, ids[path], now.head, made);
+              });
+              savedScan(r);
+              finishSave('Batch saved. Waiting for the collection build. Do not add it again.');
+            } catch (err) {
+              if (r && ![401, 403, 404, 409, 422].includes(err.status)) {
+                scanBusy = false;
+                return resolveSave(false);
+              }
+              if (r) unlockScan(r);
+              finishSave('No batch saved. Review again. ' + scanError(err));
+            }
+          };
+          panel.replaceChildren(pageHead('Review addition', null, 'Collection · ' + before + ' → ' + counted(before + total(), 'card')),
+            prices, preview, el('p', 'hint', 'New source · ' + batchFile), label, row(change, save));
+          window.scrollTo(0, 0);
+        } catch (err) { tell(true, scanError(err)); }
+        finally { panel.inert = false; }
+      };
+      edit();
+    };
+    if (scanBusy || receipt()) receiptView(scanBusy ? 'Saving…' : 'A previous batch needs verification. Do not add it again.');
+
   };
 
   const renderEditor = id => {
@@ -5659,7 +6075,7 @@ const show = D => {
         if (!Array.isArray(row) || row.length !== 4 || typeof row[0] !== 'string' || prices.has(row[0])
           || row.slice(1).some(n => n !== null && (!Number.isSafeInteger(n) || n <= 0))) throw new Error();
         const [id, normal, foil, product] = row;
-        prices.set(id, {amount: normal ?? foil, foil: !normal && !!foil, product});
+        prices.set(id, {amount: normal ?? foil, foil: !normal && !!foil, product, byFinish: {nonfoil: normal, foil}});
       }
       references = {prices, date: data.date};
     } catch {
