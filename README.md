@@ -118,10 +118,26 @@ frames and non-English titles can confuse the reader. Correct the fields and tap
 search by name without a photo and pick a variant. The language shown belongs to
 the catalog entry. The scanner does not determine language, foil or condition.
 
-**Confirm preview** discards the photo and shows the selection without saving it.
-**Try again** clears the reading. The app never uploads or stores photos. It reads
-the same private MSH catalog as Sets and loads reference art from Scryfall's image
-CDN. Read-only access is enough.
+**Confirm preview** discards the photo and adds one reviewed copy to a temporary
+batch. **Next with camera** opens the camera for the next card. **Scan another**
+also lets you use a photo or enter the details by hand. **Try again** clears a
+reading. If the printing is already in the batch, choose **Skip this reading** or
+**Add another copy**. The app never uploads or stores photos.
+
+Open **Review batch** to see quantities by collector number. Use **+** and **−**
+to change a count. **Rescan one** lets you replace a single copy by scanning or
+typing the correct printing. The original stays until you confirm. **Remove**
+takes out that entire row. **Clear batch** discards all rows after confirmation.
+
+The estimate uses the same weekly Scryfall EUR references as Sets. Each copy
+counts once. A foil fallback is labeled and says nothing about your card's finish.
+The date and coverage appear with the estimate. A subtotal omits unpriced copies.
+Only the private MSH catalog and weekly price file are needed for the batch.
+Reference art comes from Scryfall's image CDN. Read-only access is enough.
+
+The batch stays in memory while you browse the app in this tab. **Reloading or
+closing the page loses the batch.** Mobile browsers may also discard background
+tabs. No changes are made to your inventory.
 
 ## The access token
 
