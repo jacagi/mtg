@@ -708,6 +708,8 @@ function github(route, data) {
     return json(200, { ref: 'refs/heads/master', object: { type: 'commit', sha: body.sha } });
   }
   const [, file] = /^\/repos\/jacagi\/mtg-data\/contents\/(.+)$/.exec(url.pathname) || [];
+  if (file === 'docs/sets' && request.method() === 'GET' && url.searchParams.get('ref') === 'master')
+    return json(200, [...data.albums.keys()].filter(f => f.startsWith('docs/sets/')).map(f => ({type: 'file', name: path.basename(f)})));
   const album = data.albums?.get(file);
   const [, deck] = /^data\/decks\/([^/]+)$/.exec(decodeURIComponent(file || '')) || [];
   const at = file === 'docs/collection.js' ? data.collection : file === 'data/prices.json' ? data.prices : deck && data.dir ? data.deck(deck) : '';
@@ -2977,18 +2979,25 @@ async function checkRulings(page, label, data, { shot, wide }) {
 async function checkBatch(page, label, data, {shot, wide}) {
   const [base] = data.cards;
   const card = {...base, name: 'Test, Variant', set: 'msh', collector_number: '7a', id: '11111111-1111-4111-8111-111111111111'};
+  const twin = {...card, set: '9xx', id: '33333333-3333-4333-8333-333333333333'};
   data.albums = new Map([
+    ['docs/sets/9xx.json', {version: 1, name: 'Alternate', code: '9xx', cards: [twin]}],
     ['docs/sets/msh.json', {version: 1, name: 'Test MSH', code: 'msh', cards: [card]}],
-    ['docs/set-prices.json', {version: 1, date: '2026-02-10', cards: [[card.id, 125, 300, null]]}],
+    ['docs/set-prices.json', {version: 1, date: '2026-02-10', cards: [[card.id, 125, 300, null], [twin.id, 400, null, null]]}],
   ]);
   const catalogPath = path.join(data.dir, 'docs/sets/msh.json');
   fs.mkdirSync(path.dirname(catalogPath), {recursive: true});
   const catalogText = JSON.stringify(data.albums.get('docs/sets/msh.json'));
   fs.writeFileSync(catalogPath, catalogText);
+  const twinPath = path.join(data.dir, 'docs/sets/9xx.json');
+  const twinText = JSON.stringify(data.albums.get('docs/sets/9xx.json'));
+  fs.writeFileSync(twinPath, twinText);
   const raw = file => path.join(data.dir, 'data/raw', file);
   const cache = path.join(data.dir, 'data/cards.json'), saved = JSON.parse(fs.readFileSync(cache));
   saved.cards[card.id] = {...card, fetched: '2026-01-02'};
   saved.lookups['set:msh:7a'] = card.id;
+  saved.cards[twin.id] = {...twin, fetched: '2026-01-02'};
+  saved.lookups['set:9xx:7a'] = twin.id;
   fs.writeFileSync(cache, JSON.stringify(saved));
   const pass = (what, ok) => check(label + ': ' + what, ok);
   const tap = name => page.getByRole('button', {name, exact: true}).click();
@@ -2997,12 +3006,13 @@ async function checkBatch(page, label, data, {shot, wide}) {
   const show = async () => {
     await page.click('#to-update');
     await page.click('a[href="#scan"]');
+    await page.selectOption('#scan-set', 'msh');
     await page.fill('#scan-number', '7a');
     await tap('Find printing');
     await tap('Confirm preview');
     await tap('View batch');
-    await tap('One more #7a');
-    await tap('One more #7a');
+    await tap('One more MSH #7a');
+    await tap('One more MSH #7a');
     await tap('Prepare to save');
   };
   const details = async (probe = false) => {
@@ -3071,6 +3081,7 @@ async function checkBatch(page, label, data, {shot, wide}) {
   await again();
   const other = await page.context().newPage();
   await other.goto('https://jacagi.github.io/mtg/#scan');
+  await other.selectOption('#scan-set', 'msh');
   await other.fill('#scan-number', '7a');
   const press = name => other.getByRole('button', {name, exact: true}).click();
   for (const name of ['Find printing', 'Confirm preview', 'View batch', 'Prepare to save']) await press(name);
@@ -3186,6 +3197,71 @@ async function checkBatch(page, label, data, {shot, wide}) {
   await data.building;
   pass('explicit zero saves only the new export and retains the entire batch', data.writes.length === 4 && count() === 9
     && fs.readFileSync(raw(second), 'utf8') === identical && !paths().includes('data/raw/' + second));
+  // A legacy single-set file remains alongside a new mixed batch. Deliberately
+  // use the very same name, number and details in two unrelated catalogs.
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  await page.click('a[href="#scan"]');
+  for (const code of ['msh', '9xx']) {
+    await page.selectOption('#scan-set', code);
+    await page.fill('#scan-number', '7a');
+    await tap('Find printing');
+    await see(code === 'msh' ? card.id : twin.id);
+    await tap('Confirm preview');
+    await tap(code === 'msh' ? 'Scan another' : 'View batch');
+  }
+  await see('2 cards · 2 printings');
+  await tap('Prepare to save');
+  for (const group of await page.locator('.scan-group').all())
+    for (const [i, value] of ['en', 'nonfoil', 'near_mint'].entries())
+      await group.locator('select').nth(i).selectOption(value);
+  fs.writeFileSync(twinPath, twinText.replace(twin.id, card.id));
+  await tap('Review addition');
+  await see('9XX catalog changed');
+  fs.writeFileSync(twinPath, twinText);
+  fs.writeFileSync(catalogPath, catalogText.replace(card.id, twin.id));
+  await tap('Review addition');
+  await see('MSH catalog changed');
+  fs.writeFileSync(catalogPath, catalogText);
+  pass('every set revalidated before mixed batch save', data.writes.length === 4);
+  await tap('Review addition');
+  await see('Save batch to collection');
+  pass('independent prices, slot totals and mobile layout', /€5[.]25 · 2 of 2 priced/.test(await page.innerText('#scan-batch'))
+    && /0 → 1/.test(await page.innerText('#scan-batch')) && !(await wide()));
+  await shot('mixed-scan');
+  await page.check('.scan-agree input');
+  await commit();
+  await see('Batch saved.');
+  await data.building;
+  const mixedFile = fs.readdirSync(raw('')).find(n => n.startsWith('scan_') && n !== second);
+  const mixed = fs.readFileSync(raw(mixedFile), 'utf8');
+  pass('one additive CSV with both canonical IDs and exact numbers', count() === 11 && data.writes.length === 5
+    && paths().length === 1 && mixed.includes('"9xx","7a","' + twin.id + '"') && mixed.includes('"msh","7a","' + card.id + '"'));
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  const fromTwin = id => full.split('\n')[0] + '\n"Test, Variant",1,9xx,7a,normal,near_mint,en,' + id + '\n';
+  await upload(fromTwin(card.id));
+  // Two groups in the legacy file plus one for each set in the mixed file.
+  await fields.nth(3).waitFor();
+  pass('conflicting ID cannot transfer either printing', await fields.count() === 4
+    && (await fields.evaluateAll(nodes => nodes.every(n => n.placeholder === '0–0'))));
+  await upload(fromTwin(twin.id).replace('7a', '007a'));
+  await fields.first().waitFor();
+  pass('padded lookalike cannot retire a copy', await fields.count() === 1 && await fields.first().getAttribute('placeholder') === '0–0');
+  await upload(fromTwin('invalid').replace('Scryfall ID', 'Scryfall Card ID'));
+  await fields.first().waitFor();
+  pass('malformed ID cannot retire a copy', await fields.count() === 1 && await fields.first().getAttribute('placeholder') === '0–0');
+  await upload(fromTwin(twin.id), 'twin.csv');
+  await page.locator('.transfer input[placeholder="0–1"]').waitFor();
+  pass('same number in other sets ignored', await fields.count() === 1 && (await page.innerText('.reconcile')).includes(twin.id));
+  pass('no unrelated exports preselected by reprint name', !await page.locator('.update fieldset input:checked').count());
+  await fields.first().fill('1');
+  await update.click();
+  await page.waitForURL('https://jacagi.github.io/mtg/');
+  await data.building;
+  const left = fs.readFileSync(raw(mixedFile), 'utf8');
+  pass('atomic transfer leaves other set, legacy and manual bytes untouched', count() === 11 && data.writes.length === 6
+    && paths().includes('data/raw/twin.csv') && paths().includes('data/raw/' + mixedFile)
+    && left === mixed.split('\n').filter(line => !line.includes(twin.id)).join('\n')
+    && fs.readFileSync(raw(second), 'utf8') === identical && fs.readFileSync(raw('manual_test.csv'), 'utf8') === manual);
   pass('no generated files, history, decks or Wantlist in any source commit', data.writes.every(w => Object.keys(w.changed).every(f => f.startsWith('data/raw/') || f === 'data/refresh.txt')));
   pass('no remote lookup, photo or credential leakage', data.traffic.every(r =>
     (!r.headers().authorization || r.url().startsWith('https://api.github.com/repos/jacagi/mtg-data/'))

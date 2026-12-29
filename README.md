@@ -106,16 +106,25 @@ not built yet, is in `jacagi/mtg-data`: its README.md, HISTORY.md and IDEAS.md.
 
 ### Scan a card (experimental)
 
-From **Update**, open **Scan a card · MSH**. This preview supports Marvel Super Heroes
-only. Use the camera over HTTPS or choose a photo. Keep a single card upright in even
+From **Update**, open **Scan a card** and choose **Set to search**. The list comes
+from the private set catalogs. New catalogs appear on reload. The scanner keeps
+the chosen set between captures in this tab. Switch it for the next card whenever
+needed. If the printed code disagrees, check the card and either correct the code
+or tap **Search** for the suggested set. A name or number alone never selects a set.
+
+Use the camera over HTTPS or choose a photo. Keep a single card upright in even
 light. Drag, rotate and zoom so the title and the two lines at bottom left sit inside the
 guides. Tap **Read card**. The first read loads about 7 MB of English OCR files.
 
-Compare the picture, set and collector number with the card. A strong match requires
-all three text fields to agree with a single catalog entry. Reflections, alternate
+Compare the picture, set code and exact collector number with the card. Check
+the catalog ID before confirming. Use **Turn over** when both images are available.
+A strong match requires all three text fields to agree with a single catalog
+entry. Reflections, alternate
 frames and non-English titles can confuse the reader. Correct the fields and tap
 **Find printing**, or clear the name and look up the printed number. You can also
-search by name without a photo and pick a variant. The language shown belongs to
+search by name or face without a photo and pick a variant. For older layouts,
+letters, stars and other symbols, type the complete number including the suffix.
+Skip any printing you cannot verify. The language shown belongs to
 the catalog entry. The scanner does not determine language, foil or condition.
 
 **Confirm preview** discards the photo and adds one reviewed copy to a temporary
@@ -124,7 +133,7 @@ also lets you use a photo or enter the details by hand. **Try again** clears a
 reading. If the printing is already in the batch, choose **Skip this reading** or
 **Add another copy**. The app never uploads or stores photos.
 
-Open **Review batch** to see quantities by collector number. Use **+** and **−**
+Open **Review batch** to see printings and copy counts grouped by set. Use **+** and **−**
 to change a count. **Rescan one** lets you replace a single copy by scanning or
 typing the correct printing. The original stays until you confirm. **Remove**
 takes out that entire row. **Clear batch** discards all rows after confirmation.
@@ -144,8 +153,9 @@ a background tab discards the draft. To add cards, open **Review batch → Prepa
 to save**. Choose language, finish and condition for every group. Use **Split one
 copy** when copies differ. The quantities must add up to the original count.
 
-**Review addition** checks the current collection and catalog. Compare the MSH
-number and catalog ID, the increase per printing and the new total. Confirm that
+**Review addition** checks the current collection and each set in the batch.
+Check each set code, number and catalog ID. Review the increase per printing
+and the new total. Confirm that
 these are additional physical copies. Only **Save batch to collection** writes
 a new CSV to the private repository. It needs Contents read and write. A change
 on another device requires another review.
@@ -159,17 +169,22 @@ build without adding another file.
 ### Later exports and recovery
 
 Use the updated **Update** page for subsequent Moxfield or ManaBox exports.
-Reload old tabs first. Keep supplemental manual files unless you deliberately
+Reload old tabs first. Check which earlier exports the file replaces. When scans
+exist, exports with missing or different set codes start unchecked. Keep
+supplemental manual files unless you deliberately
 replace them. Scanner files are separate. For each possible overlap, enter the
 number of physical copies already included in the incoming file. Use **0** to
 keep all scanned copies if the exported ones are separate. If one of three
 copies is now in the export, enter **1** and two remain in the batch. A single
-exported copy cannot cover two batches.
+exported copy cannot cover two batches. Older MSH batches work unchanged.
+Use the exact set, number, language, finish and condition. A supplied printing ID
+must match. For exports without one, the set and exact number must identify a
+single scanned ID. Never transfer copies just because the name looks right.
 
 If details are missing or conflict, correct the export before transferring
 copies. Verify the new total before **Update the collection**. The export and
 any scanner adjustments are one commit. Uploading directly to GitHub skips
-these checks.
+these checks. Earlier scanner versions reject mixed files during import.
 
 To undo a mistake, identify the private source commit by its filename. Check
 for subsequent imports involving that file. If untouched, revert that single
