@@ -95,12 +95,33 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | `index.html` | The page. |
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
+| `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
+| `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |
 | `tools/check-page.js` | Checks the page in a browser before a change is merged. It isn't published. |
 | `tools/rate-suggestions.js` | Measures how good the suggestions are, with official decks. It isn't published. |
 | `CLAUDE.md` | How Claude works on the page. |
 
 The documentation for the whole project, with what was decided and why and the ideas
 not built yet, is in `jacagi/mtg-data`: its README.md, HISTORY.md and IDEAS.md.
+
+### Scan a card (experimental)
+
+From **Update**, open **Scan a card · MSH**. This preview supports Marvel Super Heroes
+only. Use the camera over HTTPS or choose a photo. Keep a single card upright in even
+light. Drag, rotate and zoom so the title and the two lines at bottom left sit inside the
+guides. Tap **Read card**. The first read loads about 7 MB of English OCR files.
+
+Compare the picture, set and collector number with the card. A strong match requires
+all three text fields to agree with a single catalog entry. Reflections, alternate
+frames and non-English titles can confuse the reader. Correct the fields and tap
+**Find printing**, or clear the name and look up the printed number. You can also
+search by name without a photo and pick a variant. The language shown belongs to
+the catalog entry. The scanner does not determine language, foil or condition.
+
+**Confirm preview** discards the photo and shows the selection without saving it.
+**Try again** clears the reading. The app never uploads or stores photos. It reads
+the same private MSH catalog as Sets and loads reference art from Scryfall's image
+CDN. Read-only access is enough.
 
 ## The access token
 
