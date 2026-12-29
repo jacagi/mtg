@@ -18,7 +18,7 @@ that repository only, with Contents set to "Read and write" so that the page can
 and new exports, or to "Read-only" in a browser that only looks. The page keeps it in
 localStorage (`mtg-collection.token`) and sends it only to api.github.com. The
 Content-Security-Policy in its `<head>` allows connections there and to api.scryfall.com,
-where the deck editor looks cards up, and nowhere else. localStorage also keeps the
+where the deck editor looks cards up, and to the same origin for local assets and previews. localStorage also keeps the
 visitor's choice of sort, view, currency, app to export for and period of the value over
 time (`mtg-collection.sort`, `.view`, `.currency`, `.export` and `.span`), and whether a
 deck's statistics and the editor's suggestions are open (`.stats` and `.ideas`). On
@@ -402,10 +402,58 @@ in `index.html`). The collection's figures and filters are hidden there.
   visitor has gone to another part of the page. `mtg-collection.saved` carries the
   message over that. A deck can't be edited again while its last save is being built.
 
-The workflow in `.github/workflows/pages.yml` publishes `index.html` and `icons/`, and
-nothing else, with GitHub Pages after each push to `master`. `icons/favicon.svg` is the
+The workflow in `.github/workflows/pages.yml` publishes `index.html`, `icons/` and
+the verified files in `ocr/6.0.1/` with GitHub Pages after each push to `master`. `icons/favicon.svg` is the
 icon; the two PNG files in `icons/` are pictures of it, for browsers and phones that
 don't use SVG icons: redraw them if it changes.
+
+### Single-card scan preview
+
+`#scan` is a read-only route reached from Update. Keep the MSH catalog entry
+separate from the copy shown in Sets so a translated printing cannot change the
+match. Keep suffixes, reject conflicting evidence, and let the user choose between
+duplicate names. Never trust OCR to determine finish, condition or ownership.
+The candidate uses the existing CDN image helper. No Scryfall API calls are needed.
+
+Capture requires a secure context and an explicit tap. Keep the photo and extracted
+text in this view only. Stop tracks on capture, cancel, page hide and navigation.
+Only three cropped strips go to the local worker. Terminate it after each read.
+The page uses the pinned Tesseract.js 6.0.1 worker protocol directly, with the
+6.0.0 LSTM core and English 1.0.0 data. No vendor script runs in the page with
+the token. Keep the worker, core and language URLs same-origin. Verify the npm
+SHA-512 pins and licenses when updating. A bad archive must stop the build.
+
+For a check using Playwright Chromium, stage a fresh directory outside the checkout.
+
+```sh
+preview=$(mktemp -d)
+cp -R index.html icons "$preview/"
+python3 tools/prepare-ocr.py "$preview"
+node tools/check-scan.js "$preview"
+```
+
+This uses synthetic cards and the real reader behind intercepted HTTPS requests.
+For a private desktop preview, copy `docs/collection.js` and `docs/sets/msh.json`
+from mtg-data into the same relative paths under the preview root, omitting
+`docs/`. Serve only on loopback with
+`python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"` and open
+`http://127.0.0.1:8080/#scan`. Never publish that directory. For an iPhone trial,
+serve only the public build over trusted HTTPS on an approved, isolated preview
+origin. Use the normal sign-in with read-only access on that trusted origin.
+
+Before expanding scope, try 30 physical MSH cards including alternate art and
+foils, plus five other-set controls. Repeat in diffuse light and with glare.
+Manually tally first-read exact set and number, incorrect strong matches, and
+the share needing correction or a retry. Time Read card to result, separating
+first download from repeat median and p95. Record no photos or tokens. Suggested
+targets are at least 90% exact in diffuse light, zero false strong matches,
+at most 20% requiring correction and repeat p95 under 5 seconds. Report glare
+separately. A small trial cannot establish general accuracy.
+
+Future work requires separate approval. Phase 2 would group reviewed scans into
+a temporary session with duplicate checks and undo. Phase 3 would compare that
+session with a fresh inventory and offer an explicit, conflict-checked save after
+reviewing printings, finishes and quantities.
 
 ## Do the work yourself
 

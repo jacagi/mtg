@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://cards.scryfall.io https://svgs.scryfall.io; connect-src 'self' https://api.github.com https://api.scryfall.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src 'self'; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://cards.scryfall.io https://svgs.scryfall.io; connect-src 'self' https://api.github.com https://api.scryfall.com; base-uri 'none'; form-action 'none'">
 <title>Magic collection</title>
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
@@ -752,6 +752,34 @@ main{padding-block:0 56px;min-height:55vh}
 }
 
 /* Importing a list */
+.scanner{display:grid;gap:22px 36px;grid-template-columns:minmax(0,1fr);max-width:960px;margin:0 auto 56px}
+.scanner section{min-width:0;scroll-margin-top:112px}
+.scanner section+section{border-radius:16px;padding:18px;background:var(--panel);align-self:start}
+.scanner h2{margin:0}
+.scanner .hint{margin:9px 0 12px}
+.scanner .btn{min-height:44px;overflow-wrap:anywhere}
+.scanner .acts .btn{flex:auto}
+.scan-frame{position:relative;background:var(--band);aspect-ratio:488/680;width:min(100%,43vh);width:min(100%,39svh);margin:0 auto 16px;border-radius:12px;overflow:hidden}
+.scan-frame video,.scan-frame canvas,.scan-guide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scan-frame canvas{touch-action:none;cursor:move}
+.scan-guide{pointer-events:none;box-shadow:inset 0 0 0 2px var(--gold);border-radius:12px}
+.scan-guide i{position:absolute;border:1.5px solid var(--gold);box-shadow:0 0 0 1px var(--band);border-radius:3px}
+.scan-guide i:first-child{left:7.3%;top:5.2%;width:74%;height:4.6%}
+.scan-guide i+i{left:5.7%;top:93.2%;width:11.5%;height:3.9%}
+.scan-adjust,.scan-item{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.scan-adjust input{flex:1;min-width:0;accent-color:var(--accent)}
+.scan-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin:16px 0}
+.scan-fields label{font-size:14px;font-weight:600}
+.scan-fields label:first-child{grid-column:1/-1}
+.scan-fields input{width:100%;min-width:0;font-size:16px;display:block;margin-top:4px}
+.scan-result{overflow-wrap:anywhere}
+.scan-result:not(:empty){margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.scan-result .btn{width:100%;margin-top:6px;padding-block:9px}
+.scan-item .art{width:42%;flex:none}
+.scan-item .frame{font-size:11px}
+.scan-item .fart{font-size:14px}
+.scan-item>div+div{min-width:0;font-size:14px}
+@media(min-width:760px){.scanner{grid-template-columns:1fr 1fr}}
 .bringin{display:grid;grid-template-columns:minmax(0,1fr);gap:32px 56px;align-items:start}
 .bringin textarea{display:block;width:100%;min-height:min(360px,38vh);padding:12px 14px;line-height:1.5;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px}
 .bringin .acts{margin-bottom:12px}
@@ -4043,11 +4071,368 @@ const show = D => {
     right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
     left.append(status, box, input);
     page.append(left, right);
-    $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.'), page);
+    const scan = el('a', 'btn', 'Scan a card · MSH');
+    navTo(scan, 'scan');
+    $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.', scan), page);
     start();
     const file = bringing;
     bringing = null;
     if (file) read(file);
+  };
+
+  // Single-card preview. Only the explicit catalog read uses GitHub. Keep the
+  // original photo, pixels, OCR output and selection within this view's lifetime.
+  let leaveScan;
+  const scanNumber = raw => raw.trim().replace(/^#\s*/, '').replace(/^0+(?=\d)/, '').toLowerCase();
+  const scanFields = (title, number, code) => {
+    const n = number.toUpperCase().trim().match(/^(?:[CURMPST]\s*)?([0-9O]{3,4}[A-Z★]?)$/);
+    const set = code.toUpperCase().trim().match(/^([A-Z0-9]{2,6})(?:\s|[•·★]|$)/);
+    return {name: title.trim().replace(/\s+/g, ' '), number: n ? scanNumber(n[1].replace(/O/g, '0')) : '', code: set?.[1] || ''};
+  };
+  const scanMatch = (list, fields) => {
+    const code = fields.code.trim().toUpperCase(), n = scanNumber(fields.number), name = fold(fields.name);
+    if (code && code !== 'MSH') return {message: 'Only MSH is supported. Check the set code.'};
+    if ((fields.number.trim() && !n) || (fields.name.trim() && !name))
+      return {message: 'Check the name and collector number or clear the unreadable field.'};
+    if (!n && !name) return {message: 'Enter a collector number or card name.'};
+    const names = c => [c.name, c.printed_name, ...c.name.split(' // ')].filter(Boolean).map(fold);
+    let matches = list.filter(c => !n || scanNumber(c.collector_number) === n);
+    if (!matches.length) return {message: 'Number not found in MSH. Check the digits and any suffix.'};
+    const exact = matches.filter(c => names(c).includes(name));
+    if (n && name && !exact.length) return {message: 'Name and number disagree. Correct one or clear the name to check the number.'};
+    if (exact.length) matches = exact;
+    else if (!n) matches = name.length < 3 ? [] : matches.filter(c => names(c).some(s => s.includes(name)));
+    if (!matches.length) return {message: 'No match. Try the printed number or at least three letters.'};
+    return {matches, strong: code === 'MSH' && !!n && !!name && exact.length === 1};
+  };
+
+  // Tesseract.js 6.0.1 worker protocol. No vendor script runs in the page
+  // with the token. All three assets come from the build's verified directory.
+  const scanReader = () => {
+    const base = new URL('ocr/6.0.1/', location.href).href;
+    const worker = new Worker(base + 'worker.min.js');
+    let id = 0, cancel, stopped = false;
+    const run = (action, payload) => new Promise((resolve, reject) => {
+      if (stopped) return reject(new Error('Reader stopped'));
+      const jobId = String(++id);
+      const timer = setTimeout(() => cancel(), 45000);
+      cancel = () => { clearTimeout(timer); reject(new Error('OCR unavailable')); };
+      worker.onerror = e => { e.preventDefault(); cancel(); };
+      worker.onmessage = ({data}) => {
+        if (data.jobId !== jobId || data.status === 'progress') return;
+        clearTimeout(timer);
+        if (data.status === 'resolve') resolve(data.data); else cancel();
+      };
+      worker.postMessage({workerId: 'scan', jobId, action, payload});
+    });
+    return {
+      stop() { stopped = true; worker.terminate(); cancel?.(); },
+      async read(strips) {
+        await run('load', {options: {corePath: base + 'core.js', lstmOnly: true}});
+        await run('loadLanguage', {langs: 'eng', options: {langPath: base, cacheMethod: 'none', gzip: true}});
+        await run('initialize', {langs: 'eng', oem: 1, config: {}});
+        const result = [];
+        for (const [canvas, letters] of strips) {
+          const png = await new Promise(resolve => canvas.toBlob(resolve));
+          const image = new Uint8Array(await png.arrayBuffer());
+          const options = {tessedit_pageseg_mode: '7', user_defined_dpi: '300', tessedit_char_whitelist: letters};
+          const data = await run('recognize', {image, options, output: {text: true}});
+          result.push(data.text || '');
+        }
+        return scanFields(...result);
+      },
+    };
+  };
+
+  const renderScan = () => {
+    const page = el('div', 'scanner'), left = el('section'), right = el('section');
+    const actions = el('div', 'acts'), camera = btn('Use camera', 'primary'), gallery = btn('Choose photo');
+    const file = attrs(el('input'), {type: 'file', accept: 'image/*', id: 'scan-file'});
+    file.hidden = true;
+    const frame = el('div', 'scan-frame'), video = attrs(el('video'), {playsinline: '', muted: '', autoplay: ''});
+    video.muted = true;
+    const canvas = el('canvas'), ctx = canvas.getContext('2d');
+    const guide = el('div', 'scan-guide');
+    guide.append(el('i'), el('i'));
+    frame.append(video, canvas, guide);
+    const take = btn('Capture', 'primary'), read = btn('Read card', 'primary'), retry = btn('Try again');
+    const adjust = el('div', 'scan-adjust'), rotate = btn('Rotate');
+    const zoom = attrs(el('input'), {type: 'range', min: '1', max: '5', step: '.01', 'aria-label': 'Zoom'});
+    adjust.append('Zoom', zoom, rotate);
+    const status = attrs(el('p', 'hint'), {role: 'status', id: 'scan-status'});
+    actions.append(camera, gallery, file, take, read, retry);
+    left.append(frame, adjust, actions, status);
+    const title = el('h2', '', 'Check the printing'), form = el('div', 'scan-fields');
+    const field = (id, label, max, hint) => {
+      const input = attrs(el('input'), {id: 'scan-' + id, type: 'text', autocomplete: 'off', autocorrect: 'off',
+        spellcheck: 'false', maxlength: max, placeholder: hint});
+      const box = el('label', '', label);
+      box.append(input);
+      form.append(box);
+      return input;
+    };
+    const name = field('name', 'Card name', 140, 'Name or part of it');
+    const code = field('code', 'Set code', 6, 'MSH only'), number = field('number', 'Collector no.', 12, 'e.g. 0253');
+    const check = btn('Find printing'), result = attrs(el('div', 'scan-result'), {role: 'status'});
+    const tip = el('p', 'hint', 'Correct any field or search manually. A name can have several versions.');
+    right.append(title, tip, form, check, result);
+    page.append(left, right);
+    const heading = pageHead('Scan a card', backTo('Update', 'update'),
+      'Experimental · Marvel Super Heroes (MSH) only. Photos stay on this device. Nothing is added to your collection.');
+    $('results').replaceChildren(heading, page);
+    let generation = 0, stream, source, reader, turn = 0, x = 0, y = 0, drag;
+    const live = id => generation === id && page.isConnected;
+    const stopCamera = () => {
+      stream?.getTracks().forEach(track => track.stop());
+      video.srcObject = stream = null;
+    };
+    const release = () => {
+      generation++;
+      stopCamera();
+      reader?.stop();
+      reader = null;
+      source?.close?.();
+      source = drag = null;
+      canvas.width = canvas.height = 0;
+      name.value = code.value = number.value = file.value = '';
+      result.replaceChildren();
+    };
+    const mode = state => {
+      frame.hidden = !['camera', 'adjust', 'reading'].includes(state);
+      actions.hidden = state === 'done';
+      video.hidden = take.hidden = state !== 'camera';
+      canvas.hidden = state === 'camera';
+      adjust.hidden = read.hidden = state !== 'adjust';
+      camera.hidden = gallery.hidden = state !== 'start';
+      retry.hidden = state === 'start';
+      tip.hidden = form.hidden = check.hidden = state === 'done';
+      title.textContent = state === 'done' ? 'Printing preview' : 'Check the printing';
+      for (const c of [check, name, code, number]) c.disabled = !['start', 'adjust'].includes(state);
+    };
+    const reset = (msg = 'Use a single upright card in even light, or type its details.') => {
+      release();
+      mode('start');
+      status.textContent = msg;
+    };
+    reset();
+    const pause = () => {
+      if (source || stream || reader || check.disabled && !check.hidden) reset('Paused. Try again when ready.');
+    };
+    const visibility = () => { if (document.hidden) pause(); };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', pause);
+    leaveScan = () => {
+      release();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', pause);
+      leaveScan = null;
+    };
+    retry.onclick = () => reset();
+    camera.onclick = async () => {
+      reset();
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
+        return reset('Camera needs HTTPS and browser support. Choose a photo or enter the details.');
+      const id = generation;
+      mode('waiting');
+      status.textContent = 'Waiting for camera permission…';
+      try {
+        const media = await navigator.mediaDevices.getUserMedia({audio: false, video: {
+          facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080},
+        }});
+        if (!live(id)) return media.getTracks().forEach(t => t.stop());
+        stream = media;
+        video.srcObject = media;
+        media.getVideoTracks()[0].onended = () => { if (stream === media) reset('Camera stopped. Try again.'); };
+        mode('camera');
+        left.scrollIntoView({block: 'start'});
+        take.disabled = true;
+        await video.play();
+        if (!live(id)) return;
+        take.disabled = false;
+        status.textContent = 'Fill the frame with the card. Align its name and bottom left corner.';
+      } catch (e) {
+        if (live(id)) reset(e.name === 'NotAllowedError' ? 'Camera access denied. Choose a photo or enter the details.'
+          : 'Camera unavailable. Choose a photo or enter the details.');
+      }
+    };
+    // The canvas and the live video use the same centered cover crop.
+    const draw = () => {
+      const w = canvas.width, h = canvas.height, sideways = turn % 2;
+      const sw = sideways ? source.height : source.width, sh = sideways ? source.width : source.height;
+      const scale = Math.max(w / sw, h / sh) * Number(zoom.value);
+      const clamp = (a, b) => Math.max(-b, Math.min(b, a));
+      x = clamp(x, (sw * scale - w) / 2);
+      y = clamp(y, (sh * scale - h) / 2);
+      ctx.save();
+      ctx.translate(w / 2 + x, h / 2 + y);
+      ctx.rotate(turn * Math.PI / 2);
+      ctx.scale(scale, scale);
+      ctx.drawImage(source, -source.width / 2, -source.height / 2);
+      ctx.restore();
+    };
+    const preview = image => {
+      source = image;
+      canvas.width = 1220;
+      canvas.height = 1700;
+      turn = x = y = 0;
+      zoom.value = 1;
+      mode('adjust');
+      draw();
+      left.scrollIntoView({block: 'start'});
+      status.textContent = 'Drag and zoom until the card fills the frame. Align both guides, then read.';
+    };
+    take.onclick = () => {
+      const shot = el('canvas');
+      if (!video.videoWidth) return reset('No camera frame. Try again.');
+      const scale = Math.min(1, 2400 / Math.max(video.videoWidth, video.videoHeight));
+      shot.width = Math.round(video.videoWidth * scale);
+      shot.height = Math.round(video.videoHeight * scale);
+      shot.getContext('2d').drawImage(video, 0, 0, shot.width, shot.height);
+      stopCamera();
+      preview(shot);
+    };
+    gallery.onclick = () => file.click();
+    file.onchange = async () => {
+      const image = file.files[0];
+      if (!image) return;
+      reset();
+      if (!/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(image.type) || image.size > 25000000)
+        return reset('Use a photo under 25 MB. Try JPEG or PNG.');
+      const id = generation;
+      mode('waiting');
+      status.textContent = 'Opening photo…';
+      try {
+        const bitmap = await createImageBitmap(image);
+        if (!live(id)) return bitmap.close();
+        preview(bitmap);
+      } catch {
+        if (live(id)) reset('Could not open the photo. Try JPEG or PNG, or enter details manually.');
+      }
+    };
+    const changed = () => {
+      generation++;
+      result.replaceChildren();
+    };
+    form.oninput = changed;
+    const realign = () => {
+      changed();
+      name.value = code.value = number.value = '';
+      draw();
+    };
+    zoom.oninput = realign;
+    rotate.onclick = () => { turn = (turn + 1) % 4; x = y = 0; realign(); };
+    canvas.onpointerdown = e => {
+      if (read.hidden) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = {x, y, left: e.clientX, top: e.clientY};
+    };
+    canvas.onlostpointercapture = () => { drag = null; };
+    canvas.onpointermove = e => {
+      if (!drag || read.hidden) return;
+      x = drag.x + (e.clientX - drag.left) * canvas.width / canvas.clientWidth;
+      y = drag.y + (e.clientY - drag.top) * canvas.height / canvas.clientHeight;
+      realign();
+    };
+    const lookup = async automatic => {
+      const id = ++generation;
+      const fields = {name: name.value, code: code.value, number: number.value};
+      result.textContent = 'Checking MSH…';
+      try {
+        const data = await catalogFor('msh');
+        if (!live(id)) return;
+        const {matches, message, strong} = scanMatch(data.list.map(g => g.catalogCard), fields);
+        result.replaceChildren();
+        if (message) result.textContent = message;
+        else {
+          const show = c => {
+            const info = el('div'), confirm = btn('Confirm preview', 'primary');
+            const variants = data.list.filter(g => g.catalogCard.name === c.name).map(g => '#' + g.catalogCard.collector_number);
+            const certainty = automatic && strong ? 'Strong match · name, set and number agree'
+              : automatic ? 'Needs review · verify MSH and the number' : 'Manual match · verify the card';
+            info.append(el('b', '', c.name), el('div', '', data.name + ' · MSH #' + c.collector_number),
+              el('div', 'hint', [cap(c.rarity), c.lang && 'Catalog ' + c.lang.toUpperCase()].filter(Boolean).join(' · ')),
+              el('div', 'hint', certainty));
+            const item = el('div', 'scan-item');
+            item.append(art(c), info);
+            result.replaceChildren(item);
+            if (variants.length > 1) result.append(el('p', 'hint', 'Other numbers for this name · ' + variants.filter(n => n !== '#' + c.collector_number).join(', ')));
+            result.append(el('p', 'hint', 'Compare the art and number. Finish and condition are not assessed.'), confirm);
+            confirm.onclick = () => {
+              release();
+              mode('done');
+              status.textContent = '';
+              const again = btn('Scan another');
+              again.onclick = () => reset();
+              result.append(item, el('p', '', 'Preview confirmed. Nothing saved.'), again);
+            };
+          };
+          if (matches.length === 1) show(matches[0]);
+          else {
+            result.append(el('p', '', matches.length > 20 ? 'Showing the first 20 matches. Refine your search.'
+              : 'Multiple matches. Select the exact printing or refine your search.'));
+            for (const c of matches.slice(0, 20)) {
+              const pick = btn('#' + c.collector_number + ' · ' + c.name);
+              pick.onclick = () => show(c);
+              result.append(pick);
+            }
+          }
+        }
+        if (automatic) right.scrollIntoView({block: 'start'});
+      } catch {
+        if (live(id)) result.textContent = 'MSH catalog unavailable. Check access and connection, then try Find printing again.';
+      }
+    };
+    check.onclick = () => lookup(false);
+    form.onkeydown = e => { if (e.key === 'Enter') lookup(false); };
+    // Three independent lines. Invert the small white footer text and add a
+    // clean margin so the surrounding border and illustrator credit stay out.
+    const strip = (left, top, width, height, invert) => {
+      const crop = el('canvas'), pen = crop.getContext('2d');
+      const h = 88, w = Math.round(h * width * canvas.width / (height * canvas.height));
+      crop.width = w + 40;
+      crop.height = h + 40;
+      pen.fillStyle = 'white';
+      pen.fillRect(0, 0, crop.width, crop.height);
+      pen.drawImage(canvas, left * canvas.width, top * canvas.height, width * canvas.width, height * canvas.height, 20, 20, w, h);
+      const pixels = pen.getImageData(20, 20, w, h), rgb = pixels.data;
+      for (let i = 0; i < rgb.length; i += 4) {
+        const grey = (rgb[i] + rgb[i + 1] * 2 + rgb[i + 2]) / 4;
+        const level = 128 + (invert ? 128 - grey : grey - 128) * 1.8;
+        rgb[i] = rgb[i + 1] = rgb[i + 2] = level;
+      }
+      pen.putImageData(pixels, 20, 20);
+      return crop;
+    };
+    read.onclick = async () => {
+      changed();
+      const id = generation;
+      name.value = code.value = number.value = '';
+      mode('reading');
+      status.textContent = 'Reading locally… First use downloads the English reader (about 7 MB).';
+      try {
+        reader = scanReader();
+        const fields = await reader.read([
+          [strip(.073, .052, .74, .046, false), ''],
+          [strip(.057, .932, .115, .020, true), '0123456789CURMPST'],
+          [strip(.057, .952, .066, .019, true), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
+        ]);
+        if (!live(id)) return;
+        name.value = fields.name;
+        number.value = fields.number;
+        code.value = fields.code;
+        status.textContent = 'Check the reading below. You can adjust the frame and read again.';
+      } catch {
+        if (live(id)) status.textContent = 'Reader unavailable. Read the card manually or try again.';
+        return;
+      } finally {
+        if (live(id)) {
+          reader?.stop();
+          reader = null;
+          mode('adjust');
+        }
+      }
+      await lookup(true);
+    };
   };
 
   const renderEditor = id => {
@@ -4962,7 +5347,7 @@ const show = D => {
       if (!f || typeof f !== 'object' || Array.isArray(f) || fields.some(k => f[k] != null && typeof f[k] !== 'string')) throw new Error();
     }
   };
-  // Fetch only the requested file, from a code in the collection. Concurrent
+  // Fetch only the requested file for an album or the fixed MSH scanner. Concurrent
   // requests share the same promise. A failed load can be tried again.
   const catalogFor = code => {
     if (!/^[a-z0-9]{2,6}$/.test(code)) return Promise.reject(new Error());
@@ -4987,7 +5372,9 @@ const show = D => {
           if (card.faces) card.faces = card.faces.map(f => ({...f, image: albumImage(f.image)}));
           if (typeof card.scryfall_uri !== 'string' || !card.scryfall_uri.startsWith('https://scryfall.com/')) card.scryfall_uri = '';
           const text = [c.name, c.printed_name, c.type_line, ...(copy?.names || [])].map(s => fold(s || '')).join(' ');
-          return {album: true, catalogId: c.id, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
+          // Scans compare the catalog printing, even when the album shows a translated copy.
+          const catalogCard = code === 'msh' ? {...c, set: code, image: albumImage(c.image), cat: catOf(c)} : null;
+          return {album: true, catalogId: c.id, catalogCard, card, text, qty: copy?.qty || 0, finish: copy?.finish || 'nonfoil',
             main: /^\d+$/.test(n) && +n >= 1 && +n <= size};
         }).sort((a, b) => natural.compare(a.card.collector_number, b.card.collector_number));
         return {name, list, size, incomplete: [...copies.keys()].some(n => !seen.has(n))};
@@ -5423,13 +5810,14 @@ const show = D => {
   const viewOf = () => {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a broken address shows the collection */ }
-    return ['value', 'update', 'decks', 'sets', 'wantlist', 'about'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
+    return ['value', 'update', 'scan', 'decks', 'sets', 'wantlist', 'about'].includes(h) || h.startsWith('decks/') || h.startsWith('sets/') ? h : '';
   };
   let showing = null;
   const paint = () => {
+    leaveScan?.();
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
-    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'decks', 'wantlist', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
+    const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'scan', 'decks', 'wantlist', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
     const id = v === 'decks/new' ? '' : editing ? v.slice(6, -5) : v.slice(6);
     document.body.dataset.mode = mode;
     albumMore?.disconnect();
@@ -5452,7 +5840,10 @@ const show = D => {
     if (mode === 'collection') return render();
     $('count').textContent = '';
     $('more').hidden = $('clear').hidden = true;
-    if (mode === 'about') {
+    if (mode === 'scan') {
+      document.title = 'Scan a card · Magic collection';
+      renderScan();
+    } else if (mode === 'about') {
       document.title = 'About · Magic collection';
       renderAbout();
     } else if (mode === 'wantlist') {
@@ -5646,7 +6037,7 @@ const fetchCollection = async token => {
 };
 // Empty cards, while the collection is on its way.
 const wait = () => {
-  if (/^#(decks|sets|wantlist|update|value)/.test(location.hash)) return;
+  if (/^#(decks|sets|wantlist|scan|update|value)/.test(location.hash)) return;
   const box = el('div', 'grid skel');
   for (let n = 0; n < 12; n++) {
     const tile = el('div', 'tile');
