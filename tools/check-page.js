@@ -39,6 +39,14 @@ const os = require('os');
 const path = require('path');
 const python = require('util').promisify(execFile).bind(null, 'python3');
 
+// Match the UTC day used by Actions and the page's refresh request. Only
+// the offline build runs in UTC, so the browser still exercises local time.
+// Regression check near a day boundary: run the update part with TZ=Pacific/Kiritimati.
+const offlineBuildArgs = cwd => [
+  ['-m', 'mtgdata', 'build', '--offline'],
+  { cwd, env: { ...process.env, TZ: 'UTC' } },
+];
+
 const ROOT = path.resolve(__dirname, '..');
 const [sourceArg, outArg, ...only] = process.argv.slice(2);
 if (!sourceArg || !fs.existsSync(sourceArg)) {
@@ -526,7 +534,7 @@ class Data {
         cards: Object.fromEntries(known.map(c => [c.id, { ...c, fetched: '2026-01-02' }])),
         lookups: Object.fromEntries(known.map(c => [`set:tst:${c.collector_number}`, c.id])),
       }));
-      const build = () => execFileSync('python3', ['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
+      const build = () => execFileSync('python3', ...offlineBuildArgs(this.dir));
       build();
       fs.writeFileSync(this.prices, fs.readFileSync(this.prices, 'utf8').replace(/^\{"days":\["2.{9}/, '{"days":["2026-01-02')); // as if it had been built that day
       build();
@@ -599,7 +607,7 @@ path.write_text(json.dumps(data), 'utf-8')`;
     this.building = this.building.then(async () => {
       await sleep(this.takes);
       await python(['-c', answers, JSON.stringify(GOLEM)], { cwd: this.dir });
-      this.builds.push((await python(['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir })).stdout);
+      this.builds.push((await python(...offlineBuildArgs(this.dir))).stdout);
     }).catch(e => check(`${this.label}: mtg-data builds after a save`, false, String(e.stderr || e).slice(0, 500)));
   }
 
@@ -618,7 +626,7 @@ print(json.dumps([{'name': d.name, 'format': d.format, 'plan': d.plan, 'cards': 
     await this.building;
     const file = path.join(this.dir, 'data', 'cards.json');
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("fetched": ?")[0-9-]+/g, '$12026-01-02'));
-    await python(['-m', 'mtgdata', 'build', '--offline'], { cwd: this.dir });
+    await python(...offlineBuildArgs(this.dir));
   }
 
   // Exports as mtg-data's build reads them: the cards by name, with their copies.
