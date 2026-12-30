@@ -618,6 +618,45 @@ ref update. The mixed batch check reuses the same name and number in separate
 sets and verifies a partial transfer alongside a legacy batch and a manual file.
 Keep screenshots outside both repositories.
 
+## Offline web checks
+
+`.github/workflows/check-web.yml` checks pull requests to master without
+requesting GitHub token permissions (`permissions: {}`). It fetches the public
+merge commit anonymously and exports only the page, icons, test scripts, import
+cases and OCR preparation code. Do not add a private checkout, secrets, caches
+from other runs or screenshot uploads. Pages publishes independently.
+
+Setup needs public Git, package archives and container images. The workflow
+checks SHA-512 for both Playwright packages and uses the existing OCR checksums.
+Keep the two Playwright packages and the browser image on the same version.
+Container tags pin releases but can be rebuilt upstream. Both containers have
+networking disabled, no runner credentials and read-only inputs. Only the OCR
+preparation step can write to its temporary site. The test step writes to
+temporary storage and discards its screenshots.
+
+For a local run use Node 24, Playwright 1.62.1 with Chromium and Python 3.12.
+With the three verified npm archives for `prepare-ocr.py` in `$ARCHIVES`, run
+these commands from this repository. Use a clean copy without local previews.
+
+```sh
+site=$(mktemp -d)
+cp index.html "$site/"
+python3 -IB tools/prepare-ocr.py "$site" "$ARCHIVES"
+bash tools/check-public.sh "$site"
+```
+
+For one browser group use `node tools/check-page.js --synthetic "$(mktemp -d)" look rulings`.
+This mode builds the landing page from two invented cards and a deck. The other
+sections reuse their own examples. It blocks service workers, mocks external
+resources, rejects unexpected requests and checks the guard with an unhandled
+address. Docker provides the independent network boundary in CI.
+
+The public suite covers both clients, imports, scanner transfers, local OCR
+and 13 browser sections on phone and desktop. Keep running the full integration
+checks separately when a change needs the Python build. These include editor
+saves, Update, batch reconciliation, comparing the two import readers and
+checking the generated price series. Never put build outputs in this repository.
+
 ## Checking the offline build clock
 
 `tools/check-page.js` uses `offlineBuildArgs` for the initial fixture build,
