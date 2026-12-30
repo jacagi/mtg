@@ -137,17 +137,32 @@ it works for the owner ("Updating the collection").
 
 - **Reading.** `readExport` repeats mtg-data's `mtgdata/parse.py` in JavaScript, so change
   both sides together. The build stops at an export that it can't read, so the page has to
-  turn it down first.
+  turn it down first. Keep `tools/imports.json` and the data checkout's
+  `tests/imports.json` identical. Run `node tools/check-imports.js ../mtg-data`
+  for row identity, quantity, binder and rejection parity, then the Update and
+  batch browser checks. The Node check alone can run on the public checkout.
+  The page keeps the original bytes for saving. Validate decimal spelling before
+  trusting rounded JSON numbers. A blank count still defaults to one. A missing
+  cell in a declared count column, an unreadable count or conflicting aliases
+  stop the file. Extra columns can indicate an unquoted decimal comma.
+- **Duplicates.** `inspectSources` groups the current Git tree by blob SHA.
+  With repeats or a scanner addition, verify the build's effective paths,
+  hashes, counts and total. Each counted source can list other physical paths
+  in `duplicates`. Older snapshots identify them by the exact build warning.
+  Keep the complete physical path/SHA list for commit checks and name allocation.
+  Lock repeated groups, including manual files. Reject uncertain, mixed-format
+  or scanner duplicates. No automatic cleanup. Roll out the reader first and
+  reload old clients before stricter build validation.
 - **Comparing.** The page compares with the exports that are on GitHub at that moment, read by
   their IDs (`filesNow`), and not with collection.js, which may be older. It compares by name,
   and then by printing, finish, language and condition (`changesOf`), whose names differ
-  between the apps (`langKeys`, `wear`). An export here is checked to be replaced if the new
+  between the apps (`importLanguage`, `importCondition`). An export here is checked to be replaced if the new
   one has at least half of its cards. Manual supplements and scanner batches
   are excluded from preselection. The visitor can change ordinary replacements.
 - **Saving.** `commit` puts all the changes in one commit, through GitHub's Git database API:
   the new files, a tree with them, the commit, and the branch moved to it. If the branch moved
   meanwhile, GitHub turns that down (422), and `commit` starts again on top, four times at
-  most for ordinary updates. Scanner commits and imports with scanner sources
+  most for ordinary updates. Scanner commits and imports with scanner sources or duplicate groups
   instead require their reviewed parent. The export is saved byte for byte. If the exports there are no longer the ones that
   the page showed, it shows the changes again instead of saving.
 - **Prices.** `data/refresh.txt` asks mtg-data's build to get every card again. The page writes
