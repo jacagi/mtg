@@ -96,6 +96,7 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 | `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
+| `tools/check-imports.js` | Exercises the collection reader on synthetic CSV and JSON. Pass the data checkout to compare both readers. |
 | `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |
 | `tools/check-page.js` | Checks the page in a browser. Simulated offline builds use UTC. See [time zone checks](CLAUDE.md#checking-the-offline-build-clock). |
 | `tools/rate-suggestions.js` | Measures how good the suggestions are, with official decks. It isn't published. |
@@ -165,6 +166,22 @@ available only after verification. Never rescan a batch to retry it. A saved
 source may take a few minutes to appear. Check the build status in the banner
 and the scanner files under **Update**. For a failed build, fix or rerun the
 build without adding another file.
+
+### Checking collection exports
+
+**Update** accepts UTF-8 CSV or JSON, including a leading BOM. A blank or
+absent quantity means one copy. Zero leaves out that row. Use whole decimal
+counts. A zero fractional part such as `2.0` or quoted `"2,0"` is allowed.
+Avoid thousands separators. Fractions, signs, exponents, conflicting counts
+and totals above 9,007,199,254,740,991 stop the import. Correct the original
+file before trying again. No partial selection of valid cards is saved.
+
+If multiple files have identical bytes, the build counts one source. Update
+shows which files stay together and protects the group from replacement.
+A new export using one of those filenames gets a separate name. Review any
+overlap before adding it. A confirmed group can coexist with a new scanner
+batch. If the build is pending, wait for it to finish. A renamed scanner file
+or a CSV copied as JSON needs inspection before another update.
 
 ### Later exports and recovery
 

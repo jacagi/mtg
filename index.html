@@ -3118,10 +3118,12 @@ const show = D => {
     board: ['board', 'section', 'boardtype', 'zone', 'categories', 'category', 'sideboard'],
   };
   const SET = /^[A-Za-z0-9]{2,6}$/;
-  const cells = (text, sep) => {
+  const cells = (text, sep, collection = false) => {
     const table = [[]];
-    let cell = '', quoted = false;
+    let cell = '', quoted = false, closed = false;
     const next = () => {
+      if (collection && cell.length > 131072) throw Error('Field too long.');
+      closed = false;
       table[table.length - 1].push(cell.trim());
       cell = '';
     };
@@ -3130,8 +3132,9 @@ const show = D => {
       if (quoted) {
         if (ch !== '"') cell += ch;
         else if (text[i + 1] === '"') cell += text[++i];
-        else quoted = false;
-      } else if (ch === '"' && !cell.trim()) quoted = true;
+        else { quoted = false; closed = true; }
+      } else if (collection && closed && ch !== sep && ch !== '\n') throw Error('Unexpected text after quote.');
+      else if (ch === '"' && (collection ? /^ *$/.test(cell) : !cell.trim())) quoted = true;
       else if (ch === sep) next();
       else if (ch === '\n') {
         next();
@@ -3139,7 +3142,8 @@ const show = D => {
       } else if (ch !== '\r') cell += ch;
     }
     next();
-    return table.filter(r => r.some(Boolean));
+    if (collection && quoted) throw Error('Unclosed quote.');
+    return table.filter(r => r.some(Boolean) || (collection && r.length > 1));
   };
   const fromTable = text => {
     const top = text.trimStart().split('\n')[0];
@@ -3577,6 +3581,7 @@ const show = D => {
     } catch (e) {
       throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
     }
+    if (raw === 'export' && res.ok) return decodeExport(new Uint8Array(await res.arrayBuffer()));
     if (raw && res.ok) return res.text();
     const reply = await res.json().catch(() => ({}));
     if (!res.ok) throw failure(res.status, reply.message || '');
@@ -3792,7 +3797,12 @@ const show = D => {
   };
   const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const squash = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const put = (row, key, value) => { if (!row.has(key)) row.set(key, value); };
+  const put = (row, key, value) => {
+    if (!row.has(key)) row.set(key, value);
+    else if (ROW.qty.includes(key) && String(value ?? '').trim()
+        && decimalCopies(String(row.get(key) ?? '').trim()) !== decimalCopies(String(value).trim()))
+      row.set(key, 'conflict');  // flattening must not hide a second quantity
+  };
   const cellOf = (row, what) => {
     for (const key of ROW[what]) {
       const s = String(row.get(key) ?? '').trim();
@@ -3832,47 +3842,115 @@ const show = D => {
     if (s.includes('etch')) return 'etched';
     return !/^(non|not )/.test(s) && (s.includes('foil') || ['1', 'true', 'yes', 'y'].includes(s)) ? 'foil' : 'nonfoil';
   };
+  // Canonical values from mtgdata.parse. Unknown spellings must not earn scan credit.
+  const importLanguage = s => {
+    const key = s.toLowerCase().replace(/[_\s-]+/g, ' ');
+    const names = {english: 'en', spanish: 'es', french: 'fr', german: 'de', italian: 'it',
+      portuguese: 'pt', 'pt br': 'pt', japanese: 'ja', jp: 'ja', korean: 'ko', kr: 'ko', russian: 'ru',
+      'chinese simplified': 'zhs', 'simplified chinese': 'zhs', chinese: 'zhs', 'zh cn': 'zhs',
+      'chinese traditional': 'zht', 'traditional chinese': 'zht', 'zh tw': 'zht', hebrew: 'he', latin: 'la',
+      'ancient greek': 'grc', arabic: 'ar', sanskrit: 'sa', phyrexian: 'ph'};
+    return Object.hasOwn(names, key) ? names[key] : key.replace(/ /g, '');
+  };
+  const importCondition = s => {
+    const key = s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const names = {m: 'mint', mt: 'mint', nm: 'near_mint', nearmint: 'near_mint', nm_m: 'near_mint', ex: 'excellent',
+      gd: 'good', lp: 'lightly_played', sp: 'lightly_played', light_played: 'lightly_played',
+      slightly_played: 'lightly_played', good_lightly_played: 'lightly_played', mp: 'moderately_played',
+      pl: 'played', hp: 'heavily_played', po: 'poor', dmg: 'damaged'};
+    return Object.hasOwn(names, key) ? names[key] : key;
+  };
+  // Keep the exact decimal spelling until it has passed the same test as mtgdata.parse.
+  const decimalCopies = s => {
+    const digits = /^([0-9]+)(?:[.,]0+)?$/.exec(s)?.[1];
+    return digits && Number.isSafeInteger(Number(digits)) ? Number(digits) : NaN;
+  };
+  const quantityOf = row => {
+    const values = ROW.qty.map(k => String(row.get(k) ?? '').trim()).filter(Boolean).map(decimalCopies);
+    return values.length === 0 ? 1 : values.every(n => n === values[0]) ? values[0] : NaN;
+  };
+  const jsonExport = text => {
+    const document = JSON.parse(text, (k, v) => {
+      if (ROW.qty.includes(squash(k)) && v !== null && typeof v === 'object') throw Error('Invalid quantity');
+      return v;
+    });
+    // JSON.parse rounds e.g. 1.00000000000000001 and keeps only the last duplicate key.
+    // Walk tokens of the already valid JSON. Strings (including escaped quotes) stay intact.
+    const stack = [];
+    for (const [token, key, colon, number] of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:\s*)?(-?[0-9.eE+-]+)?|[{}]/g)) {
+      if (token === '{') stack.push(new Set());
+      else if (token === '}') stack.pop();
+      else if (colon) {
+        const field = JSON.parse(key), seen = stack[stack.length - 1];
+        const qty = ROW.qty.includes(squash(field)), id = qty ? squash(field) : field;
+        if (seen.has(id)) throw Error('Repeated field');
+        if (ROW.number.includes(squash(field)) && number && !Number.isSafeInteger(decimalCopies(number)))
+          throw Error('Use a string for this collector number.');
+        seen.add(id);
+        // Ordinary non-integers fail below with their entry number. Catch only
+        // spellings that became plausible integers during JSON decoding.
+        if (qty && number && number !== '-0' && Number.isSafeInteger(Number(number)) && !Number.isSafeInteger(decimalCopies(number)))
+          throw Error('Use decimal quantities without exponents or rounding.');
+      }
+    }
+    return document;
+  };
   // The cards of an export, with how many are on ManaBox lists and how many rows have no card or no
   // copies, which are left out; or the problem, if it can't be read.
   const readExport = (file, text) => {
+    text = text.replace(/^\ufeff/, '').replace(/\r\n/g, '\n');
     const rows = [], no = problem => ({cards: [], listed: 0, empty: 0, problem});
-    if (text.includes('\0')) return no("It isn't a CSV or JSON file.");
+    if (/[\0\r\ufeff]/.test(text)) return no("It isn't a CSV or JSON file. Check line endings and embedded control characters.");
     if (/\.json$/i.test(file)) {
-      try { gather(JSON.parse(text), {}, rows); } catch (e) { return no("It isn't valid JSON."); }
+      try { gather(jsonExport(text), {}, rows); } catch (e) {
+        return no(e instanceof SyntaxError ? "It isn't valid JSON." : 'Check JSON fields. ' + e.message);
+      }
     } else {
       const table = text.replace(/^\s*"?sep=[^\n]{1,3}\n/i, '').replace(/^[ \r\n]+/, '');  // some apps start with a line for Excel: sep=,
       const top = table.split('\n', 1)[0], count = sep => top.split(sep).length;
-      const [head = [], ...lines] = cells(table, [',', ';', '\t'].reduce((a, b) => count(b) > count(a) ? b : a));
+      let parsed;
+      try { parsed = cells(table, [',', ';', '\t'].reduce((a, b) => count(b) > count(a) ? b : a), true); }
+      catch (e) { return no('Check CSV quotes and field lengths.'); }
+      const [head = [], ...lines] = parsed, keys = head.map(squash).filter(Boolean);
+      if (new Set(keys).size !== keys.length) return no('Repeated CSV column. Give each column one unique name.');
       if (!head.some(h => [...ROW.name, ...ROW.id].includes(squash(h)))) return no('It has no column with the names of the cards.');
-      for (const line of lines) {
+      for (const [i, line] of lines.entries()) {
+        const missingCount = head.slice(line.length).some(h => ROW.qty.includes(squash(h)));
+        if ((line.length > head.length || missingCount) && line.some(Boolean))
+          return no('CSV row ' + (i + 2) + ' has extra columns or a missing quantity field.');
         const row = new Map();
         head.forEach((h, i) => put(row, squash(h), line[i]));
         rows.push([row, {}]);
       }
     }
-    const read = rows.map(([row, around]) => {
+    const read = [];
+    for (const [i, [row, around]] of rows.entries()) {
       const get = what => cellOf(row, what), name = get('name'), id = get('id').toLowerCase(), either = get('set').toLowerCase();
-      const qty = Math.trunc(Number((get('qty') || '1').replace(/,/g, '.')));
+      const qty = quantityOf(row);
+      if ((name || id) && !Number.isSafeInteger(qty)) {
+        const where = /\.json$/i.test(file) ? 'JSON entry ' + (i + 1) : 'CSV row ' + (i + 2);
+        return no('Invalid or conflicting quantity at ' + where + '. Use whole decimal copies from 0 to 9007199254740991.');
+      }
       const detail = Number.isSafeInteger(qty) && /^[1-9]\d*$/.test(get('qty'))
+        && ['code', 'set', 'lang', 'number', 'finish'].every(k => ROW[k].filter(alias => row.has(alias)).length <= 1)
+        && (!get('code') || !SET.test(either) || get('code').toLowerCase() === either)
+        && ROW.id.every(k => !String(row.get(k) ?? '').trim() || String(row.get(k)).trim().toLowerCase() === id)
         && ROW.finish.some(k => row.has(k) && row.get(k) != null)
-        && /^(|0|1|true|false|y|n|yes|no|foil|non[- ]?foil|normal|regular|etched|etched foil)$/i.test(get('finish'))
-        && ['scryfallid', 'scryfallcardid'].every(k => !row.get(k) || String(row.get(k)).toLowerCase() === id);
-      return (name || id) && qty > 0 && {name, id, qty, detail, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
-        finish: finishOf(get('finish')), lang: get('lang'), condition: get('condition'), binder: get('binder') || around.binder || '', kind: get('kind').toLowerCase() || around.kind || ''};
-    });
+        && /^(|0|1|true|false|y|n|yes|no|foil|non[- ]?foil|normal|regular|etched|etched foil)$/i.test(get('finish'));
+      read.push((name || id) && qty > 0 && {name, id, qty, detail, set: get('code').toLowerCase() || (SET.test(either) ? either : ''), number: get('number'),
+        finish: finishOf(get('finish')), lang: importLanguage(get('lang')), condition: importCondition(get('condition')), binder: get('binder') || around.binder || '', kind: get('kind').toLowerCase() || around.kind || ''});
+    }
     const all = read.filter(Boolean), listed = all.filter(c => c.kind === 'list');  // a list alone is taken as cards you have
+    if (!Number.isSafeInteger(totalOf(all))) return no('Total exceeds 9007199254740991 copies.');
     const found = listed.length < all.length ? all.filter(c => c.kind !== 'list') : all;
     return found.length ? {cards: found, batch: rows.some(([r]) => r.has('scanbatch')), listed: found === all ? 0 : totalOf(listed), empty: read.length - all.length, problem: ''} : no('There are no cards in it.');
   };
   // What comes in, what goes, and what changes in another way, from some cards to others, by name.
-  const langKeys = {chinesesimplified: 'zhs', chinesetraditional: 'zht',
-    ...Object.fromEntries(['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht', 'he', 'la', 'ar', 'sa', 'ph'].map(c => [squash(language(c)), c]))};
-  const wear = s => /light|slight/i.test(s) ? 'light' : squash(s);  // Moxfield's "Good (Lightly Played)" is ManaBox's "light_played"
   const nameIn = c => c.name || (cards.get(c.id) || {name: c.id}).name;  // a row can have an ID alone
   const nameKey = c => fold(nameIn(c).split(' // ')[0]);
   const byNames = list => list.reduce((m, c) => {
     const key = nameKey(c), t = m.get(key) || {name: nameIn(c), qty: 0, ways: new Map()};
-    const way = [c.set, c.number, c.finish, langKeys[squash(c.lang)] || squash(c.lang), wear(c.condition)].join('|');
+    const way = JSON.stringify([c.set, c.number, c.id, c.finish, c.lang, c.condition]);
     t.qty += c.qty;
     t.ways.set(way, (t.ways.get(way) || 0) + c.qty);
     return m.set(key, t);
@@ -3902,13 +3980,64 @@ const show = D => {
   const oldPrices = () => (D.pricesFetched || '') < today();
   // With the time, so that asking again always changes the file: without a change, there is no build.
   const wanted = () => ({[REFRESH]: `New prices wanted on ${new Date().toISOString().slice(0, 19).replace('T', ' at ')} UTC\n`});
-  // The exports that the build reads there: path and ID, in its order.
+  // All physical exports, including identical files, for the Git lease.
   const exportsIn = files => [...files].filter(([path]) => path.startsWith(RAW) && /\/[^/.][^/]*\.(csv|json)$/i.test(path)).sort();
   // A batch ID is part of every row. parse_dir skips byte-identical exports,
   // so two genuine batches of the same cards must have different bytes.
   const reserved = name => /^scan_[\da-f-]{36}\.csv$/i.test(name);
   const scanFile = path => path.startsWith(RAW) && reserved(path.slice(RAW.length));
-  const manualFile = path => /^data\/raw\/manual_/i.test(path);
+  const manualFile = path => /\/manual_[^/]*$/i.test(path);
+  const sourceName = path => path.slice(RAW.length);
+  const duplicateNotice = groups => {
+    const names = groups.filter(g => g.duplicates?.length);
+    if (!names.length) return null;
+    const area = el('div', 'hint');
+    area.style.overflowWrap = 'anywhere';
+    const count = names.reduce((n, g) => n + g.duplicates.length, 0);
+    area.append(el('b', '', 'Identical files · ' + (groups.length + count) + ' files, ' + counted(groups.length, 'source') + ' counted'));
+    for (const g of names) area.append(el('p', '', g.file + ' counts once. Kept unchanged: ' + g.duplicates.join(', ') + ' · ' + g.sha.slice(0, 10)));
+    return area;
+  };
+  // Git blob IDs identify exact bytes, including BOM and line endings. The build
+  // chooses the representative. Never infer one from browser filename ordering.
+  const inspectSources = async (now, requireBuild) => {
+    const physical = exportsIn(now.files), bySha = new Map();
+    for (const [path, sha] of physical) {
+      if (!/^[a-f0-9]{40}$/.test(sha) || !['100644', '100755'].includes(now.modes.get(path)))
+        throw failure(-1, 'Check the file types and IDs in data/raw before continuing.');
+      if (!bySha.has(sha)) bySha.set(sha, []);
+      bySha.get(sha).push(path);
+    }
+    const batches = physical.filter(([path]) => scanFile(path)).map(([path]) => path.toLowerCase());
+    if (new Set(batches).size !== batches.length) throw failure(-1, 'Repeated batch ID. Check the scanner sources.');
+    const repeated = bySha.size < physical.length;
+    const built = requireBuild || repeated ? await fetchCollection(store.get('token')) : null;
+    const pending = () => { throw failure(-1, 'Sources changed or the build is pending. Wait for the collection to update, then review again.'); };
+    const sources = new Map(built?.sources?.map(s => [s.sha, s]));
+    if (built && (!physical.length || sources.size !== bySha.size || sources.size !== built.sources.length
+        || !Number.isSafeInteger(totalOf(built.items)) || totalOf(built.items) !== built.sources.reduce((n, s) => n + s.cards, 0))) pending();
+    const groups = [];
+    for (const [sha, paths] of bySha) {
+      const source = sources.get(sha), path = built ? RAW + source?.file : paths[0];
+      if (built && (!source || !paths.includes(path))) pending();
+      const file = sourceName(path), duplicates = paths.filter(p => p !== path).map(sourceName);
+      if (duplicates.length && (paths.some(scanFile) || paths.some(p => /\.json$/i.test(p) !== /\.json$/i.test(path))))
+        throw failure(-1, 'Repeated scanner files or different file types need inspection. No changes made.');
+      // Older builds only reported duplicate paths in their warnings.
+      const recorded = source?.duplicates;
+      if (recorded !== undefined) {
+        if (!Array.isArray(recorded) || recorded.length !== duplicates.length || duplicates.some(d => !recorded.includes(d))) pending();
+      } else if (duplicates.some(d => !built.notes?.some(n => n.text === d + ': same content as ' + file + ', skipped'))) pending();
+      groups.push({path, file, sha, duplicates, source});
+    }
+    const effective = await Promise.all(groups.map(async g => {
+      const parsed = await readSource([g.path, g.sha]);
+      if (built && totalOf(parsed.cards) !== g.source.cards) pending();
+      return {...g, ...parsed};
+    }));
+    if (!Number.isSafeInteger(totalOf(effective.flatMap(g => g.cards)))) throw failure(-1, 'Collection total exceeds 9007199254740991 copies.');
+    return {effective, built};
+  };
   const scanLanguages = ['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'ru', 'zhs', 'zht'];
   const scanConditions = ['mint', 'near_mint', 'excellent', 'good', 'lightly_played', 'moderately_played',
     'played', 'heavily_played', 'poor', 'damaged'];
@@ -3921,23 +4050,22 @@ const show = D => {
   const validScan = c => c.name && SET.test(c.set) && c.number && UUID.test(c.id)
     && Number.isSafeInteger(c.qty) && c.qty > 0 && scanLanguages.includes(c.lang)
     && Object.hasOwn(FINISH, c.finish) && scanConditions.includes(c.condition);
+  const decodeExport = bytes => {
+    // Keep the BOM for byte comparisons and unmodified scanner round trips.
+    try { return new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes); }
+    catch (e) { throw failure(-1, "It isn't a CSV or JSON file. Choose a UTF-8 export."); }
+  };
   const readSource = async ([path, sha]) => {
-    const text = await api('GET', 'git/blobs/' + sha, null, true);
+    const text = await api('GET', 'git/blobs/' + sha, null, 'export');
     const parsed = readExport(path, text), scan = scanFile(path);
+    if (parsed.problem) throw failure(-1, sourceName(path) + ' needs inspection. ' + parsed.problem);
     // Never rewrite a hand-edited, incomplete or renamed scanner file.
-    if (parsed.problem || (scan && (!parsed.cards.every(validScan) || text !== scanCSV(path, parsed.cards)))
+    if ((scan && (!UUID.test(sourceName(path).slice(5, -4)) || !parsed.cards.every(validScan) || text !== scanCSV(path, parsed.cards)))
         || (!scan && parsed.batch)) throw failure(-1, 'A collection source needs inspection. Check its format and filename before importing.');
     return {path, sha, cards: parsed.cards, scan, text};
   };
-  const normalizedWear = c => {
-    const key = squash(c);
-    return ({m: 'mint', mt: 'mint', nm: 'nearmint', nmm: 'nearmint', ex: 'excellent', gd: 'good',
-      lp: 'lightlyplayed', sp: 'lightlyplayed', lightplayed: 'lightlyplayed', slightlyplayed: 'lightlyplayed',
-      goodlightlyplayed: 'lightlyplayed', mp: 'moderatelyplayed', pl: 'played', hp: 'heavilyplayed',
-      po: 'poor', dmg: 'damaged'})[key] || key;
-  };
   const printingKey = c => JSON.stringify([c.set, c.collector_number ?? c.number, c.id]);
-  const scanKey = c => JSON.stringify([printingKey(c), c.finish, langKeys[squash(c.lang)] || squash(c.lang), normalizedWear(c.condition)]);
+  const scanKey = c => JSON.stringify([printingKey(c), c.finish, c.lang, c.condition]);
   // An export without IDs can identify a unique scanned slot. Never resolve a
   // conflicting ID, a translated ID or an ambiguous slot just by name/number.
   const reconcile = (sources, incoming, changed) => {
@@ -4066,7 +4194,7 @@ const show = D => {
           scans.append(li);
           continue;
         }
-        if (sources.length > 1) {
+        if (sources.length > 1 && !s.duplicates?.length) {
           const out = button('linkbtn', 'Take it out');
           out.setAttribute('aria-label', `Take it out: ${s.file}`);
           out.addEventListener('click', () => {
@@ -4074,7 +4202,13 @@ const show = D => {
             tell(false, `Take ${s.file} out? Its ${counted(s.cards, 'card')} ${s.cards === 1 ? 'goes' : 'go'} from the collection.`, row(yes, no));
             no.addEventListener('click', () => tell(false));
             yes.addEventListener('click', () => send('Taking it out…', `Take ${s.file} out of the collection`,
-              files => files.get(RAW + s.file) === s.sha ? {[RAW + s.file]: null} : tell(true, 'This source changed or is out already. Reload and review it again.'),
+              files => {
+                const current = exportsIn(files);
+                if (files.get(RAW + s.file) !== s.sha || current.filter(([, sha]) => sha === s.sha).length !== 1
+                    || new Set(current.map(([, sha]) => sha)).size < 2)
+                  return tell(true, 'This source changed, is repeated or is the last source. Reload and review it again.');
+                return {[RAW + s.file]: null};
+              },
               () => ({op: 'cards', file: ':cards', gone: [s.file]})));
             yes.focus();
           });
@@ -4085,6 +4219,8 @@ const show = D => {
       if (list.children.length) now.append(el('h2', '', 'In the collection now'), list);
       if (scans.children.length) now.append(el('h2', '', 'Scanner batches'), scans,
         el('p', 'hint', 'Review included copies when importing a new export. Batches are never preselected for replacement.'));
+      const repeated = duplicateNotice(sources);
+      if (repeated) now.append(repeated);
       const line = el('div', 'prices'), text = el('div'), again = button('btn', icon('turn'), 'Update the prices');
       const coming = waiting().some(p => !ofDeck(p) && Date.now() - p.at < LONG);  // later, something went wrong: this builds it again
       text.append(el('b', '', D.pricesFetched ? `From ${day(D.pricesFetched)}` : ''), el('span', '', coming ? 'New ones are on their way.'
@@ -4118,11 +4254,11 @@ const show = D => {
       if (box.querySelector('.result')) start();
       try {
         bytes = new Uint8Array(await file.arrayBuffer());
-        const text = new TextDecoder().decode(bytes);
+        const text = decodeExport(bytes);
         fresh = readExport(name, text);
         if (late()) return;
         if (reserved(name) || reserved(name + '.csv') || fresh.batch) return tell(true, 'Scanner files cannot be imported as exports.');
-        if (fresh.problem && isList(text)) {
+        if (fresh.problem && (fresh.problem.includes('no column') || !/\.(csv|json)$/i.test(name)) && isList(text)) {
           const deck = btn('Import it as a deck', 'primary');
           deck.addEventListener('click', () => bring('', file));
           return tell(true, `${name} looks like a deck list, not like an export of a collection.`, row(deck));
@@ -4130,8 +4266,8 @@ const show = D => {
         if (fresh.problem) return tell(true, `The page can't read ${name}. ${fresh.problem}`, 'Export your collection again as CSV, and choose that file as it is.');
         if (LOCAL) return tell(true, `${name} has ${counted(totalOf(fresh.cards), 'card')}. This preview can't compare or save it: the page on GitHub Pages does.`);
         snapshot = await filesNow();
-        olds = await Promise.all(exportsIn(snapshot.files).map(readSource));
-        for (const old of olds) old.same = old.text === text;
+        olds = (await inspectSources(snapshot, false)).effective;
+        for (const old of olds) old.same = old.text.replace(/^\ufeff/, '') === text.replace(/^\ufeff/, '');
       } catch (err) {
         const known = 'status' in err;
         if (late()) return;
@@ -4142,10 +4278,12 @@ const show = D => {
       const twin = olds.find(o => o.same);
       if (twin) return tell(true, `This export is in the collection already, as ${bare(twin.path)}.`);
       tell(false);
-      preview(/\.(csv|json)$/i.test(name) ? name : name + '.csv', bytes, fresh, olds, snapshot.head);
+      preview(/\.(csv|json)$/i.test(name) ? name : name + '.csv', bytes, fresh, olds, snapshot);
       return true;
     };
-    const preview = (name, bytes, fresh, sources, head) => {
+    const preview = (name, bytes, fresh, sources, snapshot) => {
+      const repeated = duplicateNotice(sources);
+      const physical = exportsIn(snapshot.files);
       const olds = sources.filter(o => !o.scan), scans = sources.filter(o => o.scan);
       const transfers = reconcile(scans, fresh.cards, () => show());
       const mine = new Set(fresh.cards.map(nameKey)), total = totalOf(fresh.cards);
@@ -4162,7 +4300,8 @@ const show = D => {
         // During scan reconciliation a same-name reprint must not preselect
         // an export from a different set for removal.
         const covered = !scans.length || o.cards.every(c => incomingSets.has(c.set));
-        Object.assign(box, {type: 'checkbox', checked: !manualFile(o.path) && covered && shared(o.cards) >= names(o.cards) / 2});
+        Object.assign(box, {type: 'checkbox', disabled: !!o.duplicates.length,
+          checked: !o.duplicates.length && !manualFile(o.path) && covered && shared(o.cards) >= names(o.cards) / 2});
         box.addEventListener('change', () => show());
         t.append(el('b', '', bare(o.path)), ' ' + counted(totalOf(o.cards), 'card'));
         label.append(box, t);
@@ -4171,7 +4310,7 @@ const show = D => {
       }
       const save = btn('Update the collection', 'primary'), cancel = btn('Cancel'), acts = el('div', 'acts');
       const show = () => {
-        const out = olds.filter(o => o.box.checked), stay = olds.filter(o => !o.box.checked).flatMap(o => o.cards);
+        const out = olds.filter(o => !o.duplicates.length && o.box.checked), stay = olds.filter(o => !out.includes(o)).flatMap(o => o.cards);
         const reviewed = transfers.review();
         save.disabled = !reviewed;
         if (!reviewed) {
@@ -4182,6 +4321,13 @@ const show = D => {
         }
         const before = sources.flatMap(o => o.cards), after = [...stay, ...reviewed.kept, ...fresh.cards];
         const was = totalOf(before), is = totalOf(after);
+        if (!Number.isSafeInteger(is)) {
+          save.disabled = true;
+          save.onclick = null;
+          sum.textContent = 'Collection total exceeds 9007199254740991 copies.';
+          rest.replaceChildren();
+          return;
+        }
         const {added, gone, changed} = changesOf(before, after), lost = totalOf(gone);
         hint.textContent = out.length ? `Clear ${olds.length > 1 ? 'a box' : 'the box'} to keep those cards too, as for an export of only some cards.`
           : `Its cards are added to the ones here. Check ${olds.length > 1 ? 'a box' : 'the box'} if it is a newer export of the same cards.`;
@@ -4219,12 +4365,12 @@ const show = D => {
         rest.replaceChildren(...warnings, list, ...quiet);
         save.onclick = () => send('Saving…', `Update the collection from ${name}`, files => {
           // The exports there now have to be the ones this shows.
-          if (JSON.stringify(exportsIn(files)) !== JSON.stringify(sources.map(o => [o.path, o.sha]))) {
+          if (JSON.stringify(exportsIn(files)) !== JSON.stringify(physical)) {
             read(new File([bytes], name)).then(ok => ok && tell(true, 'The exports on GitHub changed meanwhile. Look at this again before you save it.'));
             return null;
           }
           // One that stays keeps its file: this one gets another name then.
-          const [, base, end] = /^(.*)(\.[^.]+)$/.exec(name), taken = new Set(olds.filter(o => !out.includes(o)).map(o => o.path.toLowerCase()));
+          const [, base, end] = /^(.*)(\.[^.]+)$/.exec(name), taken = new Set(physical.map(([p]) => p).filter(p => !paths(out).includes(p)).map(p => p.toLowerCase()));
           let to = RAW + name;
           for (let n = 2; taken.has(to.toLowerCase()); n++) to = `${RAW}${base} ${n}${end}`;
           return {...Object.fromEntries(paths(out).map(path => [path, null])), [to]: bytes, ...reviewed.edits, ...(oldPrices() ? wanted() : {})};
@@ -4232,7 +4378,7 @@ const show = D => {
           const to = Object.keys(ids).find(path => path.startsWith(RAW) && !scanFile(path) && ids[path]);
           return {op: 'cards', file: ':cards', put: bare(to), sha: ids[to], gone: paths(out).filter(path => path !== to).map(bare),
             scans: Object.keys(reviewed.edits).map(path => [bare(path), ids[path]])};
-        }, scans.length ? head : null);
+        }, scans.length || repeated ? snapshot.head : null);
       };
       cancel.addEventListener('click', () => {
         tell(false);
@@ -4241,7 +4387,7 @@ const show = D => {
       });
       acts.append(save, cancel);
       if (olds.length) from.append(hint);
-      box.replaceChildren(what, ...(olds.length ? [from] : []), ...(scans.length ? [transfers.area] : []), result, acts);
+      box.replaceChildren(what, ...(repeated ? [repeated] : []), ...(olds.length ? [from] : []), ...(scans.length ? [transfers.area] : []), result, acts);
       show();
       what.tabIndex = -1;  // the button that opened it is gone: go on from here
       what.focus({preventScroll: true});
@@ -4429,13 +4575,7 @@ const show = D => {
         catalog.cards.some(c => c.id === row.id && c.collector_number === row.number && c.name === row.name)))
         throw failure(-1, 'The ' + label + ' catalog changed. Reload and check the printings before saving.');
     }
-    const data = await fetchCollection(store.get('token'));
-    const sources = new Map(data.sources?.map(s => [RAW + s.file, s.sha]));
-    const files = exportsIn(now.files);
-    if (!files.length || sources.size !== files.length || files.some(([path, sha]) => sources.get(path) !== sha)
-        || totalOf(data.items) !== data.sources.reduce((sum, s) => sum + s.cards, 0))
-      throw failure(-1, 'Sources changed or the build is pending. Wait for the collection to update, then review again.');
-    return data;
+    return inspectSources(now, true);
   };
 
   const renderScan = () => {
@@ -5071,17 +5211,20 @@ const show = D => {
         panel.inert = true;
         tell(false, 'Checking sources…');
         try {
-          const now = await filesNow(), latest = await freshCollection(now, rows);
+          const now = await filesNow(), {built: latest, effective} = await freshCollection(now, rows);
+          const repeated = duplicateNotice(effective);
+          if (!Number.isSafeInteger(totalOf(latest.items) + total())) throw failure(-1, 'Collection total exceeds 9007199254740991 copies.');
           if (!panel.isConnected) return;
           batchFile ||= 'scan_' + crypto.randomUUID() + '.csv';
           const path = RAW + batchFile, csv = scanCSV(path, rows);
-          if (now.files.has(path)) throw failure(-1, 'Batch ID already exists. Inspect the source before starting another batch.');
+          if ([...now.files.keys()].some(p => p.toLowerCase() === path)) throw failure(-1, 'Batch ID already exists. Inspect the source before starting another batch.');
           const preview = el('div', 'scan-details'), before = totalOf(latest.items);
           const prices = el('div', 'scan-summary');
           prices.addEventListener('pricesready', () => drawSummary(prices, rows));
           drawSummary(prices, rows);
           const checkCopy = attrs(el('input'), {type: 'checkbox'}), label = el('label', 'scan-agree');
-          label.append(checkCopy, ' These are additional physical copies. I checked the printings and counts.');
+          label.append(checkCopy, ' These are additional physical copies. I checked the printings and counts.',
+            repeated ? ' I checked the identical files counted once above.' : '');
           const change = btn('Edit details'), save = btn('Save batch to collection', 'primary');
           save.disabled = true;
           checkCopy.onchange = () => { save.disabled = !checkCopy.checked; };
@@ -5121,7 +5264,7 @@ const show = D => {
             }
           };
           panel.replaceChildren(pageHead('Review addition', null, 'Collection · ' + before + ' → ' + counted(before + total(), 'card')),
-            prices, preview, el('p', 'hint', 'New source · ' + batchFile), label, row(change, save));
+            prices, preview, ...(repeated ? [repeated] : []), el('p', 'hint', 'New source · ' + batchFile), label, row(change, save));
           window.scrollTo(0, 0);
         } catch (err) { tell(true, scanError(err)); }
         finally { panel.inert = false; }

@@ -2446,6 +2446,9 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
     ['a table of other things', 'prices.csv', 'Date,Price\n2026-01-02,1\n', 'no column with the names'],
     ['half a file', 'half.json', '[{"name": "Check Elf"', "It isn't valid JSON."],
     ['an empty export', 'empty.csv', moxfield([]), 'There are no cards in it.'],
+    ['partly readable CSV', 'bad.csv', 'Name,Count\nValid,2\nCheck,0x10\n', 'quantity at CSV row 3'],
+    ['fractional JSON', 'bad.json', '[{"name":"A","qty":1},{"name":"B","count":1.9}]', 'quantity at JSON entry 2'],
+    ['conflicting aliases', 'bad.csv', 'Name,Qty,Copies\nCheck,1,2\n', 'quantity at CSV row 2'],
     ['the same export', 'again.csv', EXPORTS[older], `This export is in the collection already, as ${older}.`],
   ]) {
     await give(name, body);
@@ -2462,7 +2465,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   // what the page says is added is all that it read.
   const odd = [
     ['odd.csv', '\ufeffsep=;\r\n\r\nCard Name;Qty;Edition;Number;Printing;Binder Type;Notes\r\n"Check Elf";2;TST;2;foil;binder;"two\r\nlines; and ""quotes"""\r\n Check Cat ;;tst;3;;LIST;\r\n'
-      + 'Check Half // Check Other Half; "1,0";tst;6;Etched;;\r\nCheck Rock;0;tst;7;;;\r\n;3;tst;7;;;\r\nCheck Plains;x;tst;12;;;\r\n\r\nCheck Elf;1;Check Set;2;normal'],
+      + 'Check Half // Check Other Half; "1,0";tst;6;Etched;;\r\nCheck Rock;0;tst;7;;;\r\n;3;tst;7;;;\r\nCheck Plains;0;tst;12;;;\r\n\r\nCheck Elf;1;Check Set;2;normal'],
     ['odd.json', JSON.stringify({ version: 3, binders: [
       { name: 'Trades', type: 'binder', cards: [{ quantity: 2, foil: true, card: { name: 'Check Elf', set: 'tst', collector_number: 2 } }, { count: 0, name: 'Check Rock', set: 'tst' }, { name: 'Check Cat', setCode: 'TST', colors: ['G'] }] },
       { name: 'Wishes', type: 'list', cards: [{ quantity: 4, name: 'Check Titan', set: 'tst' }] }, { name: 'Notes', entries: [{ name: 'Not a card' }] }] })],
@@ -3270,6 +3273,50 @@ async function checkBatch(page, label, data, {shot, wide}) {
     && paths().includes('data/raw/twin.csv') && paths().includes('data/raw/' + mixedFile)
     && left === mixed.split('\n').filter(line => !line.includes(twin.id)).join('\n')
     && fs.readFileSync(raw(second), 'utf8') === identical && fs.readFileSync(raw('manual_test.csv'), 'utf8') === manual);
+  // A second path with identical bytes is neither another holding nor a replacement.
+  const duplicate = 'z_manual_copy.csv';
+  const rebuild = () => execFileSync('python3', ...offlineBuildArgs(data.dir));
+  await page.goto('https://jacagi.github.io/mtg/');
+  await show();
+  fs.writeFileSync(raw(duplicate), manual);
+  for (const [i, value] of ['en', 'nonfoil', 'near_mint'].entries())
+    await page.locator('.scan-group').first().locator('select').nth(i).selectOption(value);
+  await tap('Review addition');
+  await see('build is pending');
+  pass('new duplicate requires a completed build', data.writes.length === 6);
+  rebuild();
+  await tap('Review addition');
+  await see('Save batch to collection');
+  pass('confirmed duplicate counts once and does not lock scanning', count() === 11 && !(await wide())
+    && (await page.innerText('#scan-batch')).includes('11 → 14 cards')
+    && (await page.innerText('#scan-batch')).includes(duplicate));
+  await page.check('.scan-agree input');
+  await commit();
+  await see('Batch saved.');
+  await data.building;
+  pass('scanner only adds the new batch', paths().length === 1 && count() === 14 && data.writes.length === 7);
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  await page.reload();
+  await see(duplicate);
+  await upload('Name,Count,Edition,Collector Number\nIndependent,1,oth,11\n', duplicate);
+  await update.waitFor();
+  const locked = page.locator('fieldset label').filter({hasText: 'manual_test.csv'}).locator('input');
+  pass('repeated group locked, physical and effective counts shown', await locked.isDisabled()
+    && !(await locked.isChecked()) && (await page.innerText('.update')).includes('Identical files')
+    && (await page.innerText('.update .sum')).includes('14 to 15') && !(await wide()));
+  await shot('duplicates');
+  await update.click();
+  await page.waitForURL('https://jacagi.github.io/mtg/');
+  await data.building;
+  pass('colliding duplicate name saved separately, all previous bytes retained', count() === 15
+    && paths().includes('data/raw/z_manual_copy 2.csv') && fs.readFileSync(raw(duplicate), 'utf8') === manual
+    && fs.readFileSync(raw('manual_test.csv'), 'utf8') === manual);
+  await page.goto('https://jacagi.github.io/mtg/#update');
+  fs.writeFileSync(raw('z_renamed.csv'), identical);
+  rebuild();
+  await upload(head + one, 'conflict.csv');
+  await see('Repeated scanner files');
+  pass('renamed scan duplicate blocks edits', data.writes.length === 8 && !await update.count());
   pass('no generated files, history, decks or Wantlist in any source commit', data.writes.every(w => Object.keys(w.changed).every(f => f.startsWith('data/raw/') || f === 'data/refresh.txt')));
   pass('no remote lookup, photo or credential leakage', data.traffic.every(r =>
     (!r.headers().authorization || r.url().startsWith('https://api.github.com/repos/jacagi/mtg-data/'))
