@@ -90,12 +90,18 @@ and decks there, through GitHub's API, with an access token for that repository 
 time the page is opened in a browser, it asks for the token. It keeps it in that browser's
 storage and sends it only to GitHub; "Forget it", at the bottom of the page, removes it.
 
+If a read fails, use the view's retry or refresh control. If a save loses its
+reply, check the current file or refresh the list before repeating the change.
+For scans, use the [batch recovery steps](#saving-a-batch) to check the original
+save before adding any more copies.
+
 | File | What it is |
 | --- | --- |
 | `index.html` | The page. |
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 | `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
+| `tools/check-github.js` | Checks credentials, request formats and error handling with simulated GitHub responses. |
 | `tools/check-imports.js` | Checks synthetic imports, scanner transfer limits and exact CSV changes without a browser. Pass the data checkout to compare both readers. |
 | `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |
 | `tools/check-page.js` | Checks the page in a browser. Simulated offline builds use UTC. See [time zone checks](CLAUDE.md#checking-the-offline-build-clock). |
