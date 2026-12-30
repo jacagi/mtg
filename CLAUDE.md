@@ -153,6 +153,16 @@ it works for the owner ("Updating the collection").
   Lock repeated groups, including manual files. Reject uncertain, mixed-format
   or scanner duplicates. No automatic cleanup. Roll out the reader first and
   reload old clients before stricter build validation.
+- **Scanner reconciliation.** `planTransfers` takes the effective sources,
+  incoming rows and known card map. It returns ordered choices and shared
+  limits. `reviewTransfers` takes that plan and the input strings in the same
+  order. It returns null for incomplete or invalid input, otherwise a count,
+  kept rows and proposed edits by path. Recompute from the original rows each
+  time. Keep row identity across the plan and review, even for equal copies
+  in distinct batches. Only `renderTransfers` creates controls, reads their
+  values and shows messages. Keep requests and the explicit save in Update.
+  Run `node tools/check-imports.js` for both pure functions, then the Update
+  and batch browser checks for the full workflow.
 - **Comparing.** The page compares with the exports that are on GitHub at that moment, read by
   their IDs (`filesNow`), and not with collection.js, which may be older. It compares by name,
   and then by printing, finish, language and condition (`changesOf`), whose names differ

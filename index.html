@@ -4068,8 +4068,8 @@ const show = D => {
   const scanKey = c => JSON.stringify([printingKey(c), c.finish, c.lang, c.condition]);
   // An export without IDs can identify a unique scanned slot. Never resolve a
   // conflicting ID, a translated ID or an ambiguous slot just by name/number.
-  const reconcile = (sources, incoming, changed) => {
-    const area = el('section', 'reconcile'), choices = [], limits = new Map();
+  const planTransfers = (sources, incoming, knownCards) => {
+    const choices = [], limits = new Map();
     const scans = sources.filter(s => s.scan), scanned = scans.flatMap(s => s.cards);
     const bySlot = new Map(), byId = new Map(), possible = new Set(), approximate = new Set();
     const nearby = c => c.set + '/' + scanNumber(c.number);
@@ -4082,7 +4082,7 @@ const show = D => {
     }
     for (const c of scanned.length ? incoming : []) {
       const slot = slotKey(c), ids = bySlot.get(slot);
-      const local = cards.get(c.id);
+      const local = knownCards.get(c.id);
       if (local) possible.add(slotKey({set: local.set, number: local.collector_number}));
       if (byId.has(c.id)) possible.add(byId.get(c.id) || '*');
       if (!c.set || !c.number) {
@@ -4102,42 +4102,59 @@ const show = D => {
         const key = scanKey(c), max = Math.min(c.qty, limits.get(key) || 0);
         if (!possible.has(slotKey(c)) && !approximate.has(nearby(c))
             && !possible.has(c.set + '/') && !possible.has('*')) continue;
-        const label = el('label', 'transfer'), input = attrs(el('input'), {type: 'text', inputmode: 'numeric',
-          autocomplete: 'off', placeholder: '0–' + max});
-        label.append(el('b', '', c.name + ' · ' + c.set.toUpperCase() + ' #' + c.number),
-          el('small', '', source.path.slice(RAW.length)), el('small', '', 'Catalog ID · ' + c.id),
-          el('span', '', c.qty + ' × ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
-          el('span', '', max ? 'Already included in this export (0–' + max + ')' : 'No verified match. Enter 0 only if these copies are separate.'),
-          input);
-        area.append(label);
-        input.oninput = changed;
-        choices.push({c, key, input, max});
+        choices.push({c, key, max, path: source.path});
       }
     }
+    return {scans, choices, limits};
+  };
+
+  // Recompute from the original rows on each edit. A printing's allowance
+  // is shared across batches, but a removal belongs to one specific row.
+  const reviewTransfers = ({scans, choices, limits}, values) => {
+    const remaining = new Map(limits), removed = new Map(), edits = {};
+    let count = 0;
+    for (const [i, {c, key, max}] of choices.entries()) {
+      const value = values[i], qty = Number(value);
+      if (!/^(0|[1-9]\d*)$/.test(value) || qty > max || qty > (remaining.get(key) || 0)) return null;
+      remaining.set(key, (remaining.get(key) || 0) - qty);
+      if (qty) { removed.set(c, qty); count += qty; }
+    }
+    const kept = [];
+    for (const source of scans) {
+      const rows = source.cards.map(c => ({...c, qty: c.qty - (removed.get(c) || 0)})).filter(c => c.qty);
+      kept.push(...rows);
+      if (source.cards.some(c => removed.has(c))) edits[source.path] = rows.length ? scanCSV(source.path, rows) : null;
+    }
+    return {count, kept, edits};
+  };
+
+  const renderTransfers = (plan, changed) => {
+    const area = el('section', 'reconcile'), inputs = [];
+    for (const {c, path, max} of plan.choices) {
+      const label = el('label', 'transfer'), input = attrs(el('input'), {type: 'text', inputmode: 'numeric',
+        autocomplete: 'off', placeholder: '0–' + max});
+      label.append(el('b', '', c.name + ' · ' + c.set.toUpperCase() + ' #' + c.number),
+        el('small', '', path.slice(RAW.length)), el('small', '', 'Catalog ID · ' + c.id),
+        el('span', '', c.qty + ' × ' + [language(c.lang), FINISH[c.finish], condition(c.condition)].join(' · ')),
+        el('span', '', max ? 'Already included in this export (0–' + max + ')' : 'No verified match. Enter 0 only if these copies are separate.'),
+        input);
+      area.append(label);
+      input.oninput = changed;
+      inputs.push(input);
+    }
     const note = attrs(el('p', 'hint'), {role: 'status'});
-    if (choices.length) {
+    if (inputs.length) {
       area.prepend(el('h2', '', 'Check scanned copies'), el('p', '',
         'Matching details cannot identify a physical copy. Enter how many from each batch are in this file. Enter 0 to keep all. If a match is uncertain, correct the export first.'));
       area.append(note);
     }
     const review = () => {
-      const remaining = new Map(limits), removed = new Map(), edits = {};
-      let count = 0;
-      for (const {c, key, input, max} of choices) {
-        const qty = Number(input.value);
-        if (!/^(0|[1-9]\d*)$/.test(input.value) || qty > max || qty > (remaining.get(key) || 0)) {
-          note.textContent = 'Review all quantities. Each exported copy can cover only one scan.';
-          return null;
-        }
-        remaining.set(key, (remaining.get(key) || 0) - qty);
-        if (qty) { removed.set(c, qty); count += qty; }
+      const result = reviewTransfers(plan, inputs.map(input => input.value));
+      if (!result) {
+        note.textContent = 'Review all quantities. Each exported copy can cover only one scan.';
+        return null;
       }
-      const kept = [];
-      for (const source of scans) {
-        const rows = source.cards.map(c => ({...c, qty: c.qty - (removed.get(c) || 0)})).filter(c => c.qty);
-        kept.push(...rows);
-        if (source.cards.some(c => removed.has(c))) edits[source.path] = rows.length ? scanCSV(source.path, rows) : null;
-      }
+      const {count, kept, edits} = result;
       note.textContent = counted(count, 'card') + ' will move from scans into the export. ' + counted(totalOf(kept), 'card') + ' will remain in scans.';
       return {kept, edits};
     };
@@ -4285,7 +4302,7 @@ const show = D => {
       const repeated = duplicateNotice(sources);
       const physical = exportsIn(snapshot.files);
       const olds = sources.filter(o => !o.scan), scans = sources.filter(o => o.scan);
-      const transfers = reconcile(scans, fresh.cards, () => show());
+      const transfers = renderTransfers(planTransfers(scans, fresh.cards, cards), () => show());
       const mine = new Set(fresh.cards.map(nameKey)), total = totalOf(fresh.cards);
       const incomingSets = new Set(fresh.cards.map(c => c.set).filter(Boolean));
       const shared = list => new Set(list.map(nameKey).filter(k => mine.has(k))).size, names = list => new Set(list.map(nameKey)).size;
