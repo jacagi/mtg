@@ -237,6 +237,29 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     await result('Already in batch');
     await click('Skip this reading');
     assert.deepEqual(await p.evaluate(() => [window.starts, window.liveReaders]), [1, 1]);
+    // Delay one crop until the next worker is running. A failed encode from
+    // the discarded card must not terminate the new reader or change its UI.
+    await upload(Buffer.from(samples[2], 'base64'));
+    await p.evaluate(() => {
+      const original = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function(callback) {
+        HTMLCanvasElement.prototype.toBlob = original;
+        window.failOldCrop = () => callback(null);
+      };
+    });
+    await click('Read card');
+    await p.waitForFunction(() => !!window.failOldCrop);
+    await click('Try again');
+    assert.equal(await p.evaluate(() => window.liveReaders), 0);
+    await upload(Buffer.from(samples[0], 'base64'));
+    await click('Read card');
+    await p.evaluate(() => window.failOldCrop());
+    await see('.scan-result', 'Strong match', 60000);
+    assert.equal(await p.inputValue('#scan-number'), '253');
+    assert.deepEqual(await p.evaluate(() => [window.starts, window.liveReaders]), [2, 1]);
+    await click('Try again');
+    console.log('PASS late crop failure after cancellation leaves the next reader intact');
+
     await upload(Buffer.from(samples[0], 'base64'));
     await click('Read card');
     await click('Try again');
