@@ -1184,6 +1184,38 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await listed(first.name);
   check(`${label}: Enter adds as many copies as typed, and says so, with the rule it breaks`, (await row(first.name).locator('.q').innerText().catch(() => '')) === '4'
     && (await text('.addrow + .hint')) === `Added 4 ${first.name} to the main deck. More than one copy.`, await text('.addrow + .hint'));
+  // Escape during debounce. Then replace a query while its answer is in flight.
+  const queries = [];
+  const track = req => {
+    const url = new URL(req.url());
+    if (url.pathname === '/cards/autocomplete') queries.push(url.searchParams.get('q'));
+  };
+  page.on('request', track);
+  await page.locator('#ed-q').evaluate(q => {
+    q.value = 'cancelthis';
+    q.dispatchEvent(new Event('input'));
+    q.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+  });
+  await page.waitForTimeout(350);
+  check(`${label}: Escape cancels a pending search before dispatch`, !queries.includes('cancelthis'));
+  const slow = 'https://api.scryfall.com/cards/autocomplete?q=slowquery';
+  let release;
+  const heldReply = new Promise(resolve => { release = resolve; });
+  await page.route(slow, async route => {
+    await heldReply;
+    await route.fulfill({headers: {'Access-Control-Allow-Origin': '*'}, json: {data: ['Obsolete result']}});
+  }, {times: 1});
+  const started = page.waitForRequest(slow);
+  await page.fill('#ed-q', 'slowquery');
+  await started;
+  await page.fill('#ed-q', first.name);
+  release();
+  await offered(first.name);
+  await page.waitForTimeout(350);
+  check(`${label}: a late reply cannot replace or extend the next search`,
+    (await text('#ed-options .opt:first-child')).startsWith(first.name)
+    && !(await text('#ed-options')).includes('Obsolete result'));
+  page.off('request', track);
   await page.fill('#ed-q', 'testing go');
   check(`${label}: the search offers Scryfall's cards too`, await offered(GOLEM.name));
   await page.locator('#ed-options .opt', { hasText: GOLEM.name }).click();
@@ -3005,6 +3037,20 @@ async function checkRulings(page, label, data, { shot, wide }) {
   const failure = page.waitForResponse(r => r.url().endsWith(data.cards[3].id + '/rulings'));
   await open('Check D Failure'); await failure; await page.waitForTimeout(100);
   check(`${label}: API failure does not break the panel`, !(await notes.isVisible()) && (await page.locator('#card').innerText()).includes('In your collection'));
+  await close();
+  const limited = 'https://api.scryfall.com/cards/' + data.cards[3].id + '/rulings';
+  await page.route(limited, route => route.fulfill({status: 429, headers: {
+    'Access-Control-Allow-Origin': '*', 'Retry-After': '60', 'Access-Control-Expose-Headers': 'Retry-After',
+  }, json: {}}), {times: 1});
+  const rejected = page.waitForResponse(limited);
+  await open('Check D Failure'); await rejected; await close();
+  const atLimit = calls.length;
+  await open('Check A Notes'); await notes.waitFor({state: 'visible'});
+  check(`${label}: cached rulings remain available during cooldown`, calls.length === atLimit);
+  await close();
+  await open('Check D Failure'); await page.waitForTimeout(500);
+  check(`${label}: a 429 stops uncached requests and leaves the panel usable`,
+    calls.length === atLimit && !(await notes.isVisible()) && await page.isVisible('#card-close'));
   await close();
 }
 

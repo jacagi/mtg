@@ -35,8 +35,8 @@ only when the card has official Wizards rulings from Scryfall. It uses
 folds the rest. The text is in English and attributed to Scryfall; these are rule clarifications,
 not invented combos or AI summaries. It waits 250 ms after opening or switching a card, caches
 successful responses (including empty ones) per Oracle ID for the page's session, and ignores
-responses for a closed or replaced panel. Failures leave the card panel usable; a 403 or 429
-pauses new ruling requests. The existing Scryfall API helper sends no GitHub credentials.
+responses for a closed or replaced panel. Failures leave the panel usable. A pause blocks
+new requests but leaves cached rulings available.
 The `rulings` part of `tools/check-page.js` covers the preview, expansion, duplicate and empty
 rulings, caching, failed requests and late responses on desktop and phone.
 
@@ -128,6 +128,29 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
   if it doesn't, a drawn card in its colors shows its name (`art`).
 - **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
   allows no `data:` pictures.
+
+## Scryfall access
+
+The page shares one `scryfallClient` queue across autocomplete, exact name, pasted lists
+(up to 75 identifiers each) and rulings. Keep [Scryfall's limits](https://scryfall.com/docs/api/rate-limits)
+in mind when adding callers. Wait 120 ms after each response and at least 550 ms between
+the end of one named or collection lookup and the start of the next lookup of either kind.
+These limits apply within one page. Other tabs and the offline build have separate clocks.
+The browser supplies User-Agent. Requests accept JSON and omit credentials. Image and
+symbol URLs use separate CDNs. The scanner matches cards locally.
+
+A request times out after 12 seconds. A 429 pauses all four routes for at least 30 seconds.
+Honor a longer Retry-After and also respect it on a 503, in seconds or as an HTTP date
+when the browser can read the header. A 403 stops API access until the page reloads.
+Reject requests during a pause instead of replaying them later. Never retry automatically.
+A hidden page starts no new requests. Failed lookups leave local suggestions and pasted
+names available. Only a successful list response can mark a name unknown.
+
+The editor cancels the autocomplete timer and request on new input, blur, dismissal,
+page hiding or exit. The search generation also guards against late responses. Switching
+back to text or leaving the editor cancels pending exact names and list batches.
+Run `node tools/check-scryfall.js` with Node 18+ for deterministic network and timing
+checks and the `editor rulings` parts of `tools/check-page.js` for both screen sizes.
 
 ## GitHub access
 
