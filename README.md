@@ -52,7 +52,9 @@ and those that other decks need too, if there are too few copies for all of them
 changes and deletes decks:
 
 - **New deck** makes one by picking cards by name, your own first and then any that
-  Scryfall has.
+  Scryfall has. Changing or dismissing the search cancels old suggestions. If Scryfall
+  asks the page to wait, you can still search your own cards and read previously loaded
+  rulings. Try a new search after the pause.
 - **Import a list** reads one from another app: Moxfield, ManaBox, Archidekt, MTG Arena,
   Magic Online, Deckstats, Cockatrice or a spreadsheet. Paste the list, choose its file, or
   drop the file on the decks. You see the cards before you save the deck.
@@ -101,6 +103,7 @@ save before adding any more copies.
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 | `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
+| `tools/check-scryfall.js` | Checks request spacing, cancellation and recovery with a simulated clock and network. |
 | `tools/check-github.js` | Checks credentials, request formats and error handling with simulated GitHub responses. |
 | `tools/check-imports.js` | Checks synthetic imports, scanner transfer limits and exact CSV changes without a browser. Pass the data checkout to compare both readers. |
 | `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |

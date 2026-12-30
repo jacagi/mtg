@@ -1186,6 +1186,59 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const linkTo = (a, url) => { a.href = url; a.target = '_blank'; a.rel = 'noopener'; };
 const day = s => s ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '';
 
+// One queue for the four API callers on this page. The browser supplies User-Agent.
+// https://scryfall.com/docs/api/rate-limits — leave some margin on both limits.
+const scryfallClient = (send, now = Date.now, sleep = ms => new Promise(done => setTimeout(done, ms)),
+                        hidden = () => document.hidden) => {
+  let tail = Promise.resolve(), next = 0, nextLookup = 0, pausedUntil = 0, pausedStatus;
+  return (path, body, signal) => {
+    const check = () => {
+      if (signal?.aborted || hidden()) throw new DOMException('Inactive search', 'AbortError');
+      if (now() < pausedUntil) throw failure(pausedStatus, '');
+    };
+    const run = async () => {
+      check();
+      const lookup = path === '/cards/collection' || path.startsWith('/cards/named?');
+      const earliest = lookup ? Math.max(next, nextLookup) : next;
+      if (earliest > now()) await sleep(earliest - now());
+      check();
+
+      const controller = new AbortController(), stop = () => controller.abort();
+      signal?.addEventListener('abort', stop, {once: true});
+      const timeout = setTimeout(stop, 12000);
+      try {
+        const res = await send('https://api.scryfall.com' + path, {
+          signal: controller.signal, credentials: 'omit',
+          headers: {Accept: 'application/json', ...(body ? {'Content-Type': 'application/json'} : {})},
+          ...(body ? {method: 'POST', body: JSON.stringify(body)} : {}),
+        });
+        // Never replay a failed call or send the backlog when the limit expires.
+        if (!res.ok) {
+          pausedStatus = res.status;
+          if (res.status === 403) pausedUntil = Infinity;
+          if (res.status === 429 || res.status === 503) {
+            const after = res.headers.get('Retry-After')?.trim() || '';
+            const until = /^\d+$/.test(after) ? now() + Number(after) * 1000 : Date.parse(after);
+            pausedUntil = Math.max(res.status === 429 ? now() + 30000 : 0, until || 0);
+          }
+          throw failure(res.status, '');
+        }
+        return await res.json();
+      } finally {
+        // Count from completion: rendering a large pasted list can delay actual dispatch.
+        next = now() + 120;
+        if (lookup) nextLookup = now() + 550;
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', stop);
+      }
+    };
+    const job = tail.then(run);
+    tail = job.catch(() => {}); // a failed lookup must not poison later independent requests
+    return job;
+  };
+};
+const scryfall = scryfallClient(fetch);
+
 // Shows the collection: the object collection.js holds.
 const show = D => {
   $('results').replaceChildren();
@@ -1798,7 +1851,7 @@ const show = D => {
   // after the reader pauses on a panel, cache successes (including empty lists), and never send
   // the GitHub token. The optional block must not show notes from a previous card after a swipe.
   const rulingCache = new Map(), CARD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  let rulingTimer = null, rulingsPaused = false;
+  let rulingTimer = null;
   const stopRulingTimer = () => { clearTimeout(rulingTimer); rulingTimer = null; };
   const rulingsFor = c => {
     const key = c.oracle_id || c.id;
@@ -1809,9 +1862,7 @@ const show = D => {
           .sort((a, b) => String(b.published_at || '').localeCompare(String(a.published_at || '')))
           .map(r => r.comment.trim()).filter(Boolean);
         return [...new Set(comments)];
-      }).catch(e => {
-        // A limit or refusal is a signal to stop, not to retry with another route.
-        if ([403, 429].includes(e.status)) rulingsPaused = true;
+      }).catch(() => {
         rulingCache.delete(key);
         return null;
       });
@@ -1821,12 +1872,12 @@ const show = D => {
   };
   const ruleNotes = c => {
     stopRulingTimer();
-    if (!CARD_UUID.test(c.id || '') || rulingsPaused) return null;
+    if (!CARD_UUID.test(c.id || '')) return null;
     const box = el('section', 'rulings');
     box.hidden = true;
     rulingTimer = setTimeout(async () => {
       rulingTimer = null;
-      if (!box.isConnected || !dialog.open || rulingsPaused) return;
+      if (!box.isConnected || !dialog.open) return;
       const notes = await rulingsFor(c);
       if (!box.isConnected || !dialog.open || !notes?.length) return;
       const listOf = comments => {
@@ -3014,7 +3065,6 @@ const show = D => {
   const HEADING = {commander: 'Commander', companion: 'Companion', main: 'Deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
   const ADD_TO = {main: 'Add to the main deck', commander: 'Add as commander', sideboard: 'Add to the sideboard',
     maybeboard: 'Add to the maybeboard', companion: 'Add as companion', tokens: 'Add to the tokens'};
-  const SCRYFALL = 'https://api.scryfall.com';
   // A token that can save: GitHub's form for a new token, filled in but for the repository.
   const WRITE_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=Magic+collection'
     + '&description=Reads+the+Magic+collection,+and+saves+it+and+its+decks,+in+mtg-data&target_name=jacagi&expires_in=none&contents=write';
@@ -3312,13 +3362,6 @@ const show = D => {
     c.cat = catOf(c);
     return knownCards().byKey.get(c.oracle_id) || c;  // the collection's printing, if it has the card
   };
-  const scryfall = async (path, body) => {
-    const res = await fetch(SCRYFALL + path, body ? {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/json'},
-      body: JSON.stringify(body)} : {headers: {Accept: 'application/json'}});
-    if (!res.ok) throw failure(res.status, '');
-    return res.json();
-  };
-
   // The card a line of a list names: in its printing if the page has it, or else in any.
   const cardFor = c => {
     const k = knownCards();
@@ -5272,7 +5315,9 @@ const show = D => {
 
   };
 
+  let leaveEditor;
   const renderEditor = id => {
+    leaveEditor?.();
     const d = id ? deckById.get(id) : null;
     const incoming = arriving && arriving.id === id ? arriving : null;  // an imported list
     arriving = null;
@@ -5462,7 +5507,22 @@ const show = D => {
       if (li.offsetTop < listbox.scrollTop) listbox.scrollTop = li.offsetTop - 4;
       else if (li.offsetTop + li.offsetHeight > listbox.scrollTop + listbox.clientHeight) listbox.scrollTop = li.offsetTop + li.offsetHeight - listbox.clientHeight + 4;
     };
+    let lookups = new AbortController();
+    const cancelSearch = () => {
+      asked++;
+      clearTimeout(typing);
+      controller?.abort();
+    };
+    const onVisibility = () => { if (document.hidden) cancelSearch(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    leaveEditor = () => {
+      cancelSearch();
+      lookups.abort();
+      document.removeEventListener('visibilitychange', onVisibility);
+      leaveEditor = null;
+    };
     const close = () => {
+      cancelSearch();
       options = [];
       active = -1;
       drawOptions();
@@ -5473,17 +5533,16 @@ const show = D => {
       active = options.length ? 0 : -1;
       hint.textContent = HINT;
       drawOptions();
-      clearTimeout(typing);
-      if (controller) controller.abort();
-      const ask = ++asked;
+      cancelSearch();
+      const ask = asked;
       if (text.length < 2) return;
       typing = setTimeout(async () => {
         controller = new AbortController();
         let names = null;
         try {
-          const res = await fetch(`${SCRYFALL}/cards/autocomplete?q=${encodeURIComponent(text)}`, {signal: controller.signal, headers: {Accept: 'application/json'}});
-          if (res.ok) names = (await res.json()).data || [];
-        } catch (e) { /* no connection, or stopped for what was typed since */ }
+          const {data} = await scryfall('/cards/autocomplete?q=' + encodeURIComponent(text), null, controller.signal);
+          if (Array.isArray(data) && data.every(n => typeof n === 'string')) names = data;
+        } catch { /* local results remain available */ }
         if (ask !== asked || !alive()) return;
         if (!names) {
           if (!options.length) hint.textContent = "Scryfall didn't answer, so only your own cards come up.";
@@ -5506,13 +5565,16 @@ const show = D => {
       if (!o) return;
       const {qty} = typed(), board = to.value;
       q.value = '';
-      asked++;
-      clearTimeout(typing);
       close();
       let card = o.card;
       if (!card) {
         card = {name: o.name};  // if Scryfall doesn't answer, the build looks the card up by its name
-        try { card = fromScryfall(await scryfall('/cards/named?exact=' + encodeURIComponent(o.name))); } catch (e) { /* by name, then */ }
+        const {signal} = lookups;
+        try {
+          const found = await scryfall('/cards/named?exact=' + encodeURIComponent(o.name), null, signal);
+          if (found.id && typeof found.name === 'string' && found.name) card = fromScryfall(found);
+        } catch { /* by name, then */ }
+        if (signal.aborted) return;
       }
       add(card, qty, board);
     };
@@ -5530,8 +5592,8 @@ const show = D => {
         if (active >= 0) pick(active);
       } else if (e.key === 'Escape' && (options.length || q.value)) {
         e.preventDefault();
-        asked++;  // a late answer from Scryfall doesn't open the list again
-        if (options.length) close(); else q.value = '';
+        if (!options.length) q.value = '';
+        close();
       }
     });
 
@@ -5931,6 +5993,7 @@ const show = D => {
 
     // Looks up on Scryfall the cards of a pasted list that the page doesn't know.
     const lookUp = async () => {
+      const {signal} = lookups;
       const wanted = ed.rows.filter(r => !r.card.type_line && !r.card.id && !r.unknown);
       if (!wanted.length) return;
       for (const r of wanted) r.looking = true;
@@ -5939,14 +6002,21 @@ const show = D => {
         const batch = wanted.slice(i, i + 75);
         let found = [], answered = false;
         try {
-          found = (await scryfall('/cards/collection', {identifiers: batch.map(r => ({name: r.card.name.split(' // ')[0]}))})).data || [];
-          answered = true;
-        } catch (e) { /* left to the build */ }
+          const identifiers = batch.map(r => ({name: r.card.name.split(' // ')[0]}));
+          const {data} = await scryfall('/cards/collection', {identifiers}, signal);
+          if (Array.isArray(data) && data.every(c => c?.id && typeof c.name === 'string')) {
+            found = data;
+            answered = true;
+          }
+        } catch { /* left to the build */ }
+        if (signal.aborted || !alive()) return;
         const byName = new Map();
         for (const s of found) for (const n of [s.name, ...s.name.split(' // ')]) byName.set(fold(n), s);
         for (const r of batch) {
           const s = byName.get(fold(r.card.name.split(' // ')[0]));
-          if (s) r.card = fromScryfall(s); else if (answered) r.unknown = true;
+          if (s) {
+            try { r.card = fromScryfall(s); } catch { /* keep the original row for the build */ }
+          } else if (answered) r.unknown = true;
           r.looking = false;
         }
       }
@@ -5997,8 +6067,12 @@ const show = D => {
     };
     const setMode = mode => {
       if (mode === ed.mode) return;
-      if (mode === 'paste') ed.text = listText(ed.rows);
-      else {
+      if (mode === 'paste') {
+        close();
+        lookups.abort();
+        ed.text = listText(ed.rows);
+      } else {
+        lookups = new AbortController();
         const read = readList(standard(ed.text).text);
         ed.rows = rowsOf(read.cards);
         if (!ed.name.trim() && read.name) name.value = ed.name = read.name;
@@ -6654,6 +6728,7 @@ const show = D => {
   let showing = null;
   const paint = () => {
     leaveScan?.();
+    leaveEditor?.();
     const v = viewOf();
     const editing = v === 'decks/new' || /^decks\/[^/]+\/edit$/.test(v);
     const mode = !v ? 'collection' : v.startsWith('sets') ? 'sets' : ['value', 'update', 'scan', 'decks', 'wantlist', 'about'].includes(v) ? v : v === 'decks/new/import' ? 'import' : editing ? 'edit' : 'deck';
