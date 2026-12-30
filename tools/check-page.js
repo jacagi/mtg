@@ -680,6 +680,7 @@ function github(route, data) {
       if (!asked) return no();
       if (kind === 'commits') return json(200, { sha: id, tree: { sha: asked.tree }, parents: asked.parents?.map(sha => ({sha})) });
       if (kind === 'trees') {
+        if (data.truncateTree) return json(200, { sha: id, truncated: true, tree: [] });
         return json(200, { sha: id, truncated: false, tree: [{ path: 'data', mode: '040000', type: 'tree', sha: '0' }, ...[...asked].map(([path, sha]) => ({ path, mode: '100644', type: 'blob', sha }))]
           .filter(f => url.searchParams.get('recursive') || !f.path.includes('/')) });
       }
@@ -2609,6 +2610,7 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
   }, text);
   const reload = () => page.getByRole('button', { name: 'Refresh list' }).click();
   let file = { version: 1, items: [] }, puts = 0, reads = 0, fail = 0, offline = false, invalid = false;
+  let readError = false, loseReply = false;
   // Emulate the private Contents API, including the file revision supplied by a second device.
   await page.route('**/contents/data/wantlist.json*', async route => {
     const req = route.request(), headers = { 'Access-Control-Allow-Origin': '*',
@@ -2619,6 +2621,7 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
     const bytes = () => Buffer.from(JSON.stringify(file));
     if (req.method() === 'GET') {
       reads++;
+      if (readError) return send(503, {});
       return send(200, { sha: blobSha(bytes()), encoding: 'base64',
         content: (invalid ? Buffer.from('{"version":2}') : bytes()).toString('base64') });
     }
@@ -2627,6 +2630,7 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
     if (req.method() !== 'PUT' || body.branch !== 'master' || !body.sha) return send(400, {});
     if (fail || body.sha !== blobSha(bytes())) return send(fail || 409, {});
     file = JSON.parse(Buffer.from(body.content, 'base64').toString());
+    if (loseReply) return route.abort(); // the file changed, but the browser cannot know that yet
     return send(200, { content: { sha: blobSha(bytes()) } });
   });
   status('no eager reads', !data.traffic.some(r => /wantlist|set-prices/.test(r.url())));
@@ -2728,6 +2732,25 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
   await page.getByRole('button', { name: 'Retry prices' }).click();
   await summary.getByText(/2026/).waitFor();
   status('unknown prices are never shown as zero', /1 unpriced/.test(await summary.innerText()) && !/0[.,]00/.test(await summary.innerText()));
+  const previousReads = reads, previousPuts = puts;
+  readError = true;
+  await reload();
+  await page.locator('#wants').getByText(/Refresh failed/).waitFor();
+  status('503 keeps the last list and waits for an explicit refresh',
+    reads === previousReads + 1 && puts === previousPuts && await rows.count() === 2);
+  readError = false;
+  await reload();
+  await page.waitForSelector('.want-row .btn:enabled');
+  loseReply = true;
+  await rows.first().locator('.btn').click();
+  await page.locator('#wants').getByText(/Could not confirm/).waitFor();
+  status('a lost PUT reply blocks further edits without replaying the change',
+    puts === previousPuts + 1 && file.items.length === 1 && await rows.first().locator('.btn').isDisabled());
+  loseReply = false;
+  await reload();
+  await page.waitForSelector('.want-row .btn:enabled');
+  status('refresh confirms the saved change without a second PUT',
+    puts === previousPuts + 1 && reads === previousReads + 3 && await rows.count() === 1);
   await page.click('#tab-collection');
   status('returns to the collection', await page.isVisible('#list .tile'));
 }
@@ -3032,6 +3055,12 @@ async function checkBatch(page, label, data, {shot, wide}) {
       for (const [j, value] of selections.entries())
         await page.locator('.scan-group').nth(i).locator('select').nth(j).selectOption(value);
     if (probe) {
+      data.truncateTree = true;
+      await tap('Review addition');
+      await see('incomplete file list');
+      pass('truncated tree stops before confirmation or any mutation', !writes().length
+        && !await page.getByRole('button', {name: 'Save batch to collection'}).count());
+      data.truncateTree = false;
       fs.writeFileSync(catalogPath, catalogText.replace('7a', '7b'));
       await tap('Review addition');
       await see('MSH catalog changed');

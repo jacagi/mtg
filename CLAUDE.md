@@ -129,6 +129,35 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
 - **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
   allows no `data:` pictures.
 
+## GitHub access
+
+Keep authenticated requests inside `githubClient` in index.html. It accepts a fetch
+function and a token getter. The collection request tries the supplied token with
+`no-cache` and returns the response for sign-in to interpret. All other requests
+use the current stored token at dispatch and `no-store`. Keep the fixed repository,
+raw bytes for exports (including BOM), raw text for page data and JSON metadata
+for Contents and Git operations. Local previews and Scryfall stay separate.
+
+- **Reads.** A call makes one attempt. A network failure has status 0. HTTP
+  failures retain their status. Keep view-specific caches, explicit retry buttons
+  and the existing post-save build polling in their callers. Do not add automatic
+  retries on 401, 403, 404, 429 or server errors. An incomplete tree blocks saves.
+- **Writes.** Never replay a request in the transport. Deck edits may retry a
+  409 only after checking the file SHA. Ordinary Git commits may retry a 409
+  or 422 with a fresh snapshot and another check of the proposed changes.
+  Both allow up to four attempts. Wantlist conflicts (409 or 422) reload the
+  latest revision and reapply just the intent, at most three attempts in all.
+- **Uncertain outcomes.** A connection failure or 5xx is not permission to
+  retry. Refresh an uncertain Wantlist or check the saved file. Reviewed
+  imports require the original parent and may confirm a lost ref update by
+  checking every expected blob and deletion together on a changed head.
+  Scanner recovery uses the receipt and an explicit retry of the verified
+  commit only. Never force a ref update.
+
+Run `node tools/check-github.js` with Node 18+ and the browser checks for
+`editor update batch want` with synthetic builds. Keep credentials and exports
+out of fixtures and logs.
+
 ## Updating the collection
 
 The owner asked for it on December 22, 2026. `#update` (`renderUpdate`) takes a new export,
@@ -413,7 +442,7 @@ in `index.html`). The collection's figures and filters are hidden there.
 - **Drafts.** Until a deck is saved, its changes are in localStorage:
   `mtg-collection.draft.new`, or `.draft.<file>` for a deck that exists.
 - **Saving.** The page writes the list to `data/decks/<name>.txt` on mtg-data's `master`
-  with GitHub's contents API (`github`, `change` and `write`), under an "About" block with
+  with GitHub's contents API (`repo.writeDeck`, `change` and `write`), under an "About" block with
   the deck's name and format, and `Plan yes` if it is only a plan. A deck keeps its file
   when it is renamed. GitHub wants the `sha` of the file being replaced, which
   collection.js gives for each deck, and refuses the save when the file has another by

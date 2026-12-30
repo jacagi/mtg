@@ -1572,7 +1572,7 @@ const show = D => {
   let daily = null;
   const getDaily = () => daily = daily || (LOCAL ? fetch('prices.json', {cache: 'no-cache'}).then(r => r.ok ? r.text()
     : Promise.reject(failure(-1, 'For a preview, put a copy of prices.json from mtg-data beside this page.')))
-    : api('GET', 'contents/data/prices.json?ref=master', null, true)).then(JSON.parse).catch(err => {
+    : repo.text('data/prices.json')).then(JSON.parse).catch(err => {
     daily = null;
     throw err;
   });
@@ -3014,7 +3014,6 @@ const show = D => {
   const HEADING = {commander: 'Commander', companion: 'Companion', main: 'Deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
   const ADD_TO = {main: 'Add to the main deck', commander: 'Add as commander', sideboard: 'Add to the sideboard',
     maybeboard: 'Add to the maybeboard', companion: 'Add as companion', tokens: 'Add to the tokens'};
-  const API = 'https://api.github.com/repos/jacagi/mtg-data/';
   const SCRYFALL = 'https://api.scryfall.com';
   // A token that can save: GitHub's form for a new token, filled in but for the repository.
   const WRITE_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=Magic+collection'
@@ -3570,32 +3569,12 @@ const show = D => {
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(s);
   };
-  const api = async (method, path, body, raw) => {
-    let res;
-    try {
-      res = await fetch(API + path, {
-        method, cache: 'no-store',
-        headers: {Authorization: 'Bearer ' + store.get('token'), Accept: `application/vnd.github${raw ? '.raw' : ''}+json`, ...(body ? {'Content-Type': 'application/json'} : {})},
-        body: body ? JSON.stringify(body) : undefined,
-      });
-    } catch (e) {
-      throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
-    }
-    if (raw === 'export' && res.ok) return decodeExport(new Uint8Array(await res.arrayBuffer()));
-    if (raw && res.ok) return res.text();
-    const reply = await res.json().catch(() => ({}));
-    if (!res.ok) throw failure(res.status, reply.message || '');
-    return reply;
-  };
   // What to say when GitHub turns something down, but for a token that may not do it.
   const refusal = err => err.status <= 0 ? err.message : `GitHub answered with an error (${err.status}${err.message ? ': ' + err.message : ''}). Try again in a minute.`;
-  // A deck's file.
-  const github = (method, file, body) => api(method, 'contents/data/decks/' + encodeURIComponent(file) + (method === 'GET' ? '?ref=master' : ''),
-    body && {...body, branch: 'master'});
   // The ID a deck's file has now, or '' if there is no such file.
   const shaNow = async file => {
     try {
-      return (await github('GET', file)).sha;
+      return (await repo.deck(file)).sha;
     } catch (err) {
       if (err.status === 404) return '';
       throw err;
@@ -3607,7 +3586,7 @@ const show = D => {
   const change = async (method, file, sha, body) => {
     for (let n = 1; ; n++) {
       try {
-        return await github(method, file, sha ? {...body, sha} : body);
+        return await repo.writeDeck(method, file, sha ? {...body, sha} : body);
       } catch (err) {
         if (err.status !== 409 || n > 3 || (await shaNow(file)) !== sha) throw err;
         await new Promise(done => setTimeout(done, n * 1000));
@@ -3616,8 +3595,8 @@ const show = D => {
   };
   // The files on master as they are now: its commit, that commit's tree, and each file's ID by its path.
   const filesNow = async () => {
-    const head = (await api('GET', 'git/ref/heads/master')).object.sha, {tree} = await api('GET', 'git/commits/' + head);
-    const all = await api('GET', `git/trees/${tree.sha}?recursive=1`);
+    const head = (await repo.head()).object.sha, {tree} = await repo.commit(head);
+    const all = await repo.tree(tree.sha);
     if (all.truncated || !Array.isArray(all.tree)) throw failure(-1, 'GitHub returned an incomplete file list. Nothing can be saved.');
     return {head, tree: tree.sha, modes: new Map(all.tree.map(f => [f.path, f.mode])), files: new Map(all.tree.filter(f => f.type === 'blob').map(f => [f.path, f.sha]))};
   };
@@ -3635,13 +3614,14 @@ const show = D => {
       let submitted = false;
       try {
         for (const [path, content] of Object.entries(list)) {
-          ids[path] = content === null ? null : (await api('POST', 'git/blobs', {content: base64(content), encoding: 'base64'})).sha;
+          ids[path] = content === null ? null : (await repo.createBlob(base64(content))).sha;
         }
-        const tree = await api('POST', 'git/trees', {base_tree: now.tree, tree: Object.entries(ids).map(([path, sha]) => ({path, mode: '100644', type: 'blob', sha}))});
-        const made = await api('POST', 'git/commits', {message, tree: tree.sha, parents: [now.head]});
+        const entries = Object.entries(ids).map(([path, sha]) => ({path, mode: '100644', type: 'blob', sha}));
+        const tree = await repo.createTree(now.tree, entries);
+        const made = await repo.createCommit(message, tree.sha, now.head);
         publishing?.(ids, made.sha);
         submitted = true;
-        await api('PATCH', 'git/refs/heads/master', {sha: made.sha, force: false});
+        await repo.publish(made.sha);
         return ids;
       } catch (err) {
         // A lost import reply is a success only if every reviewed change is
@@ -4056,7 +4036,7 @@ const show = D => {
     catch (e) { throw failure(-1, "It isn't a CSV or JSON file. Choose a UTF-8 export."); }
   };
   const readSource = async ([path, sha]) => {
-    const text = await api('GET', 'git/blobs/' + sha, null, 'export');
+    const text = decodeExport(await repo.blobBytes(sha));
     const parsed = readExport(path, text), scan = scanFile(path);
     if (parsed.problem) throw failure(-1, sourceName(path) + ' needs inspection. ' + parsed.problem);
     // Never rewrite a hand-edited, incomplete or renamed scanner file.
@@ -4440,7 +4420,7 @@ const show = D => {
   // labels and for local previews. Never request a file named by OCR text.
   const indexedSets = async () => {
     if (LOCAL) return [...albumSets.keys()];
-    if (!scanIndex) scanIndex = api('GET', 'contents/docs/sets?ref=master').then(files => {
+    if (!scanIndex) scanIndex = repo.sets().then(files => {
       const codes = files.filter(f => f.type === 'file' && /^[a-z0-9]{2,6}\.json$/.test(f.name))
         .map(f => f.name.slice(0, -5));
       if (!codes.length) throw new Error();
@@ -4550,16 +4530,16 @@ const show = D => {
     const now = await filesNow(), path = RAW + r.file, found = now.files.get(path);
     if (found === r.sha) return 'saved';
     if (now.head !== r.parent) {
-      const comparison = await api('GET', 'compare/' + r.commit + '...' + now.head).catch(() => null);
+      const comparison = await repo.compare(r.commit, now.head).catch(() => null);
       if (comparison?.status === 'ahead') return 'retired';
       if (found) throw failure(-1, 'This batch ID has different contents. Nothing will be overwritten. Check the source history.');
       if (comparison?.status === 'diverged') return 'conflict';
       throw failure(-1, 'The source may already have been reconciled. Check its history before proceeding.');
     }
     if (found) throw failure(-1, 'Unexpected batch file. Check the source history.');
-    const made = await api('GET', 'git/commits/' + r.commit);
+    const made = await repo.commit(r.commit);
     if (made.parents?.length !== 1 || made.parents[0].sha !== now.head) throw failure(-1, 'Unexpected parent. Check the source history.');
-    const proposed = await api('GET', 'git/trees/' + made.tree.sha + '?recursive=1');
+    const proposed = await repo.tree(made.tree.sha);
     const blobs = proposed.tree.filter(f => f.type !== 'tree');
     if (proposed.truncated || !blobs.some(f => f.path === path) || blobs.length !== now.files.size + 1
         || !blobs.every(f => f.type === 'blob' && (f.path === path ? f.sha === r.sha && f.mode === '100644'
@@ -4587,7 +4567,7 @@ const show = D => {
     for (const code of new Set(rows.map(c => c.set))) {
       const sha = now.files.get('docs/sets/' + code + '.json'), label = code.toUpperCase();
       if (!sha) throw failure(-1, 'The ' + label + ' catalog is unavailable. Try again later.');
-      const catalog = JSON.parse(await api('GET', 'git/blobs/' + sha, null, true));
+      const catalog = JSON.parse(await repo.blobText(sha));
       if (!validCatalog(catalog, code) || !rows.filter(c => c.set === code).every(row =>
         catalog.cards.some(c => c.id === row.id && c.collector_number === row.number && c.name === row.name)))
         throw failure(-1, 'The ' + label + ' catalog changed. Reload and check the printings before saving.');
@@ -5146,7 +5126,7 @@ const show = D => {
       try {
         let outcome = await inspectScan(r);
         if (outcome === 'retry' && retry) {
-          await api('PATCH', 'git/refs/heads/master', {sha: r.commit, force: false});
+          await repo.publish(r.commit);
           outcome = 'saved';
         }
         if (outcome === 'saved') {
@@ -6211,7 +6191,7 @@ const show = D => {
     if (!catalogs.has(code)) {
       const file = 'sets/' + code + '.json';
       const load = LOCAL ? fetch(file, {cache: 'no-cache'}).then(r => r.ok ? r.text() : Promise.reject(failure(r.status, '')))
-        : api('GET', 'contents/docs/' + file + '?ref=master', null, true);
+        : repo.text('docs/' + file);
       catalogs.set(code, load.then(JSON.parse).then(data => {
         const {name, printed_size: size, cards} = data;
         if (data.version !== 1 || data.code !== code || !name || typeof name !== 'string' || !Array.isArray(cards) || !cards.length
@@ -6249,7 +6229,6 @@ const show = D => {
   const targetOf = g => ({set: g.card.set, number: g.card.collector_number, id: g.catalogId, name: g.card.name});
   const slotKey = item => item.set + '/' + item.number;
   const acquired = item => albumSets.get(item.set)?.copies.has(item.number);
-  const wantFile = 'contents/data/wantlist.json';
   let wantList, references, loadingWants = false, loadingPrices = false, savingWant = false;
   let wantError = '', priceError = false, wantFilter = 'All', albumArea = [];
   const localJson = async file => {
@@ -6261,7 +6240,7 @@ const show = D => {
     let sha, file;
     if (LOCAL) file = await localJson('wantlist.json');
     else {
-      const response = await api('GET', wantFile + '?ref=master');
+      const response = await repo.wants();
       sha = response.sha;
       if (!sha || response.encoding !== 'base64') throw new Error();
       const bytes = Uint8Array.from(atob(response.content), c => c.charCodeAt(0));
@@ -6304,7 +6283,7 @@ const show = D => {
         if (add) items.set(key, item); else items.delete(key);
         const file = {...wantList.file, items: [...items.values()]};
         try {
-          const result = await api('PUT', wantFile, {
+          const result = await repo.writeWants({
             branch: 'master', sha: wantList.sha, message: 'Update wantlist', content: base64(JSON.stringify(file) + '\n'),
           });
           if (!result.content?.sha) throw new Error();
@@ -6330,7 +6309,7 @@ const show = D => {
     updateWants();
     try {
       const data = LOCAL ? await localJson('set-prices.json') :
-        JSON.parse(await api('GET', 'contents/docs/set-prices.json?ref=master', null, true));
+        JSON.parse(await repo.text('docs/set-prices.json'));
       if (data.version !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || !Array.isArray(data.cards)) throw new Error();
       const prices = new Map();
       for (const row of data.cards) {
@@ -6870,16 +6849,64 @@ const show = D => {
 // the repository's files: once a token works, this browser keeps it, and sends it only to
 // GitHub. On localhost, for previews, the page reads collection.js beside it instead, and
 // can't save.
-const SOURCE = 'https://api.github.com/repos/jacagi/mtg-data/contents/docs/collection.js?ref=master';
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const failure = (status, message) => Object.assign(new Error(message), {status});
+// One request per call. The caller owns caching, conflict checks and recovery.
+// Read the current credential at dispatch, except when testing a proposed token.
+const githubClient = (send, currentToken) => {
+  const root = 'https://api.github.com/repos/jacagi/mtg-data/';
+  const request = async (method, path, body, raw, token, cache) => {
+    try {
+      return await send(root + path, {
+        method, cache,
+        headers: {Authorization: 'Bearer ' + token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+          ...(body ? {'Content-Type': 'application/json'} : {})},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
+    }
+  };
+  const call = async (method, path, body, raw) => {
+    const res = await request(method, path, body, raw, currentToken(), 'no-store');
+    if (raw === 'bytes' && res.ok) return new Uint8Array(await res.arrayBuffer());
+    if (raw && res.ok) return res.text();
+    const reply = await res.json().catch(() => ({}));
+    if (!res.ok) throw failure(res.status, reply.message || '');
+    return reply;
+  };
+  const read = (path, raw) => call('GET', path, null, raw);
+  const deck = file => 'contents/data/decks/' + encodeURIComponent(file);
+  const wants = 'contents/data/wantlist.json';
+  return {
+    // The sign-in form distinguishes response statuses before decoding the collection.
+    collection: token => request('GET', 'contents/docs/collection.js?ref=master', null, true, token, 'no-cache'),
+    text: file => read('contents/' + file + '?ref=master', true),
+    sets: () => read('contents/docs/sets?ref=master'),
+    wants: () => read(wants + '?ref=master'),
+    deck: file => read(deck(file) + '?ref=master'),
+    head: () => read('git/ref/heads/master'),
+    commit: sha => read('git/commits/' + sha),
+    tree: sha => read('git/trees/' + sha + '?recursive=1'),
+    compare: (base, head) => read('compare/' + base + '...' + head),
+    blobText: sha => read('git/blobs/' + sha, true),
+    blobBytes: sha => read('git/blobs/' + sha, 'bytes'),
+
+    // Never replay a mutation here, including a lost response or server error.
+    writeDeck: (method, file, body) => call(method, deck(file), {...body, branch: 'master'}),
+    writeWants: body => call('PUT', wants, body),
+    createBlob: content => call('POST', 'git/blobs', {content, encoding: 'base64'}),
+    createTree: (base, tree) => call('POST', 'git/trees', {base_tree: base, tree}),
+    createCommit: (message, tree, parent) => call('POST', 'git/commits', {message, tree, parents: [parent]}),
+    publish: sha => call('PATCH', 'git/refs/heads/master', {sha, force: false}),
+  };
+};
+const repo = githubClient(fetch, () => store.get('token'));
+
 const fetchCollection = async token => {
   let res;
   try {
-    res = await (LOCAL ? fetch('collection.js', {cache: 'no-cache'}) : fetch(SOURCE, {cache: 'no-cache', headers: {
-      Authorization: 'Bearer ' + token,
-      Accept: 'application/vnd.github.raw+json',
-    }}));
+    res = await (LOCAL ? fetch('collection.js', {cache: 'no-cache'}) : repo.collection(token));
   } catch (e) {
     throw failure(0, "GitHub couldn't be reached. Check the connection, then try again.");
   }
