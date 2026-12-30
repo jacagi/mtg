@@ -541,6 +541,29 @@ ref update. The mixed batch check reuses the same name and number in separate
 sets and verifies a partial transfer alongside a legacy batch and a manual file.
 Keep screenshots outside both repositories.
 
+## Checking the offline build clock
+
+`tools/check-page.js` uses `offlineBuildArgs` for the initial fixture build,
+the simulated post-save build and the rebuild with older prices. Keep UTC
+scoped to these Python subprocesses. The browser retains its local time zone
+while refresh requests and daily value checks use the same UTC day as Actions.
+
+Run the same Update scenario on opposite sides of the date line to catch
+a local date slipping into a daily snapshot. These checks need the Python
+package in a directory, Playwright and Chromium. They use synthetic exports,
+temporary builds and a simulated GitHub API. Keep screenshots outside the repo.
+
+```sh
+out=$(mktemp -d)
+TZ=Pacific/Kiritimati node tools/check-page.js ../mtg-data "$out/east" update
+TZ=Pacific/Honolulu node tools/check-page.js ../mtg-data "$out/west" update
+```
+
+Both runs must pass the desktop and phone checks for the day, card count,
+total and price delta. A standalone collection.js skips the Update tests.
+The runner still uses the real UTC clock, so a run spanning UTC midnight can
+cross two different days.
+
 ## Do the work yourself
 
 The owner wants every step done for them: never ask them to run a command, move a file

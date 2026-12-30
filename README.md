@@ -97,7 +97,7 @@ storage and sends it only to GitHub; "Forget it", at the bottom of the page, rem
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
 | `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
 | `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |
-| `tools/check-page.js` | Checks the page in a browser before a change is merged. It isn't published. |
+| `tools/check-page.js` | Checks the page in a browser. Simulated offline builds use UTC. See [time zone checks](CLAUDE.md#checking-the-offline-build-clock). |
 | `tools/rate-suggestions.js` | Measures how good the suggestions are, with official decks. It isn't published. |
 | `CLAUDE.md` | How Claude works on the page. |
 
