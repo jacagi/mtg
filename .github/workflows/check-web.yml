@@ -1,0 +1,60 @@
+name: Offline web checks
+
+on:
+  pull_request:
+    branches: [master]
+
+# The public Git fetch is anonymous. No Actions token scopes are needed.
+permissions: {}
+
+concurrency:
+  group: offline-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Export only the public test inputs without credentials
+        run: |
+          set -euo pipefail
+          git init -q
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --depth=1 --no-tags \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          mkdir web site archives
+          git archive "$GITHUB_SHA" index.html icons tools/{check-{github,imports,page,scan,scryfall}.js,check-public.sh,imports.json,prepare-ocr.py} |
+            tar -x -C web
+          test -z "$(find web -type l -print -quit)"
+          cp web/index.html site/
+
+      - name: Stage pinned public test tools without running package scripts
+        run: |
+          set -euo pipefail
+          package() {
+            curl -qfsS --max-time 120 --retry 2 -o "archives/${1##*/}" "https://registry.npmjs.org/$1"
+          }
+          playwright() {
+            local file="$1-1.62.1.tgz"
+            package "$1/-/$file"
+            test "$(openssl dgst -sha512 -binary "archives/$file" | base64 -w0)" = "$2"
+            mkdir -p "web/node_modules/$1"
+            tar -xzf "archives/$file" --strip-components=1 -C "web/node_modules/$1"
+          }
+          playwright playwright 0M+L3LAD8/nm554LOla9Ayx0j0tmFZ0FBcoQ7F1VuVHpM/XpiC8RcDzBQB8W5+hA8L22THxELzeF+2WcUzvcLg==
+          playwright playwright-core wPYSwEBJY9GHraISXqyqtx0na0LpO3XEX7jNDhntbex7tzUS7kLnZsOlFruFJB4Hi/rhDMjXGqHewDZ68nYZVw==
+          # prepare-ocr.py verifies the three archive hashes offline.
+          package tesseract.js/-/tesseract.js-6.0.1.tgz
+          package tesseract.js-core/-/tesseract.js-core-6.0.0.tgz
+          package @tesseract.js-data/eng/-/eng-1.0.0.tgz
+
+      - name: Prepare OCR and run the page offline
+        run: |
+          set -euo pipefail
+          sandbox=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+            --tmpfs /tmp:mode=1777,size=1g --user "$(id -u):$(id -g)" -e HOME=/tmp
+            -v "$PWD/web:/web:ro" -w /web)
+          docker run "${sandbox[@]}" -v "$PWD/archives:/archives:ro" -v "$PWD/site:/site:rw" \
+            python:3.12.12-slim python -IB tools/prepare-ocr.py /site /archives
+          docker run "${sandbox[@]}" --shm-size=1g -v "$PWD/site:/site:ro" \
+            mcr.microsoft.com/playwright:v1.62.1-noble bash tools/check-public.sh /site

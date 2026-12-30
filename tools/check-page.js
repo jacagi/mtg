@@ -1,5 +1,6 @@
 // Checks the page in a browser before a merge:
 //
+//   node tools/check-page.js --synthetic [folder for the screenshots] [parts]
 //   node tools/check-page.js <mtg-data folder, or a collection.js> [folder for the screenshots] [parts]
 //
 // The parts are `look`, `legendary`, `rules`, `mana`, `ideas`, `builder`, `shared`, `value`, `moves`, `price`, `rulings`, `sets`, `want`, `editor`, `update` and `batch`: all
@@ -49,12 +50,13 @@ const offlineBuildArgs = cwd => [
 
 const ROOT = path.resolve(__dirname, '..');
 const [sourceArg, outArg, ...only] = process.argv.slice(2);
-if (!sourceArg || !fs.existsSync(sourceArg)) {
-  console.error('Usage: node tools/check-page.js <jacagi/mtg-data folder, or its docs/collection.js> [folder for the screenshots] [parts to check]');
+const synthetic = sourceArg === '--synthetic';
+if (!synthetic && (!sourceArg || !fs.existsSync(sourceArg))) {
+  console.error('Usage: node tools/check-page.js <--synthetic, jacagi/mtg-data folder, or its docs/collection.js> [folder for the screenshots] [parts to check]');
   process.exit(2);
 }
-const SOURCE = path.resolve(sourceArg);
-const REPO = fs.statSync(SOURCE).isDirectory();
+const SOURCE = synthetic ? null : path.resolve(sourceArg);
+const REPO = !synthetic && fs.statSync(SOURCE).isDirectory();
 if (REPO && !fs.existsSync(path.join(SOURCE, 'mtgdata', '__main__.py'))) {
   console.error(`${SOURCE} is not a checkout of jacagi/mtg-data.`);
   process.exit(2);
@@ -418,6 +420,16 @@ const collectionOf = (made, decks, prefix) => {
     }))),
   };
 };
+// Two colors, two currencies and one deck exercise the normal landing page.
+const sampleCollection = () => ({
+  ...collectionOf(['W', 'U'].map((color, i) => ({
+    name: 'Check ' + (i ? 'Brook' : 'Hill'), type_line: 'Creature — Elf',
+    colors: [color], color_identity: [color], mana_cost: '{' + color + '}', cmc: 1,
+    prices: { eur: 2, usd: 3 },
+  })), [['Check pair', 'casual', { main: '1 Check Hill, 1 Check Brook' }]], 'sample'),
+  value: daysOf([['2026-01-02', 2, 4, 6, 0, 0]]),
+});
+
 const legendaryCollection = () => collectionOf([
   { name: 'Check Captain', type_line: 'Legendary Creature ? Elf', rarity: 'rare' },
   { name: 'Check Ring', type_line: 'Legendary Artifact' },
@@ -829,12 +841,39 @@ async function checkCosts(page, label, data) {
   check(`${label}: and their last prices are those of the collection`, !unlike.length, unlike.slice(0, 5));
 }
 
+// Register first so only requests missed by the local handlers reach this guard.
+// Do not put request URLs, headers or bodies into failures.
+async function isolate(ctx, unexpected) {
+  await ctx.route('**/*', route => {
+    unexpected();
+    return route.abort('blockedbyclient');
+  });
+  await ctx.routeWebSocket('**/*', socket => {
+    unexpected();
+    socket.close();
+  });
+}
+
+async function checkIsolation(browser) {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  let blocked = 0;
+  await isolate(ctx, () => blocked++);
+  const page = await ctx.newPage();
+  const stopped = await page.goto('https://unhandled.invalid/').then(() => false, () => true);
+  await ctx.close();
+  check('isolation: an unhandled request reaches the guard and fails', stopped && blocked === 1);
+}
+
 async function run(browser, label, options, part) {
-  const data = new Data(label, part && PARTS[part].made && PARTS[part].made(), part && PARTS[part].exports);
+  const made = part ? PARTS[part].made?.() : synthetic ? sampleCollection() : null;
+  const data = new Data(label, made, part && PARTS[part].exports);
+  if (synthetic && !part) data.prices = undefined; // no daily file for this two-card sample
   const deckCount = (readCollection(data.collection).decks || []).length;
   // The expected dates, prices and percentages below use US English.
-  const ctx = await browser.newContext({ ...options, locale: 'en-US', deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
-  if (part === 'sets' || part === 'want' || part === 'builder' || part === 'batch') {
+  const ctx = await browser.newContext({ ...options, ...(synthetic && {serviceWorkers: 'block'}), locale: 'en-US', deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
+  let unexpected = 0;
+  if (synthetic) await isolate(ctx, () => unexpected++);
+  if (synthetic || part === 'sets' || part === 'want' || part === 'builder' || part === 'batch') {
     data.traffic = [];
     ctx.on('request', r => { if (r.method() !== 'OPTIONS') data.traffic.push(r); });
     await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -854,6 +893,15 @@ async function run(browser, label, options, part) {
   });
   await ctx.route('https://api.github.com/**', route => github(route, data));
   await ctx.route('https://api.scryfall.com/**', route => scryfall(route, data));
+
+  if (synthetic) await ctx.route('**/*', route => {
+    const req = route.request();
+    if (req.headers().authorization && new URL(req.url()).origin !== 'https://api.github.com') {
+      unexpected++;
+      return route.abort('blockedbyclient');
+    }
+    return route.fallback();
+  });
 
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
@@ -885,6 +933,7 @@ async function run(browser, label, options, part) {
     check(`${label}: no script errors or missing files`, errors.length === 0, errors);
     check(`${label}: no Content Security Policy reports`, csp.length === 0, csp);
     await ctx.close();
+    if (synthetic) check(label + ': only mocked destinations and credentials', unexpected === 0, unexpected);
     await data.building;
     data.remove();
   };
@@ -3422,6 +3471,10 @@ const PARTS = {
   const screens = [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
   try {
     const parts = [['look', ''], ['legendary', ' legendary'], ['rules', ' rules'], ['mana', ' statistics'], ['ideas', ' suggestions'], ['builder', ' builder'], ['shared', ' shared cards'], ['value', ' value'], ['moves', ' price changes'], ['price', ' price'], ['rulings', ' rulings'], ['sets', ' sets'], ['want', ' wantlist'], ...(REPO ? [['editor', ' editor'], ['update', ' update'], ['batch', ' batch']] : [])].filter(([part]) => !only.length || only.includes(part));
+    if (synthetic) {
+      if (only.some(name => !parts.some(([part]) => part === name))) throw new Error('Unknown or private test part');
+      await checkIsolation(browser);
+    }
     await Promise.all(screens.flatMap(([label, options]) => parts.map(([part, name]) => run(browser, label + name, options, part === 'look' ? '' : part))));
   } finally {
     await browser.close();

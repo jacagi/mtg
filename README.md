@@ -102,6 +102,8 @@ save before adding any more copies.
 | `index.html` | The page. |
 | `icons/` | The page's icon, for browser tabs and phone home screens. |
 | `.github/workflows/pages.yml` | Publishes the page with GitHub Pages whenever `master` changes. |
+| `.github/workflows/check-web.yml` | Checks pull requests with made-up data, without deploying or connecting to a collection. |
+| `tools/check-public.sh` | Runs the [offline web checks](CLAUDE.md#offline-web-checks) with a staged scanner and Playwright. |
 | `tools/prepare-ocr.py` | Verifies and stages local OCR assets at build time. |
 | `tools/check-scryfall.js` | Checks request spacing, cancellation and recovery with a simulated clock and network. |
 | `tools/check-github.js` | Checks credentials, request formats and error handling with simulated GitHub responses. |
