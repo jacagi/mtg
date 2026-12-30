@@ -511,6 +511,15 @@ match. Keep suffixes, reject conflicting evidence, and let the user choose betwe
 duplicate names. Never trust OCR to determine finish, condition or ownership.
 The candidate uses the existing CDN image helper. No Scryfall API calls are needed.
 
+Keep recognition inside the single HTML file, outside `show`. Each `renderScan`
+creates one `createScanRecognition({scanNumber, fold})` session. Its synchronous
+`match(list, fields, label)` also handles manual input without loading OCR.
+Only `read(canvas)` starts the worker. Use `busy` and `warm` for the controls,
+`cancel()` to discard an active read and `stop()` to release even an idle worker.
+A discarded crop can finish after another read starts. Check worker identity
+inside the session and the view generation before updating the UI. The view
+owns camera access, catalog selection, preview and batch actions.
+
 Capture requires a secure context and an explicit tap. Keep the photo and extracted
 text in this view only. Stop tracks on capture, cancel, page hide and navigation.
 Only three cropped strips go to the local worker. Initialize once per worker

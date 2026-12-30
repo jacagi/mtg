@@ -108,7 +108,7 @@ save before adding any more copies.
 | `tools/check-scryfall.js` | Checks request spacing, cancellation and recovery with a simulated clock and network. |
 | `tools/check-github.js` | Checks credentials, request formats and error handling with simulated GitHub responses. |
 | `tools/check-imports.js` | Checks synthetic imports, scanner transfer limits and exact CSV changes without a browser. Pass the data checkout to compare both readers. |
-| `tools/check-scan.js` | Tests the scanner with synthetic cards and a simulated camera. |
+| `tools/check-scan.js` | Tests the scanner with synthetic cards, a simulated camera and a delayed crop failure after cancellation. |
 | `tools/check-page.js` | Checks the page in a browser. Simulated offline builds use UTC. See [time zone checks](CLAUDE.md#checking-the-offline-build-clock). |
 | `tools/rate-suggestions.js` | Measures how good the suggestions are, with official decks. It isn't published. |
 | `CLAUDE.md` | How Claude works on the page. |
