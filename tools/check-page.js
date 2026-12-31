@@ -2466,6 +2466,25 @@ async function checkPrice(page, label, data, { shot, wide, hash }) {
   check(label + ': duplicates and zero or absent baselines stay unknown', gaps.every(s => s.includes('No quote')));
   await close();
 
+  // A repeated latest day is ambiguous even when the quotes agree. Sort
+  // valid days with their original prices and break the line across gaps.
+  const mixed = await trend(['2024-03-31', '2024-03-30', '2024-02-30', '2024-04-01', '2024-03-23',
+    '2024-03-29', '2024-03-28', '2024-03-22', '2024-03-31'], [9, 3, 8, 10, 4, '7', -1, 2, 9]);
+  await until(() => !!document.querySelector('#card .plot path'));
+  const curve = await drawn('#card');
+  check(label + ': unordered days keep exact prices and reject ambiguous, invalid and future quotes',
+    curve.points.length === 3 && same(curve.starts, [0, 2]) && mixed[0].replace(/\s+/g, ' ') === '7 days −€1.00 -25%'
+      && (await text('#card .history')).includes('Mar 30, 2024'), [mixed, curve.starts]);
+  await close();
+
+  const exact = prices.cards.find(c => c.name === 'Check Riser' && c.finish === 'nonfoil');
+  await open(series, D, { days: datesFor, cards: [...prices.cards, { ...exact, eur: datesFor.map(() => 42) }] });
+  await tile('Check Riser').click();
+  await page.waitForSelector('#card .history:visible');
+  check(label + ': duplicate printing and finish rows cannot supply a quote or borrow another finish',
+    (await text('#card .history')).includes('No daily Scryfall history') && !await page.locator('#card .plot, #card .windows').count());
+  await close();
+
   // What stands beside the curve has room, for any number of days and any price, on narrower screens too: here each
   // card came so many days ago, and costs so much.
   const crowded = [], spans = { 'Check Riser': [400, 9876], 'Check Four': [2, 12], 'Check Later': [3, .3], 'Check Grower': [13, 100], 'Check Found': [45, .05], 'Check Faller': [100, 1234], 'Check Round': [1300, 2], 'Check Still': [3000, 100] }, all = manyDays(3000);

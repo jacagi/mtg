@@ -245,6 +245,22 @@ The owner asked for it on December 23, 2026, and then for the price changes. `#v
 line under the headline (`renderTrend`) what changed since the day before.
 The README.md of jacagi/mtg-data says what they show ("The value over time").
 
+The price calculations live together outside `show` in the same HTML file.
+They read their arguments without changing them or consulting the DOM, cache
+or browser preferences. Keep fetching and retries in `getDaily` and `withDaily`.
+Pass the current currency when rendering, including after a pending load.
+
+- `daysInSpan(days, span)` includes the last snapshot at or before the start
+  of the collection period. Zero selects all days. `changeOver(list, currency)`
+  splits the change for that nonempty period into prices and cards.
+- `movesIn(table, list, {currency, groups, byName})` takes the full collection
+  groups and the existing tie-breaker. Preserve the group objects for navigation.
+- `priceSeries(table, {id, finish, currency, cutoff})` returns null without
+  usable quotes. Otherwise it supplies ordered dates, values, line breaks,
+  total change and exact comparison windows for `priceOver` and `windowChanges`.
+  A window without a baseline supplies only its length and date. The card
+  comparisons never use the collection period's fallback to an earlier day.
+
 - **The days** are `value` in collection.js: `day`, `cards`, the value in `eur` and `usd`, and how
   much of the change since the day before came from prices (`eur_from_prices`, `usd_from_prices`).
   mtg-data's build works them out (its `mtgdata/value.py`). The rest of a change came from cards
