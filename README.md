@@ -78,6 +78,9 @@ changes and deletes decks:
   demand from the sideboard. It separates missing copies from those you would
   need to move from another active deck. Expand it to review printings and
   optionally show available Cardmarket product links. Nothing goes into Wantlist.
+  When another active deck requests a specific printing and finish, suggestions
+  prefer a spare copy if one is available. Review the selected version in the
+  draft before saving.
 - **Statistics**, on a deck, are its mana curve, its average mana value, how many lands it has
   beside how many such decks usually have, and how much its cards need each color beside how
   many of its lands make it. Tap a bar or a color to see its cards. The editor shows them too,

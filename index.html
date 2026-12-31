@@ -1434,6 +1434,75 @@ const priceSeries = (table, {id, finish, currency, cutoff}) => {
   return {dates, values, breaks, all, level, last, current, windows};
 };
 
+const PLAYED = ['commander', 'companion', 'main'];  // the parts that make the deck; not the sideboard
+const DECK = [...PLAYED, 'sideboard'];  // what one takes to play it
+
+// Use the loaded collection's indexes without modifying lots or deck rows.
+// Pass the saved deck by identity so its own draft does not reserve copies twice.
+const createDeckAvailability = ({owned, lots, decks, decksOf, keyOf, samePrint}) => {
+  // How many copies of each card a deck needs, over the parts that make it: card key -> copies.
+  const needsOf = (entries, boards = PLAYED) => {
+    const needs = new Map();
+    for (const e of entries) if (boards.includes(e.board)) needs.set(keyOf(e.card), (needs.get(keyOf(e.card)) || 0) + e.qty);
+    return needs;
+  };
+  // The cards that several decks need, when there aren't copies for all of them. The other decks that need a card
+  // (one that is only a plan doesn't), and the copies that they leave for deck `d`.
+  const heldIn = u => DECK.reduce((n, board) => n + (u.boards.get(board) || 0), 0);
+  const othersWith = (key, d) => (decksOf.get(key) || []).filter(u => u.deck !== d && !u.deck.plan && heldIn(u));
+  const freeOf = (key, d) => Math.max(0, (owned.get(key) || 0) - othersWith(key, d).reduce((n, u) => n + heldIn(u), 0));
+  // Of the copies that deck `d` needs and the collection has, those that other decks need too, and these decks; or null.
+  const sharing = (key, need, d) => {
+    const copies = Math.min(need, owned.get(key) || 0) - Math.min(need, freeOf(key, d));
+    return copies > 0 ? {copies, decks: othersWith(key, d).map(u => u.deck)} : null;
+  };
+  // The same for each entry of a deck. The copies go to the deck first, and then to its sideboard.
+  const sharingIn = (entries, d) => {
+    const played = needsOf(entries), all = needsOf(entries, DECK);
+    return e => DECK.includes(e.board) ? sharing(keyOf(e.card), (e.board === 'sideboard' ? all : played).get(keyOf(e.card)), d) : null;
+  };
+  // And for a whole deck, without its sideboard.
+  const sharedBy = (entries, d) => {
+    const all = [...needsOf(entries)].map(([key, need]) => sharing(key, need, d)).filter(Boolean);
+    return {copies: all.reduce((n, x) => n + x.copies, 0), decks: decks.filter(x => all.some(y => y.decks.includes(x)))};
+  };
+
+  // Prefer a lot not explicitly requested elsewhere. Generic reservations
+  // can use any remaining version, and are included in freeOf.
+  const preferredLot = (key, d) => {
+    const choices = lots.get(key), left = choices.map(lot => lot.qty);
+    if (choices.length > 1) for (const {deck} of othersWith(key, d)) {
+      for (const e of deck.cards) {
+        if (!e.printing || !DECK.includes(e.board) || keyOf(e.card) !== key) continue;
+        let need = e.qty;
+        for (const [i, lot] of choices.entries()) {
+          if (!samePrint(e.card, lot.card) || e.finish !== lot.finish) continue;
+          const take = Math.min(need, left[i]);
+          left[i] -= take;
+          need -= take;
+        }
+      }
+    }
+    return choices[left.findIndex(n => n > 0)] || choices[0];
+  };
+
+  // Deck check includes the sideboard. Keep the last row for each Oracle
+  // key so the view uses the same printing when offering a product link.
+  const stockFor = (rows, d) => {
+    const needs = needsOf(rows, DECK);
+    let missing = 0, shared = 0;
+    const byKey = new Map(rows.filter(r => DECK.includes(r.board)).map(r => [keyOf(r.card), r]));
+    const groups = [...needs].map(([key, qty]) => {
+      const have = owned.get(key) || 0, lack = Math.max(0, qty - have), also = sharing(key, qty, d);
+      missing += lack;
+      shared += also?.copies || 0;
+      return {key, qty, lack, also, row: byKey.get(key)};
+    }).sort((a, b) => b.lack - a.lack || (b.also?.copies || 0) - (a.also?.copies || 0));
+    return {missing, shared, groups};
+  };
+  return {needsOf, heldIn, othersWith, freeOf, sharing, sharingIn, sharedBy, preferredLot, stockFor};
+};
+
 // Shows the collection: the object collection.js holds.
 const show = D => {
   $('results').replaceChildren();
@@ -2440,8 +2509,6 @@ const show = D => {
 
   // The decks: the list of them, and each one's cards by part and by type, with the ones the
   // collection has in no printing marked.
-  const PLAYED = ['commander', 'companion', 'main'];  // the parts that make the deck; not the sideboard
-  const DECK = [...PLAYED, 'sideboard'];  // what one takes to play it
   const BOARDS = {commander: 'Commander', companion: 'Companion', main: 'Main deck', sideboard: 'Sideboard', maybeboard: 'Maybeboard', tokens: 'Tokens'};
   const inBoard = (board, n) => board === 'commander' || board === 'companion' ? BOARDS[board]
     : board === 'main' ? `${num.format(n)} ${n === 1 ? 'copy' : 'copies'}`
@@ -2450,32 +2517,8 @@ const show = D => {
   const typeOf = c => TYPES.find(t => (c.type_line || '').split(' // ')[0].includes(t)) || '';
   const SECTIONS = [['Creature', 'Creatures'], ['Planeswalker', 'Planeswalkers'], ['Battle', 'Battles'], ['Instant', 'Instants'],
     ['Sorcery', 'Sorceries'], ['Artifact', 'Artifacts'], ['Enchantment', 'Enchantments'], ['Land', 'Lands'], ['', 'Other cards']];
-  // How many copies of each card a deck needs, over the parts that make it: card key -> copies.
-  const needsOf = (entries, boards = PLAYED) => {
-    const needs = new Map();
-    for (const e of entries) if (boards.includes(e.board)) needs.set(keyOf(e.card), (needs.get(keyOf(e.card)) || 0) + e.qty);
-    return needs;
-  };
-  // The cards that several decks need, when there aren't copies for all of them. The other decks that need a card
-  // (one that is only a plan doesn't), and the copies that they leave for deck `d`.
-  const heldIn = u => DECK.reduce((n, board) => n + (u.boards.get(board) || 0), 0);
-  const othersWith = (key, d) => (decksOf.get(key) || []).filter(u => u.deck !== d && !u.deck.plan && heldIn(u));
-  const freeOf = (key, d) => Math.max(0, (owned.get(key) || 0) - othersWith(key, d).reduce((n, u) => n + heldIn(u), 0));
-  // Of the copies that deck `d` needs and the collection has, those that other decks need too, and these decks; or null.
-  const sharing = (key, need, d) => {
-    const copies = Math.min(need, owned.get(key) || 0) - Math.min(need, freeOf(key, d));
-    return copies > 0 ? {copies, decks: othersWith(key, d).map(u => u.deck)} : null;
-  };
-  // The same for each entry of a deck. The copies go to the deck first, and then to its sideboard.
-  const sharingIn = (entries, d) => {
-    const played = needsOf(entries), all = needsOf(entries, DECK);
-    return e => DECK.includes(e.board) ? sharing(keyOf(e.card), (e.board === 'sideboard' ? all : played).get(keyOf(e.card)), d) : null;
-  };
-  // And for a whole deck, without its sideboard.
-  const sharedBy = (entries, d) => {
-    const all = [...needsOf(entries)].map(([key, need]) => sharing(key, need, d)).filter(Boolean);
-    return {copies: all.reduce((n, x) => n + x.copies, 0), decks: decks.filter(x => all.some(y => y.decks.includes(x)))};
-  };
+  const {needsOf, heldIn, othersWith, freeOf, sharing, sharingIn, sharedBy, preferredLot, stockFor} =
+    createDeckAvailability({owned, lots, decks, decksOf, keyOf, samePrint});
   const needIt = decks => decks.length > 2 ? `${num.format(decks.length)} other decks need it too` : `${decks.map(d => d.name).join(' and ')} need${decks.length > 1 ? '' : 's'} it too`;
   const sharedWith = x => `${num.format(x.copies)} shared with ${x.decks.length > 1 ? counted(x.decks.length, 'other deck') : x.decks[0].name}`;
   // A deck's size and worth, the copies it needs that the collection lacks, and those that other decks need too.
@@ -5804,27 +5847,10 @@ const show = D => {
       drawIdeas();
     };
     const describeLot = lot => [printOf(lot.card), language(lot.lang), FINISH[lot.finish]].filter(Boolean).join(' · ');
-    // Prefer a lot not explicitly requested elsewhere. Generic reservations
-    // can use any remaining version, and are included in freeOf.
     const preferred = new Map();
     const pickLot = key => {
-      if (preferred.has(key)) return preferred.get(key);
-      const choices = lots.get(key), left = choices.map(lot => lot.qty);
-      if (choices.length > 1) for (const {deck} of othersWith(key, d)) {
-        for (const e of deck.cards) {
-          if (!e.printing || !DECK.includes(e.board) || keyOf(e.card) !== key) continue;
-          let need = e.qty;
-          for (const [i, lot] of choices.entries()) {
-            if (!samePrint(e.card, lot.card) || e.finish !== lot.finish) continue;
-            const take = Math.min(need, left[i]);
-            left[i] -= take;
-            need -= take;
-          }
-        }
-      }
-      const lot = choices[left.findIndex(n => n > 0)] || choices[0];
-      preferred.set(key, lot);
-      return lot;
+      if (!preferred.has(key)) preferred.set(key, preferredLot(key, d));
+      return preferred.get(key);
     };
     const drawCore = () => {
       const selected = core.value, options = new Map();
@@ -5841,16 +5867,8 @@ const show = D => {
     };
     // Active decks reserve quantities across interchangeable versions. Plans reserve none.
     const drawStock = () => {
-      const needs = needsOf(ed.rows, DECK), lines = el('ul');
-      let missing = 0, shared = 0;
-      const byKey = new Map(ed.rows.filter(r => DECK.includes(r.board)).map(r => [keyOf(r.card), r]));
-      const groups = [...needs].map(([key, qty]) => {
-        const have = owned.get(key) || 0, lack = Math.max(0, qty - have), also = sharing(key, qty, d);
-        missing += lack;
-        shared += also?.copies || 0;
-        return {key, qty, lack, also, row: byKey.get(key)};
-      }).sort((a, b) => b.lack - a.lack || (b.also?.copies || 0) - (a.also?.copies || 0));
-      stock.hidden = !needs.size;
+      const {missing, shared, groups} = stockFor(ed.rows, d), lines = el('ul');
+      stock.hidden = !groups.length;
       stock.replaceChildren(el('summary', '', 'Deck check · ' + missing + ' missing · ' + shared + ' shared'));
       if (!stock.open) return;
       stock.append(el('p', 'hint', 'Includes sideboard and companion. Versions count together. Shared copies are needed by other active decks. Plans, tokens and maybeboard reserve none.'));

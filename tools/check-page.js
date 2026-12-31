@@ -1682,8 +1682,20 @@ async function checkBuilder(page, label, data, { shot, wide }) {
   }
   await idea('Balm').locator('.plus').click();
   test('one explicit add removes the suggestion', !(await idea('Balm').count()) && await page.locator('.erow').filter({ hasText: 'Check Balm' }).count() === 1);
+  await idea('Garden').locator('.plus').click();
+  const garden = stock.locator('li').filter({ hasText: 'Check Garden' });
+  test('spare printing leaves the active deck its requested copy',
+    /1 free before this deck/.test(await garden.innerText()) && /1 missing.*1 shared/.test(await summary.innerText()));
+  await page.uncheck('#deck-free');
+  await idea('Lion').locator('.plus').click();
+  const lion = stock.locator('li').filter({ hasText: 'Check Lion' });
+  test('adding a reserved copy increases sharing without increasing the shortage',
+    /1 missing.*2 shared/.test(await summary.innerText()) && /Shared × 1.*Active.*0 free/s.test(await lion.innerText()));
+  test('shortages precede shared rows, then available cards',
+    (await stock.locator('li b').allTextContents()).slice(0, 2).join() === 'Check Nurse,Check Lion');
   await page.getByRole('button', { name: 'As a list', exact: true }).click();
   const list = await page.inputValue('#ed-text');
+  test('the draft uses the suggested spare printing', list.includes('1 Check Garden (ALT) 9'));
   test('actual foil printing in reviewable draft and original rows preserved', list.includes('1 Check Balm (ALT) 5a *F*') && list.includes('2 Check Nurse') && list.includes('3 Check Dream'));
   test('no automatic writes, marketplace, Wantlist or external recommendation requests', data.traffic.every(r => r.method() === 'GET' && !/api.scryfall.com|cardmarket.com|edhrec.com|wantlist.json/.test(r.url())));
 }
