@@ -383,6 +383,21 @@ The owner asked for them on December 23, 2026: a card can be in several decks, s
 those that several need when there are too few copies. The README.md of jacagi/mtg-data says what it
 shows ("Cards that several decks need").
 
+Create one `createDeckAvailability({owned, lots, decks, decksOf, keyOf, samePrint})`
+per loaded collection. Keep the indexes read-only. Pass the original saved deck
+object alongside the draft rows so the deck excludes its own reservations.
+A new draft has no saved deck to exclude.
+
+- `stockFor(rows, deck)` returns missing and shared totals and the ordered groups
+  for Deck check. Preserve the last playable row in each group for product links.
+- `preferredLot(key, deck)` takes a key with confirmed stock. It accounts for
+  explicit printing and finish requests using temporary counts. If all lots
+  are reserved it still returns the first one for display. Use `freeOf` for
+  availability. Keep the preferred lot cache local to the open editor.
+- Keep filtering, ranking, rendering and adding to the draft in their existing
+  callers. Run `node tools/check-page.js --synthetic "$(mktemp -d)" builder ideas shared`
+  to exercise these boundaries through the page.
+
 - **What a deck shares** (`sharing`) are copies: those that it needs and the collection has, but that
   it couldn't have if the other decks had theirs. `othersWith` gives the other decks that need a card,
   and `freeOf` the copies that they leave. `sharingIn` says it for each card of a deck, on its page and
