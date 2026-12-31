@@ -1365,6 +1365,75 @@ const createScanRecognition = ({scanNumber, fold}) => {
   };
 };
 
+// Price history calculations. The caller supplies the loaded snapshots and
+// current currency. Keep fetching, selection and formatting in the view.
+const DAY = 864e5, timeOf = d => Date.parse(d.day);  // UTC calendar days
+const cents = v => Math.round(v * 100) / 100 || 0;  // and never -0
+
+// The collection period includes the last snapshot at or before its start.
+const daysInSpan = (days, span) => {
+  if (!span || !days.length) return days;
+  const start = timeOf(days[days.length - 1]) - span * DAY;
+  return days.slice(Math.max(0, days.filter(d => timeOf(d) <= start).length - 1));
+};
+// What changed from the first of some days to the last. What didn't come from prices came from cards.
+const changeOver = (list, currency) => {
+  const key = currency.toLowerCase();
+  const [a, b] = [list[0], list[list.length - 1]], all = cents(b[key] - a[key]);
+  const prices = cents(list.slice(1).reduce((n, d) => n + d[key + '_from_prices'], 0));
+  return {all, prices, cards: cents(all - prices), more: b.cards - a.cards};
+};
+
+// What the price of each card made in a period, the most first: on each day, the difference for the copies
+// there were the day before, as mtg-data's build adds it up (price_made in mtgdata/value.py).
+const movesIn = (table, list, {currency, groups, byName}) => {
+  const [from, to] = [list[0], list[list.length - 1]].map(d => table.days.filter(x => x <= d.day).length - 1);
+  const mine = new Map(groups.map(g => [g.card.id + '|' + g.finish, g])), out = [];
+  for (const c of table.cards) {
+    const prices = c[currency.toLowerCase()], counts = [];
+    let made = 0, was = null, now = null;
+    for (let i = Math.max(1, from + 1); i <= to; i++) {
+      const n = c.copies[i - 1];
+      if (!n || !c.copies[i] && !prices[i]) continue;  // it wasn't here, or left before its new price was known
+      made += n * (prices[i] - prices[i - 1]);
+      if (!counts.length) was = prices[i - 1];
+      now = prices[i];
+      counts.push(n);
+    }
+    if (!cents(made)) continue;
+    const g = mine.get(c.card + '|' + c.finish) || {card: {name: c.name, set: c.set, collector_number: c.number}, finish: c.finish, langs: new Set(), gone: true};
+    out.push({g, made: cents(made), was, now, copies: [Math.min(...counts), Math.max(...counts)]});
+  }
+  return out.sort((a, b) => Math.abs(b.made) - Math.abs(a.made) || byName(a.g, b.g));
+};
+
+// Compare exact UTC calendar dates in the same daily series. A snapshot
+// from the weekly album feed cannot stand in for a missing daily quote.
+const priceSeries = (table, {id, finish, currency, cutoff}) => {
+  const matches = table.cards.filter(r => r.card === id && r.finish === finish);
+  const cost = matches.length === 1 ? matches[0][currency.toLowerCase()] : [];
+  const quotes = new Map();
+  table.days.forEach((date, i) => {
+    const time = Date.parse(date), value = cost?.[i];
+    if (date > cutoff || !Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) return;
+    // Ambiguous duplicate dates cannot supply either endpoint.
+    quotes.set(date, !quotes.has(date) && Number.isFinite(value) && value > 0 ? value : null);
+  });
+  const dates = [...quotes.keys()].filter(d => quotes.get(d)).sort();
+  if (!dates.length) return null;
+  const values = dates.map(d => quotes.get(d)), last = dates[dates.length - 1], current = quotes.get(last);
+  const breaks = dates.flatMap((d, i) => i && Date.parse(d) - Date.parse(dates[i - 1]) !== DAY ? [i] : []);
+  const all = cents(current - values[0]), level = values.every(v => v === values[0]);
+  const windows = [7, 30, 90].map(n => {
+    const date = new Date(Date.parse(last) - n * DAY).toISOString().slice(0, 10);
+    const before = quotes.get(date);
+    if (!before) return {n, date};
+    const delta = cents(current - before);
+    return {n, date, before, delta, ratio: delta / before};
+  });
+  return {dates, values, breaks, all, level, last, current, windows};
+};
+
 // Shows the collection: the object collection.js holds.
 const show = D => {
   $('results').replaceChildren();
@@ -1589,23 +1658,16 @@ const show = D => {
 
   // What the collection was worth on each day: under the headline since the day before, and at #value as a
   // curve, with how much of a change came from prices, as a table, and with the cards whose prices changed.
-  const days = D.value || [], DAY = 864e5, timeOf = d => Date.parse(d.day);  // days as GitHub counts them, in UTC
+  const days = D.value || [];
   const dateOf = (time, parts) => new Date(time).toLocaleDateString(undefined, {timeZone: 'UTC', ...parts});
   const shortDay = time => dateOf(time, {day: 'numeric', month: 'short'});
   const brief = date => date.slice(0, 4) === days[days.length - 1].day.slice(0, 4) ? shortDay(Date.parse(date)) : day(date);  // without this year
-  const cents = v => Math.round(v * 100) / 100 || 0;  // and never -0
   const signed = v => {  // an amount that came or went: +€1.20
     const key = state.currency + '+';
     formats[key] = formats[key] || new Intl.NumberFormat(undefined, {style: 'currency', currency: state.currency, signDisplay: 'exceptZero'});
     return formats[key].format(cents(v)).replace('-', '−');  // a minus sign, which screen readers say
   };
   const worthOn = d => d[state.currency.toLowerCase()];
-  // What changed from the first of some days to the last. What didn't come from prices came from cards.
-  const changeOver = list => {
-    const [a, b] = [list[0], list[list.length - 1]], all = cents(worthOn(b) - worthOn(a));
-    const prices = cents(list.slice(1).reduce((n, d) => n + d[state.currency.toLowerCase() + '_from_prices'], 0));
-    return {all, prices, cards: cents(all - prices), more: b.cards - a.cards};
-  };
   const moreOrFewer = n => `${num.format(Math.abs(n))} ${n > 0 ? 'more' : 'fewer'}`;
   // What a curve's height stands for: all that changed, and a tenth of the value at least, so that a small
   // change looks small.
@@ -1618,7 +1680,7 @@ const show = D => {
     if (days.length < 2) return;
     const list = days.slice(-30), [from, to] = boundsOf(list.map(worthOn)), [t0, t1] = [timeOf(list[0]), timeOf(list[list.length - 1])];
     const points = list.map(d => [3 + 58 * (timeOf(d) - t0) / (t1 - t0), 3 + 18 * (to - worthOn(d)) / (to - from)]), [cx, cy] = points[points.length - 1];
-    const {all} = changeOver(days.slice(-2)), text = el('span');
+    const {all} = changeOver(days.slice(-2), state.currency), text = el('span');
     text.append(el('span', 'sr', 'Value over time: '));
     if (all) text.append(el('b', '', signed(all)), ' since ');
     else text.append('The same as on ');
@@ -1740,7 +1802,7 @@ const show = D => {
       label: 'What the collection was worth, by day', times: list.map(timeOf), values: list.map(worthOn),
       height: width => width < 560 ? 230 : 330, dotted: list.flatMap((d, i) => came(d) ? [i] : []), caption,
       said: i => {
-        const d = list[i], before = days[days.indexOf(d) - 1], c = before && changeOver([before, d]);
+        const d = list[i], before = days[days.indexOf(d) - 1], c = before && changeOver([before, d], state.currency);
         return [money(worthOn(d)), day(d.day), ...(c ? [[signed(c.prices), 'from prices'], ...(came(d) ? [[signed(c.cards), 'from cards']] : [])] : []),
           counted(d.cards, 'card') + (c && c.more ? ` (${moreOrFewer(c.more)})` : '')];
       },
@@ -1772,28 +1834,6 @@ const show = D => {
       });
     };
     load();
-  };
-  // What the price of each card made in a period, the most first: on each day, the difference for the copies
-  // there were the day before, as mtg-data's build adds it up (price_made in mtgdata/value.py).
-  const movesIn = (table, list) => {
-    const [from, to] = [list[0], list[list.length - 1]].map(d => table.days.filter(x => x <= d.day).length - 1);
-    const mine = new Map(collect(true).map(g => [g.card.id + '|' + g.finish, g])), out = [];
-    for (const c of table.cards) {
-      const prices = c[state.currency.toLowerCase()], counts = [];
-      let made = 0, was = null, now = null;
-      for (let i = Math.max(1, from + 1); i <= to; i++) {
-        const n = c.copies[i - 1];
-        if (!n || !c.copies[i] && !prices[i]) continue;  // it wasn't here, or left before its new price was known
-        made += n * (prices[i] - prices[i - 1]);
-        if (!counts.length) was = prices[i - 1];
-        now = prices[i];
-        counts.push(n);
-      }
-      if (!cents(made)) continue;
-      const g = mine.get(c.card + '|' + c.finish) || {card: {name: c.name, set: c.set, collector_number: c.number}, finish: c.finish, langs: new Set(), gone: true};
-      out.push({g, made: cents(made), was, now, copies: [Math.min(...counts), Math.max(...counts)]});
-    }
-    return out.sort((a, b) => Math.abs(b.made) - Math.abs(a.made) || byName(a.g, b.g));
   };
   const FEW = 5;  // cards to show at first
   const movesOf = (list, since) => {
@@ -1838,7 +1878,8 @@ const show = D => {
     };
     box.append(el('h2', '', `Price changes since ${since}`), said);
     withDaily(said, table => {
-      const moves = movesIn(table, list), cols = el('div', 'cols');
+      const moves = movesIn(table, list, {currency: state.currency, groups: collect(true), byName});
+      const cols = el('div', 'cols');
       if (!moves.length) return said.append('No price changed.');
       cols.append(column('Rose the most', 'up', moves.filter(m => m.made > 0)), column('Fell the most', 'down', moves.filter(m => m.made < 0)));
       said.replaceWith(cols);
@@ -1850,13 +1891,12 @@ const show = D => {
   const renderValue = () => {
     const page = el('div', 'worth'), body = el('div'), last = days[days.length - 1];
     const spans = days.length > 1 ? SPANS.filter(([n]) => n < (timeOf(last) - timeOf(days[0])) / DAY) : [];
-    const changed = new Map(days.slice(1).map((d, i) => [d, changeOver([days[i], d])]));
+    const changed = new Map(days.slice(1).map((d, i) => [d, changeOver([days[i], d], state.currency)]));
     const came = d => changed.has(d) && !!(changed.get(d).cards || changed.get(d).more);  // cards came or went
     let span = +store.get('span');
     if (!spans.some(([n]) => n === span)) span = 0;
     const fill = () => {
-      // From the last day that is as far back as asked, so that all of it is there.
-      const list = span ? days.slice(Math.max(0, days.filter(d => timeOf(d) <= timeOf(last) - span * DAY).length - 1)) : days, c = changeOver(list);
+      const list = daysInSpan(days, span), c = changeOver(list, state.currency);
       const figures = el('dl', 'figures'), prices = figure('From prices', signed(c.prices));
       prices.lastChild.className = c.prices > 0 ? 'up' : c.prices < 0 ? 'down' : '';
       figures.append(figure('On ' + day(last.day), money(worthOn(last))));
@@ -2105,20 +2145,15 @@ const show = D => {
     panel.addEventListener('click', e => { if (e.target === panel && pressedOn === panel) panel.close(); });
     panel.querySelector('.close').addEventListener('click', () => panel.close());
   }
-  // Compare exact UTC calendar dates in the same daily series. A snapshot
-  // from the weekly album feed cannot stand in for a missing daily quote.
-  const windowChanges = (finish, quotes, last) => {
+  const windowChanges = (finish, {last, current, windows}) => {
     const box = el('div', 'history'), grid = el('div', 'windows');
     const percent = new Intl.NumberFormat(undefined, {style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2});
-    const current = quotes.get(last);
     box.append('Scryfall · Daily · ' + state.currency + ' · ' + (FINISH[finish] || finish),
       el('div', '', 'Last quote · ' + day(last) + ' · ' + money(current)), grid);
-    for (const n of [7, 30, 90]) {
-      const date = new Date(Date.parse(last) - n * DAY).toISOString().slice(0, 10);
-      const before = quotes.get(date), cell = el('div', '', n + ' days');
+    for (const {n, date, before, delta, ratio} of windows) {
+      const cell = el('div', '', n + ' days');
       if (before) {
-        const delta = cents(current - before);
-        cell.append(el('strong', '', signed(delta)), el('span', '', percent.format(delta / before)));
+        cell.append(el('strong', '', signed(delta)), el('span', '', percent.format(ratio)));
       } else {
         cell.append(el('strong', '', '—'), el('span', '', 'No quote'));
       }
@@ -2135,24 +2170,13 @@ const show = D => {
     const cutoff = days[days.length - 1].day;
     withDaily(said, table => {
       const finish = own.catalogId && references?.prices.get(own.catalogId)?.foil ? 'foil' : own.finish;
-      const matches = table.cards.filter(r => r.card === own.print.id && r.finish === finish);
-      const cost = matches.length === 1 ? matches[0][state.currency.toLowerCase()] : [];
-      const quotes = new Map();
-      table.days.forEach((date, i) => {
-        const time = Date.parse(date), value = cost?.[i];
-        if (date > cutoff || !Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) return;
-        // Ambiguous duplicate dates cannot supply either endpoint.
-        quotes.set(date, !quotes.has(date) && Number.isFinite(value) && value > 0 ? value : null);
-      });
-      const dates = [...quotes.keys()].filter(d => quotes.get(d)).sort();
-      if (!dates.length) {
+      const series = priceSeries(table, {id: own.print.id, finish, cutoff, currency: state.currency});
+      if (!series) {
         box.replaceWith(el('div', 'history', 'No daily Scryfall history for this printing in ' + state.currency + ' (' + (FINISH[finish] || finish) + ').'));
         return;
       }
-      const values = dates.map(d => quotes.get(d)), end = dates.length - 1, since = brief(dates[0]);
-      const breaks = dates.flatMap((d, i) => i && Date.parse(d) - Date.parse(dates[i - 1]) !== DAY ? [i] : []);
-      const all = cents(values[end] - values[0]), level = values.every(v => v === values[0]);
-      const change = !end ? [`The first price is from ${since}. The curve starts with the next one.`]
+      const {dates, values, breaks, all, level, last} = series, since = brief(dates[0]);
+      const change = dates.length === 1 ? [`The first price is from ${since}. The curve starts with the next one.`]
         : all ? [el('b', all > 0 ? 'up' : 'down', signed(all)), ` since ${since}`] : [`The same ${level ? 'since' : 'as on'} ${since}`];
       said.append(...change);
       if (!level) box.append(plotOf({
@@ -2161,8 +2185,8 @@ const show = D => {
         said: n => [[money(values[n]), 'on ' + day(dates[n])]],
         tell: lines => said.replaceChildren(...(lines ? [el('b', '', lines[0][0]), ' ' + lines[0][1]] : change)),  // above the curve, where no box covers it
       }));
-      if (dates[end] < cutoff) box.append(el('p', 'facts', 'No price after ' + brief(dates[end])));
-      box.append(windowChanges(finish, quotes, dates[end]));
+      if (last < cutoff) box.append(el('p', 'facts', 'No price after ' + brief(last)));
+      box.append(windowChanges(finish, series));
     });
     return box;
   };
