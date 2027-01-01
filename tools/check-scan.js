@@ -71,6 +71,12 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     p.setDefaultTimeout(15000);
     p.on('pageerror', e => errors.push(e.message));
     p.on('console', m => { if (/violates .*security policy/i.test(m.text())) errors.push('CSP violation'); });
+    const navigate = async section => {
+      await p.tap('#menu-toggle');
+      await p.tap('#tab-' + section);
+      assert.equal(await p.getAttribute('#menu-toggle', 'aria-expanded'), 'false');
+      assert.equal(await p.getAttribute('#tab-' + section, 'aria-current'), 'page');
+    };
     const click = name => p.getByRole('button', {name, exact: true}).click();
     const see = (sel, text, timeout = 8000) => p.locator(sel).filter({hasText: text}).first().waitFor({timeout});
     const result = text => see('.scan-result', text);
@@ -98,8 +104,23 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     await p.goto(root);
     await p.fill('#token', 'scanner-test');
     await p.press('#token', 'Enter');
-    await p.click('#to-update');
-    await p.click('a[href="#scan"]');
+    await p.waitForSelector('#to-update');
+    const unchanged = await storage();
+    for (const width of [320, 375, 390, 430]) {
+      await p.setViewportSize({width, height: 740});
+      await p.tap('#menu-toggle');
+      assert.equal(await p.getAttribute('#menu-toggle', 'aria-expanded'), 'true');
+      await p.touchscreen.tap(8, 120);
+      assert.equal(await p.getAttribute('#menu-toggle', 'aria-expanded'), 'false');
+      assert.equal(p.url(), root);
+    }
+    await p.setViewportSize({width: 390, height: 844});
+    await p.tap('#to-update');
+    await p.waitForSelector('.update .dropbox');
+    assert.equal(await p.locator('#results a[href="#scan"], #scan-set').count(), 0);
+    assert.equal(indexes, 0);
+    assert.equal(await storage(), unchanged);
+    await navigate('scan');
     await p.waitForSelector('#scan-name');
     const before = await storage();
     await p.waitForSelector('#scan-set option[value=msh]', {state: 'attached'});
@@ -202,9 +223,12 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     await click('Try again');
     await click('Use camera');
     await p.waitForSelector('video:visible');
-    await p.click('a[href="#update"]:visible');
+    await p.tap('#menu-toggle');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(() => window.track.readyState), 'live');
+    await navigate('update');
     await p.waitForFunction(() => window.track.readyState === 'ended');
-    await p.click('a[href="#scan"]');
+    await navigate('scan');
     console.log('PASS camera denial, late permission, capture, rotate, zoom, exit');
 
     const upload = buffer => p.setInputFiles('#scan-file', {name: 'example.png', mimeType: 'image/png', buffer});
@@ -410,9 +434,11 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     assert.equal(await p.evaluate(() => window.liveReaders), 0);
     await upload(Buffer.from(samples[0], 'base64'));
     await click('Read card');
-    await p.click('a[href="#update"]:visible');
+    await navigate('update');
     assert.equal(await p.evaluate(() => window.liveReaders), 0);
-    await p.click('a[href="#scan"]');
+    await p.tap('#menu-toggle');
+    assert.equal(await p.innerText('#scan-state'), 'Resume batch');
+    await p.tap('#tab-scan');
     await click('Review batch · 1 card');
     await batch('1 card · 1 printing');
     accept();
@@ -432,8 +458,8 @@ const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Heade
     await choose('msh');
     await find('', '253');
     await result(uuid('253'));
-    await p.click('a[href="#update"]:visible');
-    await p.click('a[href="#scan"]');
+    await navigate('update');
+    await navigate('scan');
     await p.waitForSelector('#scan-set option[value="9xx"]', {state: 'attached'});
     assert.equal(await p.inputValue('#scan-set'), 'msh');
     assert.equal(indexes, 2);

@@ -74,6 +74,11 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.
 // What .github/workflows/pages.yml publishes: keep the two in step.
 const PUBLISHED = rel => rel === 'index.html' || rel.startsWith('icons/');
 
+const navigate = async (page, section) => {
+  await page.click('#menu-toggle');
+  await page.click('#tab-' + section);
+};
+
 const results = [];
 const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail });
 const notes = new Set();
@@ -944,20 +949,37 @@ async function run(browser, label, options, part) {
     // The token form, then the collection.
     await page.goto('https://jacagi.github.io/mtg/');
     await page.waitForSelector('#unlock:not([hidden])', { timeout: 15000 }).catch(() => {});
-    check(`${label}: without a token, only the token form shows`, await page.isVisible('#unlock') && !(await page.isVisible('#tabs')));
+    check(`${label}: without a token, only the token form shows`, await page.isVisible('#unlock') && !(await page.isVisible('#menu-toggle')) && !(await page.isVisible('#tabs')));
     await shot('01-token');
     await page.fill('#token', READER);
     await page.press('#token', 'Enter');
     const loaded = await page.waitForSelector('#list .tile', { timeout: 20000 }).then(() => true, () => false);
-    check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#tabs'));
+    check(`${label}: with the token, the collection shows`, loaded && await page.isVisible('#menu-toggle[aria-expanded=false]') && !(await page.isVisible('#tabs')));
     if (loaded && part) {
-      if (!['legendary', 'update', 'batch', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await page.click('#tab-decks');
+      if (!['legendary', 'update', 'batch', 'value', 'moves', 'price', 'rulings', 'sets', 'want'].includes(part)) await navigate(page, 'decks');
       return PARTS[part].check(page, label, data, { shot, wide, hash });
     }
     check(`${label}: the collection fits the screen`, !(await wide()));
     await shot('02-collection');
 
     if (loaded) {
+      const toggle = page.locator('#menu-toggle');
+      const closed = async () => await toggle.getAttribute('aria-expanded') === 'false' && !await page.isVisible('#tabs');
+      await toggle.press('Enter');
+      await page.keyboard.press('Tab');
+      check(label + ': keyboard opens navigation and reaches the current section',
+        await toggle.getAttribute('aria-expanded') === 'true' && await page.isVisible('#tab-collection[aria-current=page]:focus'));
+      await page.keyboard.press('Escape');
+      check(label + ': Escape returns focus to Menu', await closed() && await page.isVisible('#menu-toggle:focus'));
+      await toggle.press('Space');
+      await page.keyboard.press('Shift+Tab');
+      check(label + ': focus can leave the menu', await closed() && await page.isVisible('#cur-USD:focus'));
+      await toggle.click();
+      await shot('menu');
+      await page.mouse.click(8, 110);
+      check(label + ': outside tap dismisses without navigating', await closed() && await hash() === '');
+      await navigate(page, 'collection');
+      check(label + ': reselecting Collection closes Menu', await closed() && await page.isVisible('#menu-toggle:focus'));
       // A card's panel.
       await page.locator('#list .tile').first().click();
       const open = await page.waitForSelector('dialog#card[open]', { timeout: 5000 }).then(() => true, () => false);
@@ -1022,7 +1044,7 @@ async function run(browser, label, options, part) {
       }
 
       // The decks.
-      await page.click('#tab-decks');
+      await navigate(page, 'decks');
       await page.waitForTimeout(500);
       check(`${label}: the Decks tab opens #decks`, (await hash()) === '#decks');
       check(`${label}: the Decks tab has buttons to make a deck and to import one`, await page.isVisible('#results a[href="#decks/new"]')
@@ -1052,7 +1074,7 @@ async function run(browser, label, options, part) {
       if (REPO) await importLists(page, label, data, { shot, wide, hash });
 
       // Back to the collection.
-      await page.click('#tab-collection');
+      await navigate(page, 'collection');
       await page.waitForTimeout(500);
       check(`${label}: the Collection tab shows the collection again`,
         (await hash()) === '' && (await page.locator('#list .tile').count()) > 0);
@@ -1065,7 +1087,7 @@ async function run(browser, label, options, part) {
 // Imports a list on the Decks tab, as text or as a file, and reads what the editor makes of it.
 async function readBack(page, { text, file, how }) {
   const until = (test, arg, timeout = 15000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
-  if ((await page.evaluate(() => location.hash)) !== '#decks') await page.click('#tab-decks');
+  if ((await page.evaluate(() => location.hash)) !== '#decks') await navigate(page, 'decks');
   if (how) { // dropped on the list of decks, or pasted there
     await page.evaluate(([how, name, text]) => {
       const data = new DataTransfer();
@@ -1144,7 +1166,7 @@ async function importLists(page, label, data, { shot, wide, hash }) {
   const button = name => page.getByRole('button', { name }).click();
   await page.click('#results a[href="#decks/new"]');
   await page.fill('#ed-name', 'Not saved yet');
-  await page.click('#tab-decks');
+  await navigate(page, 'decks');
   await page.click('#results a[href="#decks/new/import"]');
   check(`${label}: with nothing to import, there is no going on`, await page.isDisabled('.bringin .btn.primary') && !(await wide()));
   await page.fill('#im-text', '1 Check Card A\n');
@@ -1447,7 +1469,7 @@ async function editDecks(page, label, data, { shot, wide, hash }) {
   await shot('14-delete');
   await button('Delete it');
   await until(() => !!document.querySelector('#saving.busy'));
-  await page.click('#tab-collection');
+  await navigate(page, 'collection');
   const told = () => until(() => /“Check deck: renamed” is deleted/.test((document.getElementById('saving') || {}).textContent), null, 60000);
   check(`${label}: once mtg-data is built, the page doesn't load again while something else shows`, await told() && (await hash()) === '', `${await hash()} ${await text('#saving')}`);
   await button('Show it');
@@ -2424,7 +2446,7 @@ async function checkPrice(page, label, data, { shot, wide, hash }) {
   await close();
   await page.click('#cur-EUR');
   check(`${label}: dollars have a curve of their own`, dollars === 'Price over time (non-foil): +$1.00 since Mar 1', dollars);
-  await page.click('#tab-decks');
+  await navigate(page, 'decks');
   await page.locator('#results a.deck').first().click();
   await page.waitForSelector('#deckhero h1');
   const inDeck = {};
@@ -2438,7 +2460,7 @@ async function checkPrice(page, label, data, { shot, wide, hash }) {
 
   // Without the file, for prices newer than the page, and for a collection without days.
   const D = readCollection(data.collection);
-  await page.click('#tab-collection');
+  await navigate(page, 'collection');
   await open(D.value, D);
   await tile('Check Riser').click();
   await until(() => /Try again/.test(document.querySelector('#card .over').textContent));
@@ -2546,7 +2568,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   check(`${label}: the collection adds up its exports, without the cards on ManaBox lists`, await shows('63 cards'), await text('#headline'));
   await page.click('#to-update');
   check(`${label}: Update opens a view of its own`, (await hash()) === '#update' && (await page.isVisible('#results .dropbox button')) && !(await page.isVisible('#headline'))
-    && (await page.getAttribute('#tab-collection', 'aria-current')) === 'page');
+    && (await page.getAttribute('#tab-update', 'aria-current')) === 'page');
   check(`${label}: it says what the collection is built from`, (await text('.update .files')) === `${scans} 3 cards Take it out ${older} 60 cards Take it out`, await text('.update .files'));
   check(`${label}: and what the build noticed`, /left out the 4 cards on ManaBox lists \(Wishes\)/.test(await text('.update .noted .warn')), await text('.update .noted'));
   check(`${label}: updating the collection fits the screen`, !(await wide()));
@@ -2645,7 +2667,7 @@ async function checkUpdate(page, label, data, { shot, wide, hash }) {
   check(`${label}: Cancel leaves everything as it was`, (await page.isVisible('.update .dropbox')) && !(await text('.estatus')) && data.writes.length === 1);
 
   // An export of a few cards, with the name of one that stays, dropped on the collection.
-  await page.click('#tab-collection');
+  await navigate(page, 'collection');
   const drop = await page.evaluateHandle(([name, text]) => {
     const files = new DataTransfer();
     files.items.add(new File([text], name));
@@ -2746,7 +2768,7 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
     return send(200, { content: { sha: blobSha(bytes()) } });
   });
   status('no eager reads', !data.traffic.some(r => /wantlist|set-prices/.test(r.url())));
-  await page.click('#tab-sets');
+  await navigate(page, 'sets');
   await cost.getByText(/3[.,]35/).waitFor();
   status('one per missing slot, EUR, foil fallback, omissions and date', /3 unpriced.*1 foil/.test(await cost.innerText())
     && /2026/.test(await cost.innerText()) && !(await wide()));
@@ -2863,7 +2885,7 @@ async function checkWants(page, label, data, { shot, wide, hash }) {
   await page.waitForSelector('.want-row .btn:enabled');
   status('refresh confirms the saved change without a second PUT',
     puts === previousPuts + 1 && reads === previousReads + 3 && await rows.count() === 1);
-  await page.click('#tab-collection');
+  await navigate(page, 'collection');
   status('returns to the collection', await page.isVisible('#list .tile'));
 }
 
@@ -2889,6 +2911,7 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   const panel = page.locator('dialog#card');
   const previous = await page.locator('#headline').innerText();
   status('Collection loads without a single set request', !catalogs().length);
+  await page.click('#menu-toggle');
   await page.focus('#tab-decks');
   await page.keyboard.press('Tab');
   status('About follows Decks by keyboard', await page.isVisible('#tab-about:focus'));
@@ -2896,18 +2919,22 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   status('About opens with focus on its heading', await hash() === '#about' && await page.title() === 'About · Magic collection'
     && await page.isVisible('#results h1:focus') && await page.locator('#tabs [aria-current]').getAttribute('id') === 'tab-about');
   const original = page.viewportSize();
-  for (const width of phone ? [390, 320, 481] : [1280, 761]) {
+  for (const width of phone ? [390, 320, 375, 430, 481] : [1280, 761]) {
     await page.setViewportSize({ ...original, width });
-    status('About fits at ' + width + 'px', !(await wide()) && await page.locator('#tabs a').evaluateAll(links =>
-      links.every(a => a.offsetHeight >= 44 && a.getBoundingClientRect().right <= innerWidth)));
+    await page.click('#menu-toggle');
+    status('About and menu fit at ' + width + 'px', !(await wide())
+      && await page.locator('.top a, .top button').evaluateAll(links =>
+        links.every(a => a.offsetHeight >= 44 && a.scrollWidth <= a.clientWidth + 1
+          && a.getBoundingClientRect().left >= 0 && a.getBoundingClientRect().right <= innerWidth)));
+    await page.keyboard.press('Escape');
     if (width === 320 || width === 1280) await shot('about');
   }
   await page.setViewportSize(original);
   await page.goBack();
-  status('Back from About restores Collection', await page.isVisible('#tab-collection[aria-current=page]') && await page.isVisible('#list .tile'));
+  status('Back from About restores Collection', await page.getAttribute('#tab-collection', 'aria-current') === 'page' && await page.isVisible('#list .tile'));
   await page.goForward();
-  status('Forward restores About', await page.isVisible('#tab-about[aria-current=page]'));
-  await tab.click();
+  status('Forward restores About', await page.getAttribute('#tab-about', 'aria-current') === 'page');
+  await navigate(page, 'sets');
   await ready('1');
   status('the Sets tab opens an album and is the current page', (await hash()).startsWith('#sets') && await tab.getAttribute('aria-current') === 'page'
     && await picker.inputValue() === 'tst' && await page.locator('#album-title').innerText() === tst.name);
@@ -2935,8 +2962,10 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   if (phone) {
     await page.setViewportSize({ width: 320, height: 660 });
     await page.emulateMedia({ colorScheme: 'dark' });
+    await page.click('#menu-toggle');
     status('the dark album also fits at 320px', !(await wide()) && await columns() === 3 && await page.locator('#tabs a, #album-controls button').evaluateAll(nodes =>
       nodes.every(n => n.getBoundingClientRect().right <= innerWidth && n.getBoundingClientRect().left >= 0 && n.scrollWidth <= n.clientWidth + 1)));
+    await page.keyboard.press('Escape');
     await shot('narrow');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'light' });
@@ -3052,18 +3081,18 @@ async function checkSets(page, label, data, { shot, wide, hash }) {
   await retry.click();
   await ready('2');
   status('an explicit retry recovers once a valid catalog exists', await count() === '1/1' && await hash() === '#sets/alt');
-  await page.click('#tab-decks');
+  await navigate(page, 'decks');
   await page.goBack();
   await ready('2');
   status('Back from Decks restores the selected set from the cache', await picker.inputValue() === 'alt' && catalogs().filter(r => r.url().includes('/alt.json')).length === 2 + invalid.length);
   await page.reload();
   await ready('2');
   status('the saved address reopens this set', await picker.inputValue() === 'alt' && await count() === '1/1');
-  await page.click('#tab-collection');
+  await navigate(page, 'collection');
   status('returning to Collection preserves its figures', await hash() === '' && await page.locator('#headline').innerText() === previous && !(await wide()));
   if (await page.isVisible('#show-filters')) await page.click('#show-filters');
   await page.selectOption('#set', 'big');
-  await tab.click();
+  await navigate(page, 'sets');
   await ready('1');
   status('a set chosen in Collection opens directly in Sets', await picker.inputValue() === 'big' && await count() === '1/333');
   await page.goBack();
@@ -3164,8 +3193,7 @@ async function checkBatch(page, label, data, {shot, wide}) {
   const see = text => page.getByText(text, {exact: false}).first().waitFor({timeout: 30000});
   const upload = (text, name = 'latest.csv') => page.setInputFiles('#up-file', {name, mimeType: 'text/csv', buffer: Buffer.from(text)});
   const show = async () => {
-    await page.click('#to-update');
-    await page.click('a[href="#scan"]');
+    await navigate(page, 'scan');
     await page.selectOption('#scan-set', 'msh');
     await page.fill('#scan-number', '7a');
     await tap('Find printing');
@@ -3366,7 +3394,7 @@ async function checkBatch(page, label, data, {shot, wide}) {
   // A legacy single-set file remains alongside a new mixed batch. Deliberately
   // use the very same name, number and details in two unrelated catalogs.
   await page.goto('https://jacagi.github.io/mtg/#update');
-  await page.click('a[href="#scan"]');
+  await navigate(page, 'scan');
   for (const code of ['msh', '9xx']) {
     await page.selectOption('#scan-set', code);
     await page.fill('#scan-number', '7a');
