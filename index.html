@@ -64,28 +64,33 @@ select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;
 
 /* The bar at the top of every screen */
 .top{position:sticky;top:0;z-index:6;background:var(--band);color:var(--band-ink)}
-.top>.wrap{display:flex;align-items:stretch;gap:26px;min-height:56px}
-.brand{display:inline-flex;align-items:center;gap:11px;color:inherit;font:700 18px/1 var(--title);text-decoration:none;white-space:nowrap}
+.top>.wrap{display:flex;align-items:center;gap:12px;min-height:56px}
+.brand{display:inline-flex;min-height:44px;align-items:center;gap:11px;color:inherit;font:700 18px/1 var(--title);text-decoration:none;white-space:nowrap}
 .brand svg{width:23px;height:32px}
-.tabs{display:flex;gap:4px}
-.tabs a{display:inline-flex;align-items:center;gap:8px;padding:0 12px;color:var(--band-muted);font-size:15px;font-weight:600;text-decoration:none}
-.tabs a:hover{color:var(--band-ink)}
-.tabs a[aria-current=page]{color:var(--band-ink);box-shadow:inset 0 -3px 0 var(--gold)}
-.tabs .n{flex:none;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.16);font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
 .top :focus-visible,.band :focus-visible{outline-color:var(--gold)}
-.top .seg{align-self:center;margin-left:auto;background:rgba(255,255,255,.1);box-shadow:none}
-.top .seg button{color:var(--band-muted)}
+.top .seg{margin-left:auto;background:rgba(255,255,255,.1);box-shadow:none}
+.top .seg button{color:var(--band-muted);min-width:44px;min-height:44px}
 .top .seg button:hover{color:var(--band-ink)}
 .top .seg button[aria-pressed=true]{background:var(--gold);color:#22160c;box-shadow:none}
-@media(max-width:899px){.top{position:static}.top>.wrap{gap:10px}}
-@media(min-width:481px) and (max-width:760px){.brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:0 7px}}
-@media(max-width:480px){
-  .top>.wrap{flex-wrap:wrap;gap:0;padding-top:6px}
-  .tabs{order:1;width:100%;gap:0;justify-content:space-between}
-  .tabs a{min-height:44px;font-size:14px;padding:0 6px}
-  .tabs .n{display:none}
-}
-@media(max-width:360px){.brand{font-size:16px;gap:7px}.top .seg button{min-width:34px;padding:0 8px}}
+.sections{position:relative}
+#menu-toggle{display:flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 12px;border:1px solid rgba(255,255,255,.24);border-radius:var(--r);background:none;font-size:15px;font-weight:600;cursor:pointer}
+#menu-toggle:hover,#menu-toggle[aria-expanded=true]{background:rgba(255,255,255,.1);color:var(--gold)}
+/* The first tap outside dismisses the links without activating a control underneath. */
+#menu-toggle[aria-expanded=true]::before{content:"";position:fixed;inset:0;cursor:default;touch-action:none}
+#menu-toggle[aria-expanded=true] .open-icon,#menu-toggle[aria-expanded=false] .close-icon{display:none}
+.tabs{position:absolute;z-index:1;right:0;top:calc(100% + 6px);width:min(288px,100vw - 32px);max-height:calc(100dvh - 72px);overflow:auto;overscroll-behavior:contain;padding:8px;background:var(--band);border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 12px 32px var(--shade)}
+.tabs a{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;color:var(--band-ink);border-radius:8px;font-size:15px;font-weight:600;text-decoration:none}
+.tabs .i{color:var(--band-muted)}
+.tabs a:hover{background:rgba(255,255,255,.08)}
+.tabs a[aria-current=page]{background:rgba(255,255,255,.12);color:var(--gold)}
+.tabs a[aria-current=page] .i{color:inherit}
+.tabs .n{margin-left:auto;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12px;font-variant-numeric:tabular-nums}
+.tabs .n:empty{display:none}
+.tabs hr{border:0;border-top:1px solid rgba(255,255,255,.2);margin:6px 10px}
+@media(max-width:899px){.top{position:relative}}
+@media(max-width:560px){#menu-toggle{padding:0}#menu-toggle span{display:none}.top>.wrap{gap:8px}}
+@media(max-width:420px){.brand{gap:7px;font-size:15px}}
+@media(max-width:369px){.brand .full{display:none}}
 
 /* The band under it: the collection in figures, or a deck with its art */
 .band{position:relative;overflow:hidden;background:var(--band);color:var(--band-ink);
@@ -955,6 +960,11 @@ footer a{color:inherit}
 </head>
 <body>
 <svg hidden>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  <symbol id="i-sets" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18m4-13h3m-3 4h3"/></symbol>
+  <symbol id="i-decks" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-about" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M3 12h18"/><rect x="8" y="6" width="8" height="12" rx="1"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.4-4.4"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 7.5H13M19 7.5h1.5M3.5 16.5H5M11 16.5h9.5"/><circle cx="16" cy="7.5" r="2.8"/><circle cx="8" cy="16.5" r="2.8"/></symbol>
   <symbol id="i-cards" viewBox="0 0 24 24"><rect x="4" y="4" width="6.4" height="6.4" rx="1"/><rect x="13.6" y="4" width="6.4" height="6.4" rx="1"/><rect x="4" y="13.6" width="6.4" height="6.4" rx="1"/><rect x="13.6" y="13.6" width="6.4" height="6.4" rx="1"/></symbol>
@@ -980,19 +990,29 @@ footer a{color:inherit}
 </svg>
 <header class="top">
   <div class="wrap">
-    <a class="brand" id="brand" href="#">
+    <a class="brand" id="brand" href="#" aria-label="Magic collection">
       <svg viewBox="9 1 46 62" aria-hidden="true"><rect x="10" y="2.5" width="44" height="59" rx="6.5" fill="#d2a965"/><g stroke="#3a2719" stroke-width="1.6"><circle cx="32" cy="19.5" r="6.6" fill="#f2e7c4"/><circle cx="43.9" cy="28.1" r="6.6" fill="#2370b5"/><circle cx="39.3" cy="42.1" r="6.6" fill="#3e3633"/><circle cx="24.7" cy="42.1" r="6.6" fill="#c8442f"/><circle cx="20.1" cy="28.1" r="6.6" fill="#2f7d50"/></g></svg>
-      <span>Magic collection</span>
+      <span>Magic<span class="full"> collection</span></span>
     </a>
-    <nav class="tabs" id="tabs" aria-label="Sections" hidden>
-      <a id="tab-collection" href="#">Collection</a>
-      <a id="tab-sets" href="#sets">Sets</a>
-      <a id="tab-decks" href="#decks">Decks</a>
-      <a id="tab-about" href="#about">About</a>
-    </nav>
     <div class="seg" id="currency" role="group" aria-label="Currency" hidden>
       <button type="button" id="cur-EUR" aria-pressed="false" aria-label="Euros" title="Prices in euros">€</button><button type="button" id="cur-USD" aria-pressed="false" aria-label="Dollars" title="Prices in dollars">$</button>
     </div>
+    <nav class="sections" id="sections" aria-label="Sections" hidden>
+      <button type="button" id="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="tabs">
+        <svg class="i open-icon" aria-hidden="true"><use href="#i-menu"/></svg>
+        <svg class="i close-icon" aria-hidden="true"><use href="#i-close"/></svg>
+        <span>Menu</span>
+      </button>
+      <div class="tabs" id="tabs" hidden>
+        <a id="tab-collection" href="#"><svg class="i" aria-hidden="true"><use href="#i-cards"/></svg>Collection</a>
+        <a id="tab-sets" href="#sets"><svg class="i" aria-hidden="true"><use href="#i-sets"/></svg>Sets</a>
+        <a id="tab-decks" href="#decks"><svg class="i" aria-hidden="true"><use href="#i-decks"/></svg>Decks</a>
+        <a id="tab-about" href="#about"><svg class="i" aria-hidden="true"><use href="#i-about"/></svg>About</a>
+        <hr>
+        <a id="tab-scan" href="#scan"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg>Scan<span class="n" id="scan-state"></span></a>
+        <a id="tab-update" href="#update"><svg class="i" aria-hidden="true"><use href="#i-turn"/></svg>Update</a>
+      </div>
+    </nav>
   </div>
 </header>
 
@@ -1510,7 +1530,7 @@ const show = D => {
     $('headline').textContent = 'No cards yet';
     return;
   }
-  $('breakdown').hidden = $('tabs').hidden = $('currency').hidden = $('to-update').hidden = false;
+  $('breakdown').hidden = $('sections').hidden = $('currency').hidden = $('to-update').hidden = false;
   const cards = new Map(D.cards.map(c => [c.id, c]));
   const catOf = c => !c.colors ? '' : c.colors.length > 1 ? 'M' : c.colors.length ? c.colors[0] : /Land/.test(c.type_line || '') ? 'L' : 'C';
   for (const c of D.cards) {
@@ -3044,6 +3064,8 @@ const show = D => {
       ['Collection', 'Search and filter your cards, compare copies and follow the value of your collection over time.'],
       ['Sets', 'Browse each set by collector number to see which printings you own and which are missing. Open a card to add it to your private Wantlist and check EUR estimates.'],
       ['Decks', 'Build or import a deck, check its format rules and see which cards are missing or shared with other decks.'],
+      ['Scan', 'Identify cards with your camera or a photo. Review the printings and quantities before saving a batch.'],
+      ['Update', 'Import a collection export from Moxfield or ManaBox and review the changes before saving.'],
     ]), guide('Where the data comes from', [
       ['mtg-data', 'This private repository builds the collection from Moxfield and ManaBox exports. The app reads the collection, decks, set catalogs and price history through GitHub’s API.'],
       ['Scryfall', 'Scryfall supplies card details, images, market prices and banned lists. The app also asks Scryfall directly for card searches and official rulings.'],
@@ -4639,9 +4661,7 @@ const show = D => {
     right.append(apps, el('p', 'hint mouse', 'A file can also be dropped here, or on your collection.'));
     left.append(status, box, input);
     page.append(left, right);
-    const scan = el('a', 'btn', 'Scan a card' + (receipt() ? ' · Check save' : batch.size ? ' · Resume batch' : ''));
-    navTo(scan, 'scan');
-    $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.', scan), page);
+    $('results').replaceChildren(pageHead('Update the collection', backTo('Collection', ''), 'Choose a new export from Moxfield or ManaBox. You see what changes before you save it.'), page);
     start();
     const file = bringing;
     bringing = null;
@@ -4804,7 +4824,7 @@ const show = D => {
     right.append(title, tip, form, check, result);
     page.append(left, right);
     const review = btn('Review batch'), panel = attrs(el('div', 'scan-batch'), {id: 'scan-batch'});
-    const heading = pageHead('Scan a card', backTo('Update', 'update'),
+    const heading = pageHead('Scan a card', backTo('Collection', ''),
       'Photos stay here. Choose the set and check each printing. Review your temporary batch before choosing whether to save it.', review);
     const editBar = el('div', 'scan-edit'), editLabel = el('b'), cancelEdit = btn('Cancel replacement');
     editBar.append(editLabel, cancelEdit);
@@ -6809,8 +6829,8 @@ const show = D => {
     $('overview').hidden = $('controls').hidden = $('sorting').hidden = mode !== 'collection';
     $('deckhero').hidden = mode !== 'deck';
     $('breaks').hidden = $('stats').hidden = true;  // until a deck shows them
-    const section = mode === 'wantlist' ? 'sets' : v.startsWith('decks') ? 'decks' : mode === 'sets' || mode === 'about' ? mode : 'collection';
-    for (const tab of $('tabs').children) {
+    const section = mode === 'wantlist' ? 'sets' : v.startsWith('decks') ? 'decks' : ['sets', 'about', 'update', 'scan'].includes(mode) ? mode : 'collection';
+    for (const tab of $('tabs').querySelectorAll('a')) {
       if (tab.id === 'tab-' + section) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     }
     const deck = (mode === 'deck' || mode === 'edit') && deckById.get(id);
@@ -6836,7 +6856,30 @@ const show = D => {
       renderSets(v.slice(5).toLowerCase());
     } else if (mode === 'value') renderValue(); else if (mode === 'update') renderUpdate(); else if (mode === 'decks') renderDecks(); else if (mode === 'import') renderImport(); else if (mode === 'edit') renderEditor(id); else renderDeck(id);
   };
+  // A disclosure of ordinary links. Opening it never repaints the view or starts a scan.
+  const menu = $('sections'), toggle = $('menu-toggle'), tabs = $('tabs');
+  const closeMenu = (restoreFocus = true) => {
+    if (tabs.hidden) return;
+    tabs.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) toggle.focus({preventScroll: true});
+  };
+  toggle.addEventListener('click', () => {
+    if (!tabs.hidden) return closeMenu();
+    $('scan-state').textContent = receipt() ? 'Check save' : batch.size ? 'Resume batch' : '';
+    tabs.hidden = false;
+    tabs.scrollTop = 0;
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.focus({preventScroll: true});
+  });
+  menu.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeMenu();
+  });
+  document.addEventListener('focusin', e => {
+    if (!tabs.hidden && !menu.contains(e.target)) closeMenu(false);
+  });
   const route = () => {
+    closeMenu();
     if (viewOf() === showing) return;
     if (showing !== null && banner.dataset.kind === 'note') tellBanner('');
     showing = viewOf();
@@ -6862,6 +6905,7 @@ const show = D => {
     a.addEventListener('click', e => {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
+      closeMenu();
       if (!dialog.open) return go(to);
       if (to === showing) return dialog.close();  // the panel was opened from there: just close it
       pushed = false;  // the deck takes the panel's place in the history
@@ -6877,6 +6921,8 @@ const show = D => {
   navTo($('want-link'), 'wantlist');
   navTo($('tab-decks'), 'decks');
   navTo($('tab-about'), 'about');
+  navTo($('tab-scan'), 'scan');
+  navTo($('tab-update'), 'update');
   if (decks.length) $('tab-decks').append(el('span', 'n', num.format(decks.length)));
   const pressed = () => {
     for (const c of ['EUR', 'USD']) $('cur-' + c).setAttribute('aria-pressed', state.currency === c);

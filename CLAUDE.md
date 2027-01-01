@@ -129,6 +129,17 @@ gold of the icon, and Cinzel for titles over Inter for everything else.
 - **Icons** are `<symbol>`s at the top of the page: `icon('name')` for `#i-name`. The policy
   allows no `data:` pictures.
 
+### Section navigation
+
+After unlock, the header keeps the currency switch and a right-aligned disclosure
+(`#menu-toggle` controls `#tabs`). Use real links with `navTo` and keep the current
+section in `paint`. Sets includes Wantlist, Decks includes the editor, Collection
+includes Value. Scan and Update are separate destinations. The Collection shortcut
+still opens Update. Opening the menu reads only local state for the Scan badge.
+It must never repaint, start a camera or submit a change. Escape and outside taps
+return focus to the trigger. Tabbing away closes it without stealing focus.
+The first outside tap hits the toggle's transparent backdrop.
+
 ## Scryfall access
 
 The page shares one `scryfallClient` queue across autocomplete, exact name, pasted lists
@@ -483,7 +494,7 @@ in `index.html`). The collection's figures and filters are hidden there.
   mtg-data's build reads it: `readList` repeats `mtgdata/decks.py` in JavaScript, and
   `fromScryfall` repeats `trim_card`, so change both sides together.
 - **Importing.** `#decks/new/import` takes a pasted list or a file (`renderImport`); a file
-  dropped, or a list pasted, on the Decks tab goes the same way (`bring`). `standard` turns
+  dropped, or a list pasted, in Decks goes the same way (`bring`). `standard` turns
   what other apps write into the format above *before* the editor reads it: tables (CSV,
   tabs), MTGO's `.dek` and Cockatrice's `.cod`, `SB:` lines, the set before the name, a
   sideboard after an empty line, and so on. So a new format goes there, and the two readers
@@ -519,7 +530,7 @@ don't use SVG icons: redraw them if it changes.
 
 ### Multi-set scanner, batch review and optional save
 
-Open `#scan` from Update. The private directory listing for `docs/sets` is the
+Open `#scan` from Menu → Scan or by direct link. The private directory listing for `docs/sets` is the
 scanner's index. Cache its promise in memory, accept only lowercase alphanumeric
 codes of 2–6 characters with a JSON extension, and use the existing album
 index for labels. On listing failure, show the limited owned-set fallback and

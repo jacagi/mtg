@@ -2,7 +2,11 @@
 
 My Magic: The Gathering collection: **https://jacagi.github.io/mtg/**
 
-The **Sets** tab shows an album for each set with confirmed copies. Browse by collector
+Open **Menu** at the top right to switch between Collection, Sets, Decks and About.
+Choose **Scan** to identify cards or **Update** to import a collection export.
+The currency switch stays in the header.
+
+**Sets** shows an album for each set with confirmed copies. Browse by collector
 number or filter the album to see which printings you have and which are missing.
 **About** explains what you can do with the collection and where the data comes from.
 
@@ -50,7 +54,7 @@ Moxfield or ManaBox, shows which cards it adds and which are gone, and saves it 
 so. New prices and banned lists come by themselves every day, or at once with an export or the
 button for them.
 
-The Decks tab shows each deck's cards by type. It marks the ones that aren't in the collection,
+**Decks** shows each deck's cards by type. It marks the ones that aren't in the collection,
 and those that other decks need too, if there are too few copies for all of them. It also makes,
 changes and deletes decks:
 
@@ -124,7 +128,9 @@ not built yet, is in `jacagi/mtg-data`: its README.md, HISTORY.md and IDEAS.md.
 
 ### Scan a card (experimental)
 
-From **Update**, open **Scan a card** and choose **Set to search**. The list comes
+Choose **Menu → Scan** or open [Scan](https://jacagi.github.io/mtg/#scan) directly.
+Leaving Scan stops the camera. Return through the same menu to resume a batch in
+this tab or check a pending save. Choose **Set to search**. The list comes
 from the private set catalogs. New catalogs appear on reload. The scanner keeps
 the chosen set between captures in this tab. Switch it for the next card whenever
 needed. If the printed code disagrees, check the card and either correct the code
